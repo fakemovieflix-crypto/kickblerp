@@ -116,7 +116,26 @@ export async function createApp({
 
   const hub = createAlertHub(db, () => getKickConfig(null));
   if (enablePoller) {
-    hub.startBackgroundPoller(3000);
+    hub.startBackgroundPoller(8000);
+  }
+
+  // Short-lived caches to avoid repeated remote Turso round-trips per request
+  const userSessionCache = new Map();
+  let cachedHasUsers = null;
+
+  async function getHasAnyUsers() {
+    if (cachedHasUsers === true) return true;
+    const cnt = await db.countUsers();
+    cachedHasUsers = cnt > 0;
+    return cachedHasUsers;
+  }
+
+  function invalidateUserCache(userId) {
+    for (const [sid, entry] of userSessionCache.entries()) {
+      if (!userId || entry.user?.id === userId) {
+        userSessionCache.delete(sid);
+      }
+    }
   }
 
   function parseCookies(req) {
@@ -182,9 +201,23 @@ export async function createApp({
 
   async function getAuthenticatedUser(req) {
     const cookies = parseCookies(req);
-    if (!cookies.kb_user) return null;
-    const found = await db.getUserSession(cookies.kb_user);
-    return found ? found.user : null;
+    const sid = cookies.kb_user;
+    if (!sid) return null;
+    const cached = userSessionCache.get(sid);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.user;
+    }
+    const found = await db.getUserSession(sid);
+    if (!found) {
+      userSessionCache.delete(sid);
+      return null;
+    }
+    userSessionCache.set(sid, { user: found.user, expiresAt: Date.now() + 30000 });
+    if (userSessionCache.size > 500) {
+      const firstKey = userSessionCache.keys().next().value;
+      userSessionCache.delete(firstKey);
+    }
+    return found.user;
   }
 
   function buildUserSessionCookie(sessionId, req) {
@@ -192,14 +225,14 @@ export async function createApp({
     return `kb_user=${encodeURIComponent(sessionId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isHttps ? '; Secure' : ''}`;
   }
 
-  function isAuthorizedDashboard(req, reqUser, totalUsers) {
+  function isAuthorizedDashboard(req, reqUser, hasAnyUsers) {
     if (reqUser) return true;
     if (resolvedPasscode) {
-      if (isLocalRequest(req) && !requireModLogin && totalUsers === 0) return true;
+      if (isLocalRequest(req) && !requireModLogin && !hasAnyUsers) return true;
       return hasValidModCookie(req);
     }
     if (!isLocalRequest(req)) return false;
-    if (requireModLogin || totalUsers > 0) return false;
+    if (requireModLogin || hasAnyUsers) return false;
     return true;
   }
 
@@ -864,8 +897,30 @@ export async function createApp({
         });
       }
 
+      // Fast public routes that never need auth/user DB queries
+      if (method === 'OPTIONS' && (pathname.startsWith('/media/') || (pathname.startsWith('/api/overlay/') && pathname.endsWith('/events')))) {
+        res.writeHead(204, OVERLAY_CORS_HEADERS);
+        return res.end();
+      }
+      if (method === 'GET' && (pathname === '/logo.svg' || pathname === '/logo-red.svg' || pathname === '/styles.css')) {
+        const staticPath = safeResolve(publicDir, pathname.slice(1));
+        if (staticPath && fs.existsSync(staticPath)) {
+          return serveFile(req, res, staticPath, 'no-cache');
+        }
+      }
+      if (method === 'GET' && pathname.startsWith('/media/builtin/')) {
+        const fp = safeResolve(audioDir, pathname.slice('/media/builtin/'.length));
+        if (!fp) return sendError(res, 403, 'Forbidden');
+        return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
+      }
+      if (method === 'GET' && pathname.startsWith('/media/uploads/')) {
+        const fp = safeResolve(uploadsDir, pathname.slice('/media/uploads/'.length));
+        if (!fp) return sendError(res, 403, 'Forbidden');
+        return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
+      }
+
       const reqUser = await getAuthenticatedUser(req);
-      const totalUsers = await db.countUsers();
+      const hasAnyUsers = await getHasAnyUsers();
 
       // Multi-user Email + Password Registration & Login
       if (method === 'GET' && (pathname === '/login' || pathname === '/register')) {
@@ -886,6 +941,7 @@ export async function createApp({
             displayName: body.displayName,
             password: body.password,
           });
+          cachedHasUsers = true;
           const userSessionId = await db.createUserSession(createdUser.id);
           return sendJson(
             res,
@@ -929,7 +985,10 @@ export async function createApp({
 
       if (method === 'POST' && pathname === '/api/auth/user/logout') {
         const cookies = parseCookies(req);
-        await db.deleteUserSession(cookies.kb_user);
+        if (cookies.kb_user) {
+          userSessionCache.delete(cookies.kb_user);
+          await db.deleteUserSession(cookies.kb_user);
+        }
         return sendJson(
           res,
           200,
@@ -982,7 +1041,7 @@ export async function createApp({
         pathname === '/logo-red.svg' ||
         pathname === '/styles.css';
 
-      if (!isPublicRemoteRoute && !isAuthorizedDashboard(req, reqUser, totalUsers)) {
+      if (!isPublicRemoteRoute && !isAuthorizedDashboard(req, reqUser, hasAnyUsers)) {
         if (!isLocalRequest(req) && !allowRemoteDashboard) {
           res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
           return res.end('KickBlerp Moderator Dashboard is local-only on the moderator PC.');
@@ -1137,6 +1196,7 @@ export async function createApp({
           const target = await db.getStreamerByIdForUser(targetId, reqUser.id);
           if (!target) return sendError(res, 404, 'Channel not found');
           await db.setUserActiveStreamer(reqUser.id, target.id);
+          invalidateUserCache(reqUser.id);
           return sendJson(res, 200, { ok: true, streamer: await sanitizeStreamer(target, req, reqUser) });
         }
         const target = await db.getStreamerById(targetId);
@@ -1182,7 +1242,7 @@ export async function createApp({
             return res.end('Valid friend invite link required.');
           }
         } else if (!reqUser) {
-          if (!isLocalRequest(req) || totalUsers > 0) {
+          if (!isLocalRequest(req) || hasAnyUsers) {
             res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
             return res.end('Valid friend invite link or login required.');
           }
@@ -1296,6 +1356,7 @@ export async function createApp({
 
         if (ownerUserId) {
           await db.setUserActiveStreamer(ownerUserId, streamer.id);
+          invalidateUserCache(ownerUserId);
         }
 
         // Try subscribing to Kick webhooks if publicBaseUrl is HTTPS

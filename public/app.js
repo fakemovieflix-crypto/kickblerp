@@ -617,8 +617,11 @@ function syncTrimControls() {
 
   const selected = Math.max(0.1, trimState.end - trimState.start);
   const isTrimmed = trimState.start > 0.02 || trimState.end < dur - 0.05;
+  const estSampleRate = selected > 15 ? 22050 : Math.min(44100, trimState.audioBuffer?.sampleRate || 44100);
+  const estChannels = selected > 5 ? 1 : Math.min(2, trimState.audioBuffer?.numberOfChannels || 1);
+  const estKb = Math.round((selected * estSampleRate * estChannels * 2) / 1024);
   $('trimSummary').textContent = isTrimmed
-    ? `Uploading ${selected.toFixed(2)}s of ${dur.toFixed(2)}s (trimmed)`
+    ? `Uploading ${selected.toFixed(2)}s of ${dur.toFixed(2)}s (~${formatBytes(estKb * 1024)} trimmed)`
     : `Full clip: ${dur.toFixed(2)}s`;
 
   drawTrimWaveform();
@@ -635,11 +638,16 @@ async function loadFileIntoTrimmer(file) {
     $('upTitle').value = file.name.replace(/\.[^/.]+$/, '');
   }
   try {
-    if (!trimState.audioCtx) {
-      trimState.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
+    // OfflineAudioContext decodes cleanly without touching OS/Bluetooth audio hardware
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const decodeCtx = OfflineCtx
+      ? new OfflineCtx(1, 1, 44100)
+      : (trimState.audioCtx || (trimState.audioCtx = new (window.AudioContext || window.webkitAudioContext)()));
     const arrBuf = await file.arrayBuffer();
-    const decoded = await trimState.audioCtx.decodeAudioData(arrBuf);
+    const decoded = await Promise.race([
+      decodeCtx.decodeAudioData(arrBuf),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Decode timeout')), 6000)),
+    ]);
     trimState.audioBuffer = decoded;
     trimState.duration = decoded.duration;
     trimState.start = 0;
@@ -647,7 +655,7 @@ async function loadFileIntoTrimmer(file) {
     $('trimBox').classList.remove('hidden');
     syncTrimControls();
   } catch {
-    // Fallback if browser cannot decode exotic codec: still allow direct upload
+    // Fallback: hide trimmer and still allow instant direct file upload
     trimState.audioBuffer = null;
     $('trimBox').classList.add('hidden');
   }
@@ -655,8 +663,8 @@ async function loadFileIntoTrimmer(file) {
 
 function encodeTrimmedWav(audioBuffer, startSec, endSec) {
   const clipDuration = Math.max(0.1, endSec - startSec);
-  const sampleRate = clipDuration > 45 ? 22050 : Math.min(44100, audioBuffer.sampleRate);
-  const numChannels = clipDuration > 45 ? 1 : Math.min(2, audioBuffer.numberOfChannels);
+  const sampleRate = clipDuration > 15 ? 22050 : Math.min(44100, audioBuffer.sampleRate);
+  const numChannels = clipDuration > 5 ? 1 : Math.min(2, audioBuffer.numberOfChannels);
   const srcStart = Math.max(0, Math.floor(startSec * audioBuffer.sampleRate));
   const srcEnd = Math.min(audioBuffer.length, Math.floor(endSec * audioBuffer.sampleRate));
   const srcLen = Math.max(1, srcEnd - srcStart);
@@ -835,6 +843,9 @@ $('btnTrimPreview').addEventListener('click', async () => {
     stopTrimPreview();
     return;
   }
+  if (!trimState.audioCtx) {
+    trimState.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
   if (trimState.audioCtx.state === 'suspended') {
     await trimState.audioCtx.resume();
   }
@@ -906,7 +917,7 @@ $('uploadForm').addEventListener('submit', async (e) => {
   setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, 0, 'Preparing upload...');
 
   try {
-    await uploadWithProgress('/api/sounds/upload', fd, ({ pct, loaded, total }) => {
+    const res = await uploadWithProgress('/api/sounds/upload', fd, ({ pct, loaded, total }) => {
       const label = pct >= 100
         ? 'Saving to cloud storage...'
         : `Uploading (${formatBytes(loaded)} / ${formatBytes(total)})`;
@@ -914,9 +925,15 @@ $('uploadForm').addEventListener('submit', async (e) => {
       if (submitBtn) submitBtn.textContent = pct >= 100 ? 'Saving...' : `Uploading ${pct}%`;
     });
     setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, 100, 'Upload complete!');
+    if (res?.sound) {
+      state.sounds.unshift(res.sound);
+      renderSounds();
+      populateSoundSelect();
+    } else {
+      loadSounds();
+    }
     $('uploadModal').close();
     showNotice(isTrimmed ? `Uploaded trimmed clip (${(durationMs / 1000).toFixed(2)}s)!` : 'Sound uploaded! Unlimited storage ready.');
-    loadSounds();
   } catch (err) {
     setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
     showUploadError(err.message);

@@ -403,11 +403,31 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     },
     async getUserSession(sessionId) {
       if (!sessionId) return null;
-      const sess = await get('SELECT * FROM user_sessions WHERE id = ? AND expires_at > ?', [sessionId, Date.now()]);
-      if (!sess) return null;
-      const user = await this.getUserById(sess.user_id);
-      if (!user) return null;
-      return { session: sess, user };
+      const row = await get(
+        `SELECT s.id AS sess_id, s.user_id, s.created_at AS sess_created_at, s.expires_at,
+                u.email, u.display_name, u.invite_code, u.active_streamer_id, u.created_at AS user_created_at
+         FROM user_sessions s
+         JOIN users u ON s.user_id = u.id
+         WHERE s.id = ? AND s.expires_at > ?`,
+        [sessionId, Date.now()]
+      );
+      if (!row) return null;
+      return {
+        session: {
+          id: row.sess_id,
+          user_id: row.user_id,
+          created_at: row.sess_created_at,
+          expires_at: row.expires_at,
+        },
+        user: {
+          id: row.user_id,
+          email: row.email,
+          display_name: row.display_name,
+          invite_code: row.invite_code,
+          active_streamer_id: row.active_streamer_id,
+          created_at: row.user_created_at,
+        },
+      };
     },
     async deleteUserSession(sessionId) {
       if (sessionId) await run('DELETE FROM user_sessions WHERE id = ?', [sessionId]);
@@ -560,27 +580,44 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     },
     async createSound(sound) {
       const id = sound.id || 'snd-' + crypto.randomUUID();
+      const createdAt = Date.now();
+      const row = {
+        id,
+        streamer_id: sound.streamer_id,
+        title: sound.title,
+        category: sound.category || 'Custom',
+        tags: sound.tags || '',
+        audio_url: sound.audio_url,
+        image_url: sound.image_url || '',
+        mime_type: sound.mime_type || 'audio/mpeg',
+        duration_ms: Number(sound.duration_ms || 3000),
+        volume: Number(sound.volume ?? 1.0),
+        is_public: sound.is_public ? 1 : 0,
+        is_builtin: 0,
+        play_count: 0,
+        created_at: createdAt,
+      };
       await run(
         `INSERT INTO sounds (
           id, streamer_id, title, category, tags, audio_url, image_url,
           mime_type, duration_ms, volume, is_public, is_builtin, play_count, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?)`,
         [
-          id,
-          sound.streamer_id,
-          sound.title,
-          sound.category || 'Custom',
-          sound.tags || '',
-          sound.audio_url,
-          sound.image_url || '',
-          sound.mime_type || 'audio/mpeg',
-          Number(sound.duration_ms || 3000),
-          Number(sound.volume ?? 1.0),
-          sound.is_public ? 1 : 0,
-          Date.now(),
+          row.id,
+          row.streamer_id,
+          row.title,
+          row.category,
+          row.tags,
+          row.audio_url,
+          row.image_url,
+          row.mime_type,
+          row.duration_ms,
+          row.volume,
+          row.is_public,
+          row.created_at,
         ]
       );
-      return this.getSoundById(id);
+      return row;
     },
     async updateSound(id, streamerId, patch, allowLocal = false, userId = '') {
       const existing = await this.getSoundById(id);
