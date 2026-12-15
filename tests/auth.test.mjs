@@ -8,7 +8,7 @@ import test from 'node:test';
 import { createClient } from '@libsql/client';
 import { OAuth2Client } from 'google-auth-library';
 import { createApp } from '../server.mjs';
-import { createGoogleAuth } from '../src/account-routes.mjs';
+import { createGoogleAuth, createMailer } from '../src/account-routes.mjs';
 import { getValidStreamerToken } from '../src/kick-api.mjs';
 import { listenTestServer } from './listen.mjs';
 
@@ -16,6 +16,36 @@ const password = 'a brand new passphrase 72!';
 const newPassword = 'a different passphrase 58!';
 const cookie = (res, name) => res.headers.getSetCookie().find((item) => item.startsWith(name + '='))?.split(';')[0];
 const joinCookies = (...items) => items.filter(Boolean).join('; ');
+
+test('Brevo delivers auth emails over HTTPS with a verified mailbox, and Resend remains supported', async (t) => {
+  const requests = [];
+  let status = 201;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    requests.push({ url, headers: options.headers, message: JSON.parse(options.body) });
+    return new Response(null, { status });
+  });
+  const from = 'KickBlerp <sender@gmail.com>';
+  const to = 'test@example.net';
+  const brevo = createMailer({ brevoApiKey: 'mock-brevo-key', from });
+  await brevo({ to, purpose: 'verify', code: '123456' });
+  await brevo({ to, purpose: 'reset', code: '654321' });
+  await brevo({ to, purpose: 'changed' });
+  for (const request of requests) {
+    assert.equal(request.url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(request.headers['api-key'], 'mock-brevo-key');
+    assert.deepEqual(request.message.sender, { name: 'KickBlerp', email: 'sender@gmail.com' });
+    assert.deepEqual(request.message.to, [{ email: to }]);
+  }
+  assert.match(requests[0].message.textContent, /123456/);
+  assert.match(requests[1].message.htmlContent, /654321/);
+  assert.match(requests[2].message.subject, /password was changed/);
+  const resend = createMailer({ apiKey: 'mock-resend-key', from });
+  await resend({ to, purpose: 'verify', code: '123456' });
+  assert.equal(requests.at(-1).url, 'https://api.resend.com/emails');
+  assert.equal(requests.at(-1).message.from, from);
+  status = 401;
+  await assert.rejects(brevo({ to, purpose: 'verify', code: '123456' }), /provider rejected/);
+});
 
 async function fixture(t, { seed, google, kickOAuth } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kickblerp-auth-'));

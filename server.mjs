@@ -106,7 +106,9 @@ export async function createApp({
   const requireModLogin = process.env.REQUIRE_MOD_LOGIN === '1';
   const allowAccounts = process.env.ALLOW_ACCOUNTS !== '0';
   const allowRemoteDashboard = process.env.ALLOW_REMOTE_DASHBOARD === '1' || Boolean(resolvedPasscode) || allowAccounts;
-  const mailer = accountConfig.mailer ?? createMailer({ apiKey: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM });
+  const mailer = accountConfig.mailer ?? createMailer({
+    apiKey: process.env.RESEND_API_KEY, brevoApiKey: process.env.BREVO_API_KEY, from: process.env.EMAIL_FROM,
+  });
   const sessionSecret = process.env.SESSION_SECRET;
   const keyFromEnv = process.env.TOKEN_ENCRYPTION_KEY;
   if (production && (configuredBase?.protocol !== 'https:' || !sessionSecret || sessionSecret.length < 32 ||

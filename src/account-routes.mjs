@@ -10,24 +10,34 @@ const SESSION_AGE = 7 * 86400;
 const pages = new Set(['/login', '/register', '/verify-email', '/forgot-password', '/reset-code', '/reset-password']);
 const cookieNames = { verify: 'kb_verify', recovery: 'kb_recover', reset: 'kb_reset', google: 'kb_google' };
 
-export function createMailer({ apiKey, from }) {
-  if (!apiKey || !from) return null;
+export function createMailer({ apiKey, brevoApiKey, from }) {
+  if ((!apiKey && !brevoApiKey) || !from) return null;
+  let brevoSender;
+  if (brevoApiKey) {
+    const match = /^([^<>\r\n]*)<([^<>\r\n]+)>$/.exec(from.trim());
+    const email = normalizeEmail(match ? match[2] : from);
+    if (!email) throw new Error('EMAIL_FROM must be a valid Brevo sender address.');
+    brevoSender = { name: match?.[1].trim() || 'KickBlerp', email };
+  }
   return async ({ to, purpose, code }) => {
     const subject = purpose === 'verify' ? 'Verify your KickBlerp email' :
       purpose === 'reset' ? 'Reset your KickBlerp password' : 'Your KickBlerp password was changed';
     const notice = purpose === 'changed'
       ? 'If you did not make this change, reset your password immediately and review your account.'
       : 'This code expires in 5 minutes. If you did not request it, ignore this email. Never share the code.';
-    const result = await fetch('https://api.resend.com/emails', {
-      method: 'POST', signal: AbortSignal.timeout(10000),
-      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from, to: [to], subject,
-        text: ['KickBlerp Studio', subject, code && 'Your code is ' + code, notice].filter(Boolean).join('\n\n'),
-        html: `<main style="max-width:520px;margin:auto;padding:28px;background:#10131e;color:#f1f5f9;font-family:Arial,sans-serif;border-radius:12px">
-          <p style="color:#53fc18;font-weight:bold">KickBlerp Studio</p><h1 style="font-size:23px">${subject}</h1>
-          ${code ? `<p style="font-size:32px;letter-spacing:8px;font-weight:bold">${code}</p>` : ''}<p>${notice}</p></main>`,
-      }),
+    const text = ['KickBlerp Studio', subject, code && 'Your code is ' + code, notice].filter(Boolean).join('\n\n');
+    const html = `<main style="max-width:520px;margin:auto;padding:28px;background:#10131e;color:#f1f5f9;font-family:Arial,sans-serif;border-radius:12px">
+      <p style="color:#53fc18;font-weight:bold">KickBlerp Studio</p><h1 style="font-size:23px">${subject}</h1>
+      ${code ? `<p style="font-size:32px;letter-spacing:8px;font-weight:bold">${code}</p>` : ''}<p>${notice}</p></main>`;
+    const url = brevoSender ? 'https://api.brevo.com/v3/smtp/email' : 'https://api.resend.com/emails';
+    const auth = brevoSender ? { 'api-key': brevoApiKey } : { Authorization: 'Bearer ' + apiKey };
+    const message = brevoSender
+      ? { sender: brevoSender, to: [{ email: to }], subject, textContent: text, htmlContent: html }
+      : { from, to: [to], subject, text, html };
+    const result = await fetch(url, {
+      method: 'POST', signal: AbortSignal.timeout(10000), redirect: 'error',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify(message),
     });
     if (!result.ok) throw new Error('Transactional email provider rejected the message');
   };

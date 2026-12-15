@@ -10,7 +10,7 @@ KickBlerp runs on Node.js with SQLite or Turso (libSQL). Render can deploy the e
 - Set `NODE_ENV=production`, `PUBLIC_BASE_URL` to the exact HTTPS site origin, and `ALLOW_ACCOUNTS=1` for normal multi-user operation. Render is recognized as a trusted proxy. On another host use `TRUST_PROXY=1` only when a controlled reverse proxy sets and sanitizes the forwarded headers.
 - Keep a strong `SESSION_SECRET` and set a separate `OTP_SECRET`. Each must be at least 32 characters. Generate a distinct `TOKEN_ENCRYPTION_KEY` of exactly 64 hexadecimal characters. Keep the same encryption key across deployments, database restores, and application instances.
 - Set `OWNER_EMAIL` to the verified email that should have access to the server-owner controls.
-- Set `RESEND_API_KEY` and `EMAIL_FROM` as described below. Production account mode requires these values before startup.
+- Set `EMAIL_FROM` and either `BREVO_API_KEY` or `RESEND_API_KEY` before starting production account mode. When both keys are set, KickBlerp uses Brevo.
 - Configure Google and Kick as described below. Each integration becomes available when its client credentials are configured.
 - Choose `ALLOW_ACCOUNTS=0` with a strong `MOD_PASSCODE` only for a dedicated single-studio installation without user accounts. Verified multi-user mode and moderator passcode mode are distinct production configurations.
 
@@ -23,6 +23,16 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 For a new installation, create a Turso database, assign a read/write database token, and give an R2 Object Read & Write token access to the specific media bucket. Leave `R2_PUBLIC_BASE_URL` empty to serve R2 media through KickBlerp. Share OBS overlay URLs only with the people who need them. Those URLs grant access to the overlay by design, and uploaded media URLs used by OBS are unlisted bearer links.
 
 ## Configure transactional email
+
+### Brevo Free with an existing mailbox
+
+1. Choose Brevo's Free plan and finish account verification. Verify an address you control under **Settings → Senders, Domains & IPs → Senders**. Brevo can send transactional messages from its managed domain when you use a verified Gmail address.
+2. Open **Settings → SMTP & API → API Keys & MCP** and create a restricted key with permission to send transactional email. Save it directly in Render as `BREVO_API_KEY`. Set `EMAIL_FROM` to the verified sender email or `KickBlerp <your-verified-address@gmail.com>`.
+3. Check that transactional sending is active and deliver a test email to a mailbox other than the sender. The 300 sends per day are shared across the account. If the provider queues messages past the daily limit, an OTP may expire before delivery.
+
+[Brevo Free limits](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan) · [Sender setup](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email) · [Sender address replacement](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders)
+
+### Resend with a domain you control
 
 1. In Resend, verify a sending domain and publish the DNS records Resend supplies. Use a verified domain for delivery to Gmail, Outlook, and other external destinations.
 2. Create a sending API key. Store it as `RESEND_API_KEY`. Set `EMAIL_FROM` to an address on the verified domain, such as `KickBlerp <accounts@your-domain.example>`.
