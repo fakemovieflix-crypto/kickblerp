@@ -1,0 +1,1121 @@
+const state = {
+  me: null,
+  rewards: [],
+  sounds: [],
+  redemptions: [],
+  previewAudio: null,
+  previewSoundOn: false,
+  rewardView: 'grid',
+};
+
+const $ = (id) => document.getElementById(id);
+
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    headers: options.body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.authRequired) {
+    window.location.href = '/login';
+    throw new Error(data.error || 'Login required');
+  }
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+function showNotice(msg, isError = false) {
+  const el = $('bannerNotice');
+  el.textContent = msg;
+  el.classList.toggle('error', isError);
+  el.classList.remove('hidden');
+  clearTimeout(showNotice._t);
+  showNotice._t = setTimeout(() => el.classList.add('hidden'), 6000);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function previewAudioUrl(audioUrl, volume = 1) {
+  if (!audioUrl) return showNotice('This reward has no audio file assigned yet.', true);
+  if (state.previewAudio) {
+    state.previewAudio.pause();
+    state.previewAudio = null;
+  }
+  const audio = new Audio(audioUrl);
+  audio.volume = Math.min(1, Math.max(0.05, Number(volume || 1)));
+  state.previewAudio = audio;
+  audio.play().catch((err) => showNotice(`Could not play audio: ${err.message}`, true));
+}
+
+const TAB_META = {
+  rewards: {
+    title: 'Kick Channel Point Rewards',
+    sub: 'Map unlimited sounds & TTS alerts to Kick Channel Points. Works with Kick Webhooks, Polling, and optional Chat Commands.',
+  },
+  sounds: {
+    title: 'Unlimited Sound Library',
+    sub: 'Upload unlimited MP3, WAV, OGG, WebM, M4A, or FLAC clips — trim before upload and adjust volume per sound.',
+  },
+  overlay: {
+    title: 'OBS Browser Source & Alert Style',
+    sub: 'Download your local OBS file (no ngrok warning), manage the live alert queue, and customize Combo & Alert styles.',
+  },
+  activity: {
+    title: 'Live Redemption Feed',
+    sub: 'Every Kick channel point redemption, Mystery Box roll, and test alert appears here in real time.',
+  },
+  guide: {
+    title: 'Kick & Hosting Guide',
+    sub: 'Step-by-step Moderator PC + Streamer Friend PC setup and backup instructions.',
+  },
+};
+
+// Tabs
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    $(`tab-${btn.dataset.tab}`).classList.add('active');
+    const meta = TAB_META[btn.dataset.tab];
+    if (meta) {
+      $('pageHeading').textContent = meta.title;
+      $('pageSub').textContent = meta.sub;
+    }
+  });
+});
+
+// Modal close buttons
+document.querySelectorAll('[data-close]').forEach((btn) => {
+  btn.addEventListener('click', () => $(btn.dataset.close).close());
+});
+
+function updateConnectionLogo(isConnected) {
+  const src = isConnected ? '/logo.svg' : '/logo-red.svg';
+  const img = $('brandLogoImg');
+  const wrap = $('brandLogoWrap');
+  const fav = $('appFavicon');
+  if (img && img.getAttribute('src') !== src) img.src = src;
+  if (fav && fav.getAttribute('href') !== src) fav.href = src;
+  if (wrap) wrap.classList.toggle('connected', Boolean(isConnected));
+  const sysDot = $('sysMainDot');
+  const sysEng = $('sysEngineVal');
+  if (sysDot) sysDot.classList.toggle('ok', Boolean(isConnected));
+  if (sysEng) {
+    sysEng.textContent = state.me ? 'Online' : 'Offline';
+    sysEng.className = state.me ? 'sys-ok' : 'sys-bad';
+  }
+}
+
+async function loadBootstrap() {
+  let data;
+  try {
+    data = await api('/api/me');
+  } catch (err) {
+    updateConnectionLogo(false);
+    throw err;
+  }
+  state.me = data;
+  const st = data.streamer;
+
+  const user = data.user;
+  if ($('signedUserInfo') && $('guestAccountCta')) {
+    if (user) {
+      $('signedUserInfo').classList.remove('hidden');
+      $('guestAccountCta').classList.add('hidden');
+      $('signedUserName').textContent = user.displayName || 'Creator';
+      $('signedUserEmail').textContent = user.email || '';
+    } else {
+      $('signedUserInfo').classList.add('hidden');
+      $('guestAccountCta').classList.remove('hidden');
+    }
+  }
+
+  updateConnectionLogo(Boolean(st.kick_connected));
+
+  // Header & Sidebar status
+  const pill = $('obsStatusPill');
+  pill.classList.toggle('online', st.overlay_clients > 0);
+  pill.classList.toggle('offline', st.overlay_clients === 0);
+  $('obsStatusText').textContent = `OBS Overlay: ${st.overlay_clients} connected`;
+
+  const sysObs = $('sysObsVal');
+  const sysKick = $('sysKickVal');
+  if (sysObs) {
+    sysObs.textContent = st.overlay_clients > 0 ? `${st.overlay_clients} Connected` : 'Waiting';
+    sysObs.className = st.overlay_clients > 0 ? 'sys-ok' : 'sys-bad';
+  }
+  if (sysKick) {
+    sysKick.textContent = st.kick_connected ? 'Connected' : 'Disconnected';
+    sysKick.className = st.kick_connected ? 'sys-ok' : 'sys-bad';
+  }
+  const avatar = $('accountAvatar');
+  if (avatar) {
+    const clean = String(st.username || 'KB').replace(/[^a-zA-Z0-9]/g, '');
+    avatar.textContent = (clean.slice(0, 2) || 'KB').toUpperCase();
+  }
+
+  if (st.kick_connected) {
+    $('btnKickConnect').classList.add('hidden');
+    $('userChip').classList.remove('hidden');
+    $('userChipName').textContent = `Kick: ${st.username}`;
+  } else {
+    $('btnKickConnect').classList.remove('hidden');
+    $('userChip').classList.add('hidden');
+  }
+
+  const channels = data.channels || [];
+  const switcher = $('channelSwitcher');
+  const fallbackName = $('accountFallbackName');
+  if (channels.length >= 1) {
+    switcher.classList.remove('hidden');
+    if (fallbackName) fallbackName.classList.add('hidden');
+    switcher.innerHTML = channels
+      .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.username)}</option>`)
+      .join('') + `<option value="__add_friend__">+ Add Another Friend...</option>`;
+    switcher.value = st.id;
+  } else {
+    switcher.classList.add('hidden');
+    if (fallbackName) {
+      fallbackName.classList.remove('hidden');
+      fallbackName.textContent = st.username || 'Local Studio';
+    }
+  }
+
+  // Overlay & Board URLs
+  $('overlayUrlInput').value = st.overlay_url;
+  $('friendConnectUrlInput').value = st.friend_connect_url;
+  $('boardUrlInput').value = st.board_url;
+  $('btnOpenBoard').href = `/u/${encodeURIComponent(st.slug)}`;
+  const desiredPreviewSrc = `/overlay/${st.overlay_key}?preview=1${state.previewSoundOn ? '&sound=1' : ''}`;
+  if ($('overlayPreviewFrame').getAttribute('src') !== desiredPreviewSrc) {
+    $('overlayPreviewFrame').src = desiredPreviewSrc;
+  }
+
+  // Settings form
+  $('setMasterVolume').value = st.master_volume;
+  $('masterVolLabel').textContent = `${Math.round(st.master_volume * 100)}%`;
+  $('setAlertStyle').value = st.alert_style || 'neon-card';
+  $('setQueueMode').value = st.queue_mode || 'queue';
+  $('setGlobalCooldown').value = st.global_cooldown_sec ?? 2;
+  $('setTtsRate').value = st.tts_rate ?? 1.0;
+  $('setComboEnabled').checked = st.combo_enabled !== false;
+  $('setComboWindow').value = st.combo_window_sec ?? 20;
+  $('setAutoAccept').checked = Boolean(st.auto_accept_redemptions);
+  $('setChatCommands').checked = Boolean(st.chat_commands_enabled);
+  $('btnQueuePause').textContent = st.queue_paused ? 'Resume Queue' : 'Pause Queue';
+
+  // Guide URLs
+  $('guideRedirectUri').textContent = data.kickConfig.redirectUri;
+  $('guideWebhookUri').textContent = st.webhook_url;
+  $('kcPublicBase').value = data.kickConfig.publicBaseUrl;
+  $('kcRedirectUri').value = data.kickConfig.redirectUri;
+}
+
+async function loadSounds() {
+  const q = encodeURIComponent($('soundSearch').value.trim());
+  const cat = encodeURIComponent($('soundCategory').value);
+  const scope = encodeURIComponent($('soundScope').value);
+  const data = await api(`/api/sounds?q=${q}&category=${cat}&scope=${scope}`);
+  state.sounds = data.sounds || [];
+  renderSounds();
+  populateSoundSelect();
+}
+
+function populateSoundSelect() {
+  const sel = $('rwSoundId');
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">-- No sound (TTS or visual only) --</option>` +
+    state.sounds.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)} [${escapeHtml(s.category)}]</option>`).join('');
+  if (prev) sel.value = prev;
+}
+
+function renderSounds() {
+  const grid = $('soundsGrid');
+  if (!state.sounds.length) {
+    grid.innerHTML = `<div class="panel-card">No sounds found. Upload your first sound above!</div>`;
+    return;
+  }
+  const myId = state.me?.streamer?.id;
+  const myChannelIds = new Set((state.me?.channels || []).map((c) => c.id));
+  grid.innerHTML = state.sounds.map((s) => {
+    const isMine = s.streamer_id === myId || myChannelIds.has(s.streamer_id);
+    const canManage = !s.is_builtin && (isMine || !state.me?.user);
+    return `
+      <div class="card">
+        <div class="card-accent" style="background: linear-gradient(90deg, #8b5cf6, #38bdf8);"></div>
+        <div class="card-top">
+          <div>
+            <h4 class="card-title">${escapeHtml(s.title)}</h4>
+            <div class="card-sub">${escapeHtml(s.category)} · ${Math.max(1, Math.round((s.duration_ms || 1000) / 1000))}s · ${s.play_count || 0} plays</div>
+          </div>
+          <span class="cost-pill">${s.is_builtin ? 'Built-in' : (isMine ? 'My Upload' : 'Community')}</span>
+        </div>
+        ${s.tags ? `<div class="meta-row">${s.tags.split(',').filter(Boolean).slice(0, 4).map((t) => `<span class="tag">#${escapeHtml(t.trim())}</span>`).join('')}</div>` : ''}
+        ${canManage ? `
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);">
+          <span>🔊 Vol: <strong data-vol-label="${escapeHtml(s.id)}">${Math.round(Number(s.volume ?? 1) * 100)}%</strong></span>
+          <input type="range" min="0.1" max="1.5" step="0.05" value="${Number(s.volume ?? 1)}" data-sound-vol="${escapeHtml(s.id)}" style="flex:1;accent-color:var(--kick);" />
+        </label>` : ''}
+        <div class="card-actions">
+          <button class="btn btn-ghost btn-sm" data-play-sound="${escapeHtml(s.id)}">▶ Preview</button>
+          <button class="btn btn-ghost btn-sm" data-test-sound="${escapeHtml(s.id)}">Test OBS</button>
+          <button class="btn btn-kick btn-sm" data-bind-sound="${escapeHtml(s.id)}">+ Add as Reward</button>
+          ${canManage ? `<button class="btn btn-danger btn-sm" data-del-sound="${escapeHtml(s.id)}">Delete</button>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('[data-sound-vol]').forEach((input) => {
+    const id = input.dataset.soundVol;
+    const lbl = grid.querySelector(`[data-vol-label="${CSS.escape(id)}"]`);
+    input.addEventListener('input', () => {
+      if (lbl) lbl.textContent = `${Math.round(Number(input.value) * 100)}%`;
+    });
+    input.addEventListener('change', async () => {
+      const vol = Number(input.value);
+      await api(`/api/sounds/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ volume: vol }),
+      });
+      const item = state.sounds.find((x) => x.id === id);
+      if (item) item.volume = vol;
+      showNotice(`Saved volume (${Math.round(vol * 100)}%) for "${item?.title || 'sound'}".`);
+    });
+  });
+
+  grid.querySelectorAll('[data-play-sound]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = state.sounds.find((x) => x.id === btn.dataset.playSound);
+      if (s) previewAudioUrl(s.audio_url, s.volume);
+    });
+  });
+  grid.querySelectorAll('[data-test-sound]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const res = await api('/api/alerts/test', {
+        method: 'POST',
+        body: JSON.stringify({ soundId: btn.dataset.testSound }),
+      });
+      showNotice(`Sent sound alert to OBS (${res.overlayClients} overlay connected).`);
+    });
+  });
+  grid.querySelectorAll('[data-bind-sound]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = state.sounds.find((x) => x.id === btn.dataset.bindSound);
+      openRewardModal(null, s);
+    });
+  });
+  grid.querySelectorAll('[data-del-sound]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await api(`/api/sounds/${encodeURIComponent(btn.dataset.delSound)}`, { method: 'DELETE' });
+      showNotice('Sound deleted.');
+      await loadSounds();
+      await loadRewards();
+    });
+  });
+}
+
+async function loadRewards() {
+  const data = await api('/api/rewards');
+  state.rewards = data.rewards || [];
+  renderRewards();
+}
+
+function renderRewards() {
+  const grid = $('rewardsGrid');
+  const q = ($('rewardSearch')?.value || '').trim().toLowerCase();
+  const filter = $('rewardFilter')?.value || 'all';
+
+  let list = state.rewards || [];
+  if (q) {
+    list = list.filter((r) =>
+      String(r.title || '').toLowerCase().includes(q) ||
+      String(r.sound_title || '').toLowerCase().includes(q) ||
+      String(r.chat_command || '').toLowerCase().includes(q)
+    );
+  }
+  if (filter === 'enabled') list = list.filter((r) => r.is_enabled);
+  if (filter === 'mystery') list = list.filter((r) => r.is_mystery);
+  if (filter === 'synced') list = list.filter((r) => Boolean(r.kick_reward_id));
+
+  grid.classList.toggle('list-mode', state.rewardView === 'list');
+  const footer = $('rewardsFooter');
+  if (footer) {
+    footer.textContent = `Showing ${list.length} of ${state.rewards.length} reward${state.rewards.length === 1 ? '' : 's'}`;
+  }
+
+  if (!list.length) {
+    grid.innerHTML = `<div class="panel-card">No matching rewards found. Click <strong>+ New Sound Reward</strong> to create one!</div>`;
+    return;
+  }
+  grid.innerHTML = list.map((r) => {
+    const color = r.background_color || '#ff2e4c';
+    return `
+    <div class="card reward-card">
+      <div class="card-accent" style="background: ${escapeHtml(color)};"></div>
+      <div class="card-top">
+        <div class="reward-head-left">
+          <div class="reward-badge-icon" style="background: linear-gradient(145deg, ${escapeHtml(color)}, rgba(16, 20, 28, 0.9));">
+            ${r.is_mystery ? '🎲' : '🔊'}
+          </div>
+          <div style="min-width:0;">
+            <h4 class="card-title">${escapeHtml(r.title)}</h4>
+            <div class="card-sub">${r.is_mystery ? `🎲 Mystery Box (${escapeHtml(r.mystery_category || 'All')})` : (r.sound_title ? `🔊 ${escapeHtml(r.sound_title)}` : '🔇 No sound linked')}</div>
+          </div>
+        </div>
+        <span class="cost-pill">${Number(r.cost).toLocaleString()} pts</span>
+      </div>
+      <div class="meta-row">
+        <span class="tag ${r.is_enabled ? 'synced' : ''}">${r.is_enabled ? '● Enabled' : 'Paused'}</span>
+        <span class="tag">CD: ${r.cooldown_sec}s</span>
+        ${r.is_mystery ? '<span class="tag">🎲 Roulette</span>' : ''}
+        ${r.tts_enabled ? '<span class="tag">TTS</span>' : ''}
+        ${r.chat_command ? `<span class="tag">${escapeHtml(r.chat_command)}</span>` : ''}
+        ${r.kick_reward_id ? '<span class="tag synced">Synced to Kick</span>' : '<span class="tag">Local / Ready</span>'}
+      </div>
+      <div class="card-actions reward-actions-grid">
+        <button class="btn btn-kick btn-sm" data-test-reward="${escapeHtml(r.id)}">▶ Test OBS</button>
+        <button class="btn btn-ghost btn-sm" data-play-reward="${escapeHtml(r.id)}">▶ Preview</button>
+        <button class="btn btn-ghost btn-sm btn-icon" data-edit-reward="${escapeHtml(r.id)}" title="Edit Reward">✏️</button>
+        <button class="btn btn-ghost btn-sm" data-toggle-reward="${escapeHtml(r.id)}">${r.is_enabled ? 'Disable' : 'Enable'}</button>
+        <button class="btn btn-danger btn-sm" data-del-reward="${escapeHtml(r.id)}">Delete</button>
+      </div>
+    </div>
+  `;
+  }).join('');
+
+  grid.querySelectorAll('[data-test-reward]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const r = state.rewards.find((x) => x.id === btn.dataset.testReward);
+      const res = await api('/api/alerts/test', {
+        method: 'POST',
+        body: JSON.stringify({
+          rewardId: r.id,
+          userInput: r.tts_enabled ? 'Hello Kick chat, this sound alert is awesome!' : '',
+        }),
+      });
+      showNotice(`Fired "${r.title}" to OBS (${res.overlayClients} overlay connected).`);
+      loadActivity();
+    });
+  });
+
+  grid.querySelectorAll('[data-play-reward]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const r = state.rewards.find((x) => x.id === btn.dataset.playReward);
+      previewAudioUrl(r?.sound_audio_url, r?.sound_volume);
+    });
+  });
+
+  grid.querySelectorAll('[data-edit-reward]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const r = state.rewards.find((x) => x.id === btn.dataset.editReward);
+      if (r) openRewardModal(r);
+    });
+  });
+
+  grid.querySelectorAll('[data-toggle-reward]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const r = state.rewards.find((x) => x.id === btn.dataset.toggleReward);
+      await api(`/api/rewards/${encodeURIComponent(r.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_enabled: !r.is_enabled }),
+      });
+      loadRewards();
+    });
+  });
+
+  grid.querySelectorAll('[data-del-reward]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await api(`/api/rewards/${encodeURIComponent(btn.dataset.delReward)}`, { method: 'DELETE' });
+      showNotice('Reward deleted.');
+      loadRewards();
+    });
+  });
+}
+
+function syncMysteryToggleUi() {
+  const isM = $('rwIsMystery').checked;
+  $('rwSoundRow').classList.toggle('hidden', isM);
+  $('rwMysteryRow').classList.toggle('hidden', !isM);
+}
+
+$('rwIsMystery').addEventListener('change', syncMysteryToggleUi);
+
+function openRewardModal(reward = null, presetSound = null) {
+  populateSoundSelect();
+  $('rewardModalTitle').textContent = reward ? 'Edit Sound Reward' : 'New Channel Point Sound Reward';
+  $('rwId').value = reward?.id || '';
+  $('rwTitle').value = reward?.title || presetSound?.title || '';
+  $('rwCost').value = reward?.cost ?? 100;
+  $('rwIsMystery').checked = Boolean(reward?.is_mystery);
+  $('rwMysteryCat').value = reward?.mystery_category || 'All';
+  $('rwSoundId').value = reward?.sound_id || presetSound?.id || '';
+  syncMysteryToggleUi();
+  $('rwDesc').value = reward?.description || '';
+  $('rwColor').value = reward?.background_color || '#53FC18';
+  $('rwCooldown').value = reward?.cooldown_sec ?? 5;
+  $('rwMaxDur').value = reward?.max_duration_sec ?? 15;
+  $('rwCommand').value = reward?.chat_command || '';
+  $('rwImageUrl').value = reward?.image_url || '';
+  $('rwTtsEnabled').checked = Boolean(reward?.tts_enabled);
+  $('rwUserInput').checked = Boolean(reward?.is_user_input_required);
+  $('rwSyncKick').checked = true;
+  $('rewardModal').showModal();
+}
+
+$('btnNewReward').addEventListener('click', () => openRewardModal());
+
+$('rewardForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = $('rwId').value;
+  const isMystery = $('rwIsMystery').checked;
+  const payload = {
+    title: $('rwTitle').value.trim(),
+    cost: Number($('rwCost').value),
+    is_mystery: isMystery,
+    mystery_category: $('rwMysteryCat').value,
+    sound_id: isMystery ? null : ($('rwSoundId').value || null),
+    description: $('rwDesc').value.trim(),
+    background_color: $('rwColor').value,
+    cooldown_sec: Number($('rwCooldown').value),
+    max_duration_sec: Number($('rwMaxDur').value),
+    chat_command: $('rwCommand').value.trim(),
+    image_url: $('rwImageUrl').value.trim(),
+    tts_enabled: $('rwTtsEnabled').checked,
+    is_user_input_required: $('rwUserInput').checked,
+    syncToKick: $('rwSyncKick').checked,
+  };
+  try {
+    const res = id
+      ? await api(`/api/rewards/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
+      : await api('/api/rewards', { method: 'POST', body: JSON.stringify(payload) });
+    $('rewardModal').close();
+    if (res.kickSyncWarning) {
+      showNotice(`Saved locally! Kick sync note: ${res.kickSyncWarning}`, true);
+    } else {
+      showNotice('Reward saved!');
+    }
+    loadRewards();
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+});
+
+// Sound Upload, Audio Trimmer & Drag-Drop
+const trimState = {
+  file: null,
+  audioBuffer: null,
+  audioCtx: null,
+  sourceNode: null,
+  duration: 0,
+  start: 0,
+  end: 0,
+  playheadRaf: null,
+  playStartedAt: 0,
+};
+
+function stopTrimPreview() {
+  if (trimState.sourceNode) {
+    try { trimState.sourceNode.stop(); } catch {}
+    trimState.sourceNode.disconnect();
+    trimState.sourceNode = null;
+  }
+  if (trimState.playheadRaf) {
+    cancelAnimationFrame(trimState.playheadRaf);
+    trimState.playheadRaf = null;
+  }
+  $('btnTrimPreview').textContent = '▶ Preview Selection';
+  drawTrimWaveform();
+}
+
+function resetTrimBox() {
+  stopTrimPreview();
+  trimState.file = null;
+  trimState.audioBuffer = null;
+  trimState.duration = 0;
+  trimState.start = 0;
+  trimState.end = 0;
+  $('trimBox').classList.add('hidden');
+}
+
+function drawTrimWaveform(playheadSec = null) {
+  const canvas = $('trimCanvas');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0b0e11';
+  ctx.fillRect(0, 0, w, h);
+
+  const buf = trimState.audioBuffer;
+  if (!buf || !trimState.duration) return;
+
+  const data = buf.getChannelData(0);
+  const step = Math.max(1, Math.floor(data.length / w));
+  const startX = (trimState.start / trimState.duration) * w;
+  const endX = (trimState.end / trimState.duration) * w;
+
+  // Highlight selected window
+  ctx.fillStyle = 'rgba(83, 252, 24, 0.12)';
+  ctx.fillRect(startX, 0, Math.max(2, endX - startX), h);
+
+  for (let x = 0; x < w; x++) {
+    let peak = 0;
+    const base = x * step;
+    for (let i = 0; i < step && base + i < data.length; i++) {
+      const v = Math.abs(data[base + i]);
+      if (v > peak) peak = v;
+    }
+    const barH = Math.max(2, peak * (h - 10));
+    const inRange = x >= startX && x <= endX;
+    ctx.fillStyle = inRange ? '#53fc18' : '#334155';
+    ctx.fillRect(x, (h - barH) / 2, 1, barH);
+  }
+
+  // Start / End markers
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(startX, 0, 2, h);
+  ctx.fillRect(Math.max(0, endX - 2), 0, 2, h);
+
+  if (playheadSec !== null) {
+    const px = (playheadSec / trimState.duration) * w;
+    ctx.fillStyle = '#00d2ff';
+    ctx.fillRect(px, 0, 2, h);
+  }
+}
+
+function syncTrimControls() {
+  const dur = trimState.duration || 0;
+  trimState.start = Math.max(0, Math.min(trimState.start, Math.max(0, dur - 0.1)));
+  trimState.end = Math.min(dur, Math.max(trimState.end, trimState.start + 0.1));
+
+  $('trimStartRange').max = dur.toFixed(2);
+  $('trimEndRange').max = dur.toFixed(2);
+  $('trimStartNum').max = dur.toFixed(2);
+  $('trimEndNum').max = dur.toFixed(2);
+
+  $('trimStartRange').value = trimState.start.toFixed(2);
+  $('trimStartNum').value = trimState.start.toFixed(2);
+  $('trimEndRange').value = trimState.end.toFixed(2);
+  $('trimEndNum').value = trimState.end.toFixed(2);
+
+  const selected = Math.max(0.1, trimState.end - trimState.start);
+  const isTrimmed = trimState.start > 0.02 || trimState.end < dur - 0.05;
+  $('trimSummary').textContent = isTrimmed
+    ? `Uploading ${selected.toFixed(2)}s of ${dur.toFixed(2)}s (trimmed)`
+    : `Full clip: ${dur.toFixed(2)}s`;
+
+  drawTrimWaveform();
+}
+
+async function loadFileIntoTrimmer(file) {
+  stopTrimPreview();
+  trimState.file = file;
+  if (!file) {
+    resetTrimBox();
+    return;
+  }
+  if (!$('upTitle').value) {
+    $('upTitle').value = file.name.replace(/\.[^/.]+$/, '');
+  }
+  try {
+    if (!trimState.audioCtx) {
+      trimState.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    const arrBuf = await file.arrayBuffer();
+    const decoded = await trimState.audioCtx.decodeAudioData(arrBuf);
+    trimState.audioBuffer = decoded;
+    trimState.duration = decoded.duration;
+    trimState.start = 0;
+    trimState.end = decoded.duration;
+    $('trimBox').classList.remove('hidden');
+    syncTrimControls();
+  } catch {
+    // Fallback if browser cannot decode exotic codec: still allow direct upload
+    trimState.audioBuffer = null;
+    $('trimBox').classList.add('hidden');
+  }
+}
+
+function encodeTrimmedWav(audioBuffer, startSec, endSec) {
+  const sampleRate = Math.min(44100, audioBuffer.sampleRate);
+  const numChannels = Math.min(2, audioBuffer.numberOfChannels);
+  const srcStart = Math.max(0, Math.floor(startSec * audioBuffer.sampleRate));
+  const srcEnd = Math.min(audioBuffer.length, Math.floor(endSec * audioBuffer.sampleRate));
+  const srcLen = Math.max(1, srcEnd - srcStart);
+  const ratio = audioBuffer.sampleRate / sampleRate;
+  const outLen = Math.max(1, Math.floor(srcLen / ratio));
+  const bytesPerSample = 2;
+  const dataSize = outLen * numChannels * bytesPerSample;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
+  view.setUint16(32, numChannels * bytesPerSample, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const fadeSamples = Math.min(Math.floor(sampleRate * 0.01), Math.floor(outLen / 4));
+  let offset = 44;
+  for (let i = 0; i < outLen; i++) {
+    const srcIdx = Math.min(audioBuffer.length - 1, srcStart + Math.floor(i * ratio));
+    let fade = 1;
+    if (fadeSamples > 0) {
+      if (i < fadeSamples) fade = i / fadeSamples;
+      else if (i > outLen - fadeSamples) fade = (outLen - i) / fadeSamples;
+    }
+    for (let ch = 0; ch < numChannels; ch++) {
+      let s = audioBuffer.getChannelData(ch)[srcIdx] * fade;
+      if (s > 1) s = 1;
+      if (s < -1) s = -1;
+      view.setInt16(offset, Math.round(s * 32767), true);
+      offset += 2;
+    }
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+$('btnUploadSound').addEventListener('click', () => {
+  $('uploadForm').reset();
+  $('upAudioFile').setAttribute('required', '');
+  resetTrimBox();
+  $('uploadModal').showModal();
+});
+
+$('uploadModal').addEventListener('close', stopTrimPreview);
+
+$('upAudioFile').addEventListener('change', () => {
+  const f = $('upAudioFile').files[0];
+  if (f) loadFileIntoTrimmer(f);
+});
+
+['trimStartRange', 'trimStartNum'].forEach((id) => {
+  $(id).addEventListener('input', () => {
+    trimState.start = Number($(id).value || 0);
+    if (trimState.start >= trimState.end - 0.1) {
+      trimState.end = Math.min(trimState.duration, trimState.start + 0.1);
+    }
+    syncTrimControls();
+  });
+});
+
+['trimEndRange', 'trimEndNum'].forEach((id) => {
+  $(id).addEventListener('input', () => {
+    trimState.end = Number($(id).value || trimState.duration);
+    if (trimState.end <= trimState.start + 0.1) {
+      trimState.start = Math.max(0, trimState.end - 0.1);
+    }
+    syncTrimControls();
+  });
+});
+
+$('trimCanvas').addEventListener('click', (e) => {
+  if (!trimState.duration) return;
+  const rect = $('trimCanvas').getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+  const clickedSec = ratio * trimState.duration;
+  const distStart = Math.abs(clickedSec - trimState.start);
+  const distEnd = Math.abs(clickedSec - trimState.end);
+  if (distStart <= distEnd) trimState.start = clickedSec;
+  else trimState.end = clickedSec;
+  syncTrimControls();
+});
+
+$('btnTrimReset').addEventListener('click', () => {
+  if (!trimState.duration) return;
+  trimState.start = 0;
+  trimState.end = trimState.duration;
+  syncTrimControls();
+});
+
+$('btnTrimPreview').addEventListener('click', async () => {
+  if (!trimState.audioBuffer) return;
+  if (trimState.sourceNode) {
+    stopTrimPreview();
+    return;
+  }
+  if (trimState.audioCtx.state === 'suspended') {
+    await trimState.audioCtx.resume();
+  }
+  const src = trimState.audioCtx.createBufferSource();
+  src.buffer = trimState.audioBuffer;
+  src.connect(trimState.audioCtx.destination);
+  const offset = trimState.start;
+  const dur = Math.max(0.1, trimState.end - trimState.start);
+  trimState.sourceNode = src;
+  trimState.playStartedAt = trimState.audioCtx.currentTime;
+  $('btnTrimPreview').textContent = '■ Stop Preview';
+
+  src.onended = () => {
+    if (trimState.sourceNode === src) stopTrimPreview();
+  };
+  src.start(0, offset, dur);
+
+  const tick = () => {
+    if (!trimState.sourceNode) return;
+    const elapsed = trimState.audioCtx.currentTime - trimState.playStartedAt;
+    drawTrimWaveform(Math.min(trimState.end, offset + elapsed));
+    trimState.playheadRaf = requestAnimationFrame(tick);
+  };
+  trimState.playheadRaf = requestAnimationFrame(tick);
+});
+
+$('uploadForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const rawFile = trimState.file || $('upAudioFile').files[0];
+  if (!rawFile) return showNotice('Please choose an audio file.', true);
+
+  stopTrimPreview();
+  const fd = new FormData();
+  const isTrimmed = Boolean(
+    trimState.audioBuffer &&
+    (trimState.start > 0.02 || trimState.end < trimState.duration - 0.05)
+  );
+
+  let durationMs = trimState.duration ? Math.round(trimState.duration * 1000) : 3000;
+  if (isTrimmed) {
+    const wavBlob = encodeTrimmedWav(trimState.audioBuffer, trimState.start, trimState.end);
+    const baseName = rawFile.name.replace(/\.[^/.]+$/, '') || 'trimmed';
+    fd.append('audio', wavBlob, `${baseName}-trimmed.wav`);
+    durationMs = Math.max(100, Math.round((trimState.end - trimState.start) * 1000));
+  } else {
+    fd.append('audio', rawFile);
+  }
+
+  if ($('upImageFile').files[0]) fd.append('image', $('upImageFile').files[0]);
+  fd.append('title', $('upTitle').value.trim());
+  fd.append('category', $('upCategory').value);
+  fd.append('tags', $('upTags').value.trim());
+  fd.append('volume', $('upVolume').value);
+  fd.append('durationMs', String(durationMs));
+  fd.append('isPublic', $('upPublic').checked ? 'true' : 'false');
+
+  try {
+    await api('/api/sounds/upload', { method: 'POST', body: fd });
+    $('uploadModal').close();
+    showNotice(isTrimmed ? `Uploaded trimmed clip (${(durationMs / 1000).toFixed(2)}s)!` : 'Sound uploaded! Unlimited storage ready.');
+    loadSounds();
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+});
+
+const dz = $('dropZone');
+['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => {
+  e.preventDefault();
+  dz.classList.add('dragover');
+}));
+['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
+  e.preventDefault();
+  dz.classList.remove('dragover');
+}));
+dz.addEventListener('drop', async (e) => {
+  const files = Array.from(e.dataTransfer.files || []).filter((f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|webm|m4a|flac|aac)$/i.test(f.name));
+  if (!files.length) return showNotice('Drop audio files (MP3, WAV, OGG, M4A, WebM, FLAC).', true);
+  if (files.length === 1) {
+    $('uploadForm').reset();
+    resetTrimBox();
+    $('upAudioFile').removeAttribute('required');
+    $('uploadModal').showModal();
+    await loadFileIntoTrimmer(files[0]);
+    return;
+  }
+  for (const file of files) {
+    const fd = new FormData();
+    fd.append('audio', file);
+    fd.append('title', file.name.replace(/\.[^/.]+$/, ''));
+    fd.append('category', 'Custom');
+    await api('/api/sounds/upload', { method: 'POST', body: fd });
+  }
+  showNotice(`Uploaded ${files.length} sound(s)!`);
+  loadSounds();
+});
+
+$('btnImportUrl').addEventListener('click', () => {
+  $('urlForm').reset();
+  $('urlModal').showModal();
+});
+
+$('urlForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/sounds/from-url', {
+      method: 'POST',
+      body: JSON.stringify({
+        audioUrl: $('urlAudio').value.trim(),
+        title: $('urlTitle').value.trim(),
+        category: $('urlCategory').value,
+        imageUrl: $('urlImage').value.trim(),
+      }),
+    });
+    $('urlModal').close();
+    showNotice('Imported sound from URL!');
+    loadSounds();
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+});
+
+// Filters
+$('soundSearch').addEventListener('input', loadSounds);
+$('soundCategory').addEventListener('change', loadSounds);
+$('soundScope').addEventListener('change', loadSounds);
+
+$('rewardSearch')?.addEventListener('input', renderRewards);
+$('rewardFilter')?.addEventListener('change', renderRewards);
+$('btnViewGrid')?.addEventListener('click', () => {
+  state.rewardView = 'grid';
+  $('btnViewGrid').classList.add('active');
+  $('btnViewList').classList.remove('active');
+  renderRewards();
+});
+$('btnViewList')?.addEventListener('click', () => {
+  state.rewardView = 'list';
+  $('btnViewList').classList.add('active');
+  $('btnViewGrid').classList.remove('active');
+  renderRewards();
+});
+
+// Overlay Settings & Controls
+$('setMasterVolume').addEventListener('input', () => {
+  $('masterVolLabel').textContent = `${Math.round($('setMasterVolume').value * 100)}%`;
+});
+
+$('overlaySettingsForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await api('/api/streamer/settings', {
+    method: 'PATCH',
+    body: JSON.stringify({
+      master_volume: Number($('setMasterVolume').value),
+      alert_style: $('setAlertStyle').value,
+      queue_mode: $('setQueueMode').value,
+      global_cooldown_sec: Number($('setGlobalCooldown').value),
+      tts_rate: Number($('setTtsRate').value),
+      combo_enabled: $('setComboEnabled').checked ? 1 : 0,
+      combo_window_sec: Number($('setComboWindow').value),
+      auto_accept_redemptions: $('setAutoAccept').checked ? 1 : 0,
+      chat_commands_enabled: $('setChatCommands').checked ? 1 : 0,
+    }),
+  });
+  showNotice('Overlay & alert settings saved!');
+});
+
+$('btnCopyOverlay').addEventListener('click', () => {
+  navigator.clipboard.writeText($('overlayUrlInput').value);
+  showNotice('Copied OBS Browser Source URL!');
+});
+$('btnCopyFriendConnect').addEventListener('click', () => {
+  navigator.clipboard.writeText($('friendConnectUrlInput').value);
+  showNotice('Copied Friend Kick Authorization Link!');
+});
+$('btnCopyBoard').addEventListener('click', () => {
+  navigator.clipboard.writeText($('boardUrlInput').value);
+  showNotice('Copied public viewer soundboard URL!');
+});
+$('btnRotateOverlay').addEventListener('click', async () => {
+  await api('/api/streamer/rotate-overlay-key', { method: 'POST' });
+  await loadBootstrap();
+  showNotice('Overlay URL rotated! Update your OBS Browser Source.');
+});
+
+$('btnQueueSkip').addEventListener('click', () => api('/api/overlay/control', { method: 'POST', body: JSON.stringify({ action: 'skip' }) }));
+$('btnQueueClear').addEventListener('click', () => api('/api/overlay/control', { method: 'POST', body: JSON.stringify({ action: 'clear' }) }));
+$('btnQueuePause').addEventListener('click', async () => {
+  const paused = state.me?.streamer?.queue_paused;
+  const res = await api('/api/overlay/control', { method: 'POST', body: JSON.stringify({ action: paused ? 'resume' : 'pause' }) });
+  state.me.streamer.queue_paused = res.paused;
+  $('btnQueuePause').textContent = res.paused ? 'Resume Queue' : 'Pause Queue';
+});
+
+async function fireQuickTest() {
+  const r = state.rewards[0];
+  const s = state.sounds[0];
+  const res = await api('/api/alerts/test', {
+    method: 'POST',
+    body: JSON.stringify(r ? { rewardId: r.id, userInput: r.tts_enabled ? 'Testing KickBlerp live!' : '' } : { soundId: s?.id }),
+  });
+  showNotice(`Test alert fired! (${res.overlayClients} OBS overlay connected)`);
+  loadActivity();
+}
+$('btnQuickTest').addEventListener('click', fireQuickTest);
+$('btnPreviewAlert').addEventListener('click', fireQuickTest);
+
+$('btnTogglePreviewSound').addEventListener('click', () => {
+  state.previewSoundOn = !state.previewSoundOn;
+  $('btnTogglePreviewSound').textContent = state.previewSoundOn ? 'Preview Audio: On' : 'Preview Audio: Muted';
+  if (state.me?.streamer?.overlay_key) {
+    $('overlayPreviewFrame').src = `/overlay/${state.me.streamer.overlay_key}?preview=1${state.previewSoundOn ? '&sound=1' : ''}`;
+  }
+});
+
+$('btnSimulateRedeem').addEventListener('click', async () => {
+  const r = state.rewards[0];
+  if (!r) return showNotice('Create a reward first to simulate a viewer redemption.', true);
+  await api('/api/alerts/test', {
+    method: 'POST',
+    body: JSON.stringify({
+      rewardId: r.id,
+      username: 'KickViewer99',
+      userInput: r.tts_enabled ? 'W stream!! Shoutout from Kick chat!' : '',
+      source: 'kick_webhook',
+    }),
+  });
+  loadActivity();
+});
+
+// Activity Feed
+async function loadActivity() {
+  const data = await api('/api/redemptions');
+  state.redemptions = data.redemptions || [];
+  const list = $('activityList');
+  if (!state.redemptions.length) {
+    list.innerHTML = `<div class="panel-card">No redemptions yet. Click <strong>Test OBS</strong> or <strong>Simulate Viewer Redeem</strong>!</div>`;
+    return;
+  }
+  list.innerHTML = state.redemptions.map((item) => `
+    <div class="activity-item">
+      <div>
+        <strong>${escapeHtml(item.redeemer_username)}</strong> redeemed
+        <strong>${escapeHtml(item.reward_title)}</strong>
+        ${item.cost ? `<span class="cost-pill">${item.cost} pts</span>` : ''}
+        <div class="card-sub">${new Date(item.created_at).toLocaleTimeString()} · ${escapeHtml(item.source)} · Status: ${escapeHtml(item.status)}${item.user_input ? ` · "${escapeHtml(item.user_input)}"` : ''}</div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-ghost btn-sm" data-replay="${escapeHtml(item.id)}">Replay in OBS</button>
+      </div>
+    </div>
+  `).join('');
+
+  list.querySelectorAll('[data-replay]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const item = state.redemptions.find((x) => x.id === btn.dataset.replay);
+      if (!item) return;
+      await api('/api/alerts/test', {
+        method: 'POST',
+        body: JSON.stringify({
+          rewardId: item.reward_id || undefined,
+          soundId: item.sound_id || undefined,
+          username: item.redeemer_username,
+          userInput: item.user_input,
+        }),
+      });
+      showNotice('Replayed alert in OBS!');
+    });
+  });
+}
+
+// Kick App Settings & Sync
+$('btnKickSettings').addEventListener('click', () => $('kickConfigModal').showModal());
+$('kickConfigForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/settings/kick', {
+      method: 'POST',
+      body: JSON.stringify({
+        clientId: $('kcClientId').value.trim(),
+        clientSecret: $('kcClientSecret').value.trim(),
+        publicBaseUrl: $('kcPublicBase').value.trim(),
+        redirectUri: $('kcRedirectUri').value.trim(),
+      }),
+    });
+    $('kickConfigModal').close();
+    await loadBootstrap();
+    showNotice('Kick App configuration saved! Click "Connect with Kick" to authorize your channel.');
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+});
+
+$('btnSyncKick').addEventListener('click', async () => {
+  try {
+    const res = await api('/api/kick/sync-rewards', { method: 'POST' });
+    showNotice(`Kick Sync complete: ${res.imported} imported, ${res.pushed} pushed to Kick.`);
+    loadRewards();
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+});
+
+$('btnLogout').addEventListener('click', async () => {
+  await api('/api/auth/logout', { method: 'POST' });
+  window.location.reload();
+});
+
+if ($('btnUserSignOut')) {
+  $('btnUserSignOut').addEventListener('click', async () => {
+    await api('/api/auth/user/logout', { method: 'POST' });
+    window.location.href = '/login';
+  });
+}
+
+$('channelSwitcher').addEventListener('change', async () => {
+  const val = $('channelSwitcher').value;
+  if (val === '__add_friend__') {
+    $('channelSwitcher').value = state.me.streamer.id;
+    const link = state.me?.streamer?.friend_connect_url || '';
+    if (link && navigator.clipboard) {
+      await navigator.clipboard.writeText(link).catch(() => {});
+      showNotice(`Copied Friend Kick Authorization Link! Send it to your next friend: ${link}`);
+    } else {
+      showNotice(`Send this link to your next friend: ${link}`);
+    }
+    return;
+  }
+  await api('/api/moderator/switch-channel', {
+    method: 'POST',
+    body: JSON.stringify({ streamerId: val }),
+  });
+  await loadBootstrap();
+  await Promise.all([loadSounds(), loadRewards(), loadActivity()]);
+  showNotice(`Switched to channel: ${state.me.streamer.username}`);
+});
+
+// Live SSE updates for Dashboard
+function connectDashboardEvents() {
+  const es = new EventSource('/api/dashboard/events');
+  es.addEventListener('hello', () => {
+    if (state.me?.streamer) updateConnectionLogo(Boolean(state.me.streamer.kick_connected));
+  });
+  es.addEventListener('error', () => {
+    updateConnectionLogo(false);
+  });
+  es.addEventListener('redemption', () => {
+    loadActivity();
+    loadBootstrap();
+  });
+  es.addEventListener('control', () => loadBootstrap());
+}
+
+(async function init() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('error') === 'configure_kick_app') {
+    showNotice('Enter your Kick Developer App Client ID & Secret first (or use Instant Local Studio right away!).', true);
+    $('kickConfigModal').showModal();
+  } else if (params.get('connected') === '1') {
+    showNotice('Successfully connected your Kick account!');
+  }
+
+  await loadBootstrap();
+  await Promise.all([loadSounds(), loadRewards(), loadActivity()]);
+  connectDashboardEvents();
+  setInterval(loadBootstrap, 15000);
+})();

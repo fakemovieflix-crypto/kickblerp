@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KickBlerp — Unlimited Free Kick Sound Alerts & Channel Points</title>
+  <link id="appFavicon" rel="icon" type="image/svg+xml" href="/logo-red.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="dashboard-layout">
+    <!-- LEFT SIDEBAR -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div id="brandLogoWrap" class="brand-logo"><img id="brandLogoImg" src="/logo-red.svg" alt="KickBlerp Logo" /></div>
+        <div>
+          <div class="brand-title">KickBlerp</div>
+          <span class="badge-free">100% Free · Unlimited</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav tabs" role="tablist">
+        <button class="tab active" data-tab="rewards">
+          <span class="nav-ico">🎁</span><span>Channel Point Rewards</span>
+        </button>
+        <button class="tab" data-tab="sounds">
+          <span class="nav-ico">🎵</span><span>Unlimited Sound Library</span>
+        </button>
+        <button class="tab" data-tab="overlay">
+          <span class="nav-ico">🖥️</span><span>OBS Browser Source</span>
+        </button>
+        <button class="tab" data-tab="activity">
+          <span class="nav-ico">⚡</span><span>Live Redemption Feed</span>
+        </button>
+        <button class="tab" data-tab="guide">
+          <span class="nav-ico">📖</span><span>Kick &amp; Hosting Guide</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="sys-card">
+          <div class="sys-head"><span class="sys-dot" id="sysMainDot"></span> System Status</div>
+          <div class="sys-row"><span>OBS Overlay</span><strong id="sysObsVal" class="sys-bad">0 Connected</strong></div>
+          <div class="sys-row"><span>Kick Connection</span><strong id="sysKickVal" class="sys-bad">Disconnected</strong></div>
+          <div class="sys-row"><span>Sound Engine</span><strong id="sysEngineVal" class="sys-ok">Online</strong></div>
+        </div>
+
+        <div id="userAccountBar" class="sys-card" style="padding:10px 12px;gap:6px;">
+          <div id="signedUserInfo" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="min-width:0;">
+              <div id="signedUserName" style="font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+              <div id="signedUserEmail" style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+            </div>
+            <button id="btnUserSignOut" class="btn btn-ghost btn-sm" type="button" title="Sign out of your account">Sign Out</button>
+          </div>
+          <div id="guestAccountCta" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:11.5px;color:var(--muted);">Multi-User Studio</span>
+            <a href="/login" class="btn btn-ghost btn-sm" style="text-decoration:none;">Sign In / Sign Up</a>
+          </div>
+        </div>
+
+        <div class="account-card">
+          <div id="accountAvatar" class="account-avatar">KB</div>
+          <div class="account-info">
+            <select id="channelSwitcher" class="account-select hidden" title="Switch connected Kick channel"></select>
+            <div id="accountFallbackName" class="account-name">Local Studio</div>
+            <div class="account-sub">
+              <a id="btnKickConnect" href="/api/auth/kick/login" class="account-link">Connect with Kick</a>
+              <span id="userChip" class="account-connected hidden">
+                <span id="userChipName">Connected</span>
+                <button id="btnLogout" class="chip-logout" title="Disconnect session">×</button>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="workspace">
+      <header class="topbar">
+        <div>
+          <h1 id="pageHeading" class="page-heading">Kick Channel Point Rewards</h1>
+          <div id="pageSub" class="brand-sub">Map unlimited sounds &amp; TTS alerts to Kick Channel Points. Works with Kick Webhooks, Polling, and optional Chat Commands.</div>
+        </div>
+        <div class="topbar-actions">
+          <div id="obsStatusPill" class="status-pill offline">
+            <span class="dot"></span>
+            <span id="obsStatusText">OBS Overlay: 0 connected</span>
+          </div>
+          <button id="btnQuickTest" class="btn btn-ghost" title="Play a test alert in your OBS Browser Source">Test OBS</button>
+          <button id="btnKickSettings" class="btn btn-ghost">Kick App Setup</button>
+        </div>
+      </header>
+
+      <div id="bannerNotice" class="banner-notice hidden"></div>
+
+      <main class="main-content">
+        <!-- TAB 1: CHANNEL POINT REWARDS -->
+        <section id="tab-rewards" class="tab-panel active">
+          <div class="toolbar-row">
+            <div class="toolbar-search">
+              <input id="rewardSearch" type="search" placeholder="Search rewards..." />
+            </div>
+            <select id="rewardFilter" class="toolbar-filter">
+              <option value="all">All Rewards</option>
+              <option value="enabled">Enabled Only</option>
+              <option value="mystery">🎲 Mystery Box Only</option>
+              <option value="synced">Synced to Kick</option>
+            </select>
+            <div class="view-toggle">
+              <button id="btnViewGrid" type="button" class="view-btn active" title="Grid view">▦</button>
+              <button id="btnViewList" type="button" class="view-btn" title="List view">☰</button>
+            </div>
+            <div class="toolbar-spacer"></div>
+            <div class="btn-group">
+              <button id="btnSyncKick" class="btn btn-ghost">↻ Sync with Kick</button>
+              <button id="btnNewReward" class="btn btn-kick">+ New Sound Reward</button>
+            </div>
+          </div>
+
+          <div id="rewardsGrid" class="cards-grid rewards-grid-4"></div>
+          <div id="rewardsFooter" class="table-footer"></div>
+        </section>
+
+      <!-- TAB 2: UNLIMITED SOUND LIBRARY -->
+      <section id="tab-sounds" class="tab-panel">
+        <div class="section-header">
+          <div>
+            <h2>Unlimited Sound Library</h2>
+            <p>Upload as many MP3, WAV, OGG, WebM, M4A, or FLAC clips as you want — no paywalls, no slot limits.</p>
+          </div>
+          <div class="btn-group">
+            <button id="btnImportUrl" class="btn btn-ghost">Import from URL</button>
+            <button id="btnUploadSound" class="btn btn-kick">+ Upload Sound</button>
+          </div>
+        </div>
+
+        <div id="dropZone" class="drop-zone">
+          <div>Drag & drop audio files anywhere here (MP3, WAV, OGG, M4A, WebM) for instant upload</div>
+        </div>
+
+        <div class="filter-bar">
+          <input id="soundSearch" type="search" placeholder="Search sounds or tags..." />
+          <select id="soundCategory">
+            <option value="All">All Categories</option>
+            <option value="Custom">Custom</option>
+            <option value="Hype">Hype</option>
+            <option value="Meme">Meme</option>
+            <option value="Gaming">Gaming</option>
+            <option value="Alerts">Alerts</option>
+            <option value="Reaction">Reaction</option>
+          </select>
+          <select id="soundScope">
+            <option value="all">All Available (Mine + Community)</option>
+            <option value="mine">My Uploads Only</option>
+            <option value="community">Community & Built-in</option>
+          </select>
+        </div>
+
+        <div id="soundsGrid" class="cards-grid"></div>
+      </section>
+
+      <!-- TAB 3: OBS BROWSER SOURCE & OVERLAY -->
+      <section id="tab-overlay" class="tab-panel">
+        <div class="two-col">
+          <div class="panel-card">
+            <h3>1. Your Unique OBS Browser Source URL</h3>
+            <p class="muted">Add a <strong>Browser</strong> source in OBS Studio (1920×1080) and paste this URL — OR download the local HTML file below so OBS <strong>never</strong> shows an ngrok warning screen.</p>
+            <div class="copy-row">
+              <input id="overlayUrlInput" type="text" readonly />
+              <button id="btnCopyOverlay" class="btn btn-kick">Copy URL</button>
+              <button id="btnRotateOverlay" class="btn btn-ghost" title="Generate a fresh URL if leaked">Rotate</button>
+            </div>
+            <div class="btn-group" style="margin-top:10px;">
+              <a id="btnDownloadObsFile" href="/api/streamer/obs-local-file" download="kickblerp-obs.html" class="btn btn-kick btn-sm">Download Local OBS File (No ngrok Warning Ever)</a>
+              <a href="/api/assets/logo.svg" download="kickblerp-animated-logo.svg" class="btn btn-ghost btn-sm">Download Animated Logo (.svg)</a>
+              <a href="/api/assets/logo.html" download="kickblerp-logo-obs.html" class="btn btn-ghost btn-sm">Download OBS Logo Widget (.html)</a>
+            </div>
+
+            <h3 style="margin-top:20px;">2. Friend (Streamer) Kick Authorization Link</h3>
+            <p class="muted">Send this one-time link to your streamer friend so they authorize Kick Channel Points (works once you set an HTTPS Public Base URL).</p>
+            <div class="copy-row">
+              <input id="friendConnectUrlInput" type="text" readonly />
+              <button id="btnCopyFriendConnect" class="btn btn-ghost">Copy</button>
+            </div>
+
+            <h3 style="margin-top:20px;">3. Shareable Viewer Soundboard</h3>
+            <p class="muted">Share this public page with your Kick viewers so they can browse & preview all your channel point sounds.</p>
+            <div class="copy-row">
+              <input id="boardUrlInput" type="text" readonly />
+              <button id="btnCopyBoard" class="btn btn-ghost">Copy</button>
+              <a id="btnOpenBoard" href="#" target="_blank" class="btn btn-ghost">Open</a>
+            </div>
+
+            <h3 style="margin-top:20px;">3. Live Queue & Playback Controls</h3>
+            <div class="btn-group" style="margin-bottom:16px;">
+              <button id="btnQueueSkip" class="btn btn-ghost">Skip Current</button>
+              <button id="btnQueuePause" class="btn btn-ghost">Pause Queue</button>
+              <button id="btnQueueClear" class="btn btn-danger">Clear Queue</button>
+            </div>
+
+            <form id="overlaySettingsForm" class="settings-form">
+              <label>
+                <span>Master Volume (<strong id="masterVolLabel">85%</strong>)</span>
+                <input id="setMasterVolume" type="range" min="0" max="1.5" step="0.05" />
+              </label>
+
+              <div class="form-row">
+                <label>
+                  <span>Alert Visual Style</span>
+                  <select id="setAlertStyle">
+                    <option value="neon-card">Neon Kick Card (Popup + Sound)</option>
+                    <option value="meme-banner">Meme Banner (Center Top)</option>
+                    <option value="minimal-toast">Minimal Bottom Toast</option>
+                    <option value="audio-only">Audio Only (Hidden Visual)</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Queue Behavior</span>
+                  <select id="setQueueMode">
+                    <option value="queue">Sequential Queue (Play 1 by 1)</option>
+                    <option value="overlap">Overlap / Chaos Mode</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="form-row">
+                <label>
+                  <span>Global Cooldown (seconds)</span>
+                  <input id="setGlobalCooldown" type="number" min="0" max="300" />
+                </label>
+                <label>
+                  <span>TTS Speed (0.7 - 1.6)</span>
+                  <input id="setTtsRate" type="number" min="0.6" max="2" step="0.1" />
+                </label>
+                <label>
+                  <span>Combo Window (seconds)</span>
+                  <input id="setComboWindow" type="number" min="2" max="120" value="20" />
+                </label>
+              </div>
+
+              <label class="checkbox-row">
+                <input id="setComboEnabled" type="checkbox" checked />
+                <span>Enable Combo Streak Multiplier (🔥 2x, 3x, 5x COMBO badge on back-to-back redeems)</span>
+              </label>
+              <label class="checkbox-row">
+                <input id="setAutoAccept" type="checkbox" />
+                <span>Automatically accept Kick channel point redemptions after playing</span>
+              </label>
+              <label class="checkbox-row">
+                <input id="setChatCommands" type="checkbox" />
+                <span>Allow Kick chat commands (e.g. <code>!airhorn</code>) via webhook</span>
+              </label>
+
+              <button type="submit" class="btn btn-kick">Save Overlay Settings</button>
+            </form>
+          </div>
+
+          <div class="panel-card">
+            <div class="preview-header">
+              <h3>Live OBS Overlay Preview</h3>
+              <div class="btn-group">
+                <button id="btnTogglePreviewSound" class="btn btn-ghost btn-sm" type="button">Preview Audio: Muted</button>
+                <button id="btnPreviewAlert" class="btn btn-kick btn-sm">Fire Test Alert</button>
+              </div>
+            </div>
+            <p class="muted">Dashboard preview audio is muted by default so only your friend's OBS plays live stream alerts.</p>
+            <div class="overlay-preview-wrap">
+              <iframe id="overlayPreviewFrame" title="OBS Overlay Preview"></iframe>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: LIVE REDEMPTION FEED -->
+      <section id="tab-activity" class="tab-panel">
+        <div class="section-header">
+          <div>
+            <h2>Live Redemption & Alert History</h2>
+            <p>Every Kick channel point redemption, chat command, and test alert appears here in real time.</p>
+          </div>
+          <div class="btn-group">
+            <button id="btnSimulateRedeem" class="btn btn-kick">Simulate Viewer Redeem</button>
+          </div>
+        </div>
+        <div id="activityList" class="activity-list"></div>
+      </section>
+
+      <!-- TAB 5: KICK & HOSTING GUIDE -->
+      <section id="tab-guide" class="tab-panel">
+        <div class="panel-card guide-card">
+          <h2>How to Connect Live to Kick & Let Any User Use It</h2>
+          <div class="guide-steps">
+            <div class="guide-step">
+              <div class="step-num">1</div>
+              <div>
+                <h4>Create a Free Kick Developer App</h4>
+                <p>Go to <code>kick.com/settings/developer</code> → Create App. Enable OAuth 2.1 + Webhooks and enable scopes: <code>user:read</code>, <code>channel:read</code>, <code>channel:rewards:read</code>, <code>channel:rewards:write</code>, <code>events:subscribe</code>.</p>
+              </div>
+            </div>
+            <div class="guide-step">
+              <div class="step-num">2</div>
+              <div>
+                <h4>Copy Your Redirect URI & Webhook URL</h4>
+                <p>Redirect URI: <code id="guideRedirectUri"></code></p>
+                <p>Webhook URL: <code id="guideWebhookUri"></code></p>
+                <p class="muted">Click <strong>Kick App Setup</strong> in the top bar and paste your Client ID & Client Secret. Then click <strong>Connect with Kick</strong>!</p>
+              </div>
+            </div>
+            <div class="guide-step">
+              <div class="step-num">3</div>
+              <div>
+                <h4>Add the Browser Source to OBS Studio</h4>
+                <p>In OBS → Sources → <strong>+</strong> → <strong>Browser</strong> → paste your unique Overlay URL from the <em>OBS Browser Source</em> tab. Check <em>Control audio via OBS</em> so you can adjust its volume in OBS Audio Mixer.</p>
+              </div>
+            </div>
+            <div class="guide-step">
+              <div class="step-num">4</div>
+              <div>
+                <h4>Moderator PC + Streamer Friend PC Setup</h4>
+                <p>Run <code>cloudflared tunnel --url http://localhost:3456</code> on your Moderator PC to get an HTTPS URL. Paste that URL as <strong>Public Base URL</strong> in <strong>Kick App Setup</strong>, send the <strong>Friend Kick Authorization Link</strong> to your streamer friend once, and send them their <strong>OBS Browser Source URL</strong>. Your moderator dashboard stays locked to your PC while OBS &amp; Kick connect over the tunnel.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT REWARD -->
+  <dialog id="rewardModal" class="modal">
+    <form id="rewardForm" class="modal-card">
+      <div class="modal-head">
+        <h3 id="rewardModalTitle">New Channel Point Sound Reward</h3>
+        <button type="button" class="modal-close" data-close="rewardModal">×</button>
+      </div>
+      <input type="hidden" id="rwId" />
+      <div class="form-row">
+        <label>
+          <span>Reward Title (shown on Kick) *</span>
+          <input id="rwTitle" type="text" maxlength="45" required placeholder="e.g. Vine Boom!" />
+        </label>
+        <label>
+          <span>Channel Points Cost *</span>
+          <input id="rwCost" type="number" min="1" value="100" required />
+        </label>
+      </div>
+      <label class="checkbox-row">
+        <input id="rwIsMystery" type="checkbox" />
+        <span>🎲 Mystery Sound Box (picks a random sound on every redeem)</span>
+      </label>
+      <label id="rwSoundRow">
+        <span>Sound Clip</span>
+        <select id="rwSoundId"></select>
+      </label>
+      <label id="rwMysteryRow" class="hidden">
+        <span>Mystery Sound Pool</span>
+        <select id="rwMysteryCat">
+          <option value="All">All Available Sounds</option>
+          <option value="Mine">My Uploaded Sounds Only</option>
+          <option value="Custom">Custom Category</option>
+          <option value="Meme">Meme Category</option>
+          <option value="Hype">Hype Category</option>
+          <option value="Gaming">Gaming Category</option>
+          <option value="Alerts">Alerts Category</option>
+          <option value="Reaction">Reaction Category</option>
+        </select>
+      </label>
+      <label>
+        <span>Description / Viewer Prompt</span>
+        <input id="rwDesc" type="text" maxlength="200" placeholder="Optional description shown in Kick rewards" />
+      </label>
+      <div class="form-row">
+        <label>
+          <span>Card Accent Color</span>
+          <input id="rwColor" type="color" value="#53FC18" />
+        </label>
+        <label>
+          <span>Cooldown (seconds)</span>
+          <input id="rwCooldown" type="number" min="0" value="5" />
+        </label>
+        <label>
+          <span>Max Clip Length (sec)</span>
+          <input id="rwMaxDur" type="number" min="1" max="120" value="15" />
+        </label>
+      </div>
+      <div class="form-row">
+        <label>
+          <span>Optional Chat Command</span>
+          <input id="rwCommand" type="text" placeholder="e.g. !boom" />
+        </label>
+        <label>
+          <span>Custom Alert GIF/Image URL</span>
+          <input id="rwImageUrl" type="url" placeholder="https://.../alert.gif" />
+        </label>
+      </div>
+      <label class="checkbox-row">
+        <input id="rwTtsEnabled" type="checkbox" />
+        <span>Enable Text-to-Speech (TTS) when viewer enters a message</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="rwUserInput" type="checkbox" />
+        <span>Require viewer text input on Kick</span>
+      </label>
+      <label class="checkbox-row">
+        <input id="rwSyncKick" type="checkbox" checked />
+        <span>Also create / update this reward on my Kick channel (when connected)</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="rewardModal">Cancel</button>
+        <button type="submit" class="btn btn-kick">Save Reward</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: UPLOAD SOUND -->
+  <dialog id="uploadModal" class="modal">
+    <form id="uploadForm" class="modal-card">
+      <div class="modal-head">
+        <h3>Upload Unlimited Sound</h3>
+        <button type="button" class="modal-close" data-close="uploadModal">×</button>
+      </div>
+      <label>
+        <span>Audio File (MP3, WAV, OGG, WebM, M4A, FLAC) *</span>
+        <input id="upAudioFile" type="file" accept="audio/*" required />
+      </label>
+
+      <div id="trimBox" class="trim-box hidden">
+        <div class="trim-head">
+          <span>Trim Audio Before Upload</span>
+          <span id="trimSummary" class="cost-pill">0.0s</span>
+        </div>
+        <canvas id="trimCanvas" width="480" height="72"></canvas>
+        <div class="trim-sliders">
+          <label>
+            <span>Start (sec)</span>
+            <div class="trim-input-pair">
+              <input id="trimStartRange" type="range" min="0" max="1" step="0.05" value="0" />
+              <input id="trimStartNum" type="number" min="0" step="0.05" value="0" />
+            </div>
+          </label>
+          <label>
+            <span>End (sec)</span>
+            <div class="trim-input-pair">
+              <input id="trimEndRange" type="range" min="0" max="1" step="0.05" value="1" />
+              <input id="trimEndNum" type="number" min="0.1" step="0.05" value="1" />
+            </div>
+          </label>
+        </div>
+        <div class="btn-group">
+          <button type="button" id="btnTrimPreview" class="btn btn-ghost btn-sm">▶ Preview Selection</button>
+          <button type="button" id="btnTrimReset" class="btn btn-ghost btn-sm">Reset Full Clip</button>
+        </div>
+      </div>
+      <div class="form-row">
+        <label>
+          <span>Sound Title *</span>
+          <input id="upTitle" type="text" maxlength="80" required placeholder="e.g. Bruh Moment" />
+        </label>
+        <label>
+          <span>Category</span>
+          <select id="upCategory">
+            <option value="Custom">Custom</option>
+            <option value="Hype">Hype</option>
+            <option value="Meme">Meme</option>
+            <option value="Gaming">Gaming</option>
+            <option value="Alerts">Alerts</option>
+            <option value="Reaction">Reaction</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-row">
+        <label>
+          <span>Tags (comma-separated)</span>
+          <input id="upTags" type="text" placeholder="funny, meme, bass" />
+        </label>
+        <label>
+          <span>Volume Multiplier (0.2 - 1.5)</span>
+          <input id="upVolume" type="number" min="0.2" max="1.5" step="0.05" value="1.0" />
+        </label>
+      </div>
+      <label>
+        <span>Optional Alert Image / GIF</span>
+        <input id="upImageFile" type="file" accept="image/*" />
+      </label>
+      <label class="checkbox-row">
+        <input id="upPublic" type="checkbox" />
+        <span>Share in community sound library (visible to other accounts)</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="uploadModal">Cancel</button>
+        <button type="submit" class="btn btn-kick">Upload Sound</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: IMPORT SOUND FROM URL -->
+  <dialog id="urlModal" class="modal">
+    <form id="urlForm" class="modal-card">
+      <div class="modal-head">
+        <h3>Import Sound from Direct Audio URL</h3>
+        <button type="button" class="modal-close" data-close="urlModal">×</button>
+      </div>
+      <label>
+        <span>Direct Audio URL (.mp3, .wav, .ogg) *</span>
+        <input id="urlAudio" type="url" required placeholder="https://example.com/sound.mp3" />
+      </label>
+      <div class="form-row">
+        <label>
+          <span>Sound Title *</span>
+          <input id="urlTitle" type="text" required placeholder="My Imported Alert" />
+        </label>
+        <label>
+          <span>Category</span>
+          <select id="urlCategory">
+            <option value="Custom">Custom</option>
+            <option value="Hype">Hype</option>
+            <option value="Meme">Meme</option>
+            <option value="Gaming">Gaming</option>
+            <option value="Alerts">Alerts</option>
+          </select>
+        </label>
+      </div>
+      <label>
+        <span>Optional Image / GIF URL</span>
+        <input id="urlImage" type="url" placeholder="https://example.com/meme.gif" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="urlModal">Cancel</button>
+        <button type="submit" class="btn btn-kick">Add Sound</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL: KICK APP CREDENTIALS -->
+  <dialog id="kickConfigModal" class="modal">
+    <form id="kickConfigForm" class="modal-card">
+      <div class="modal-head">
+        <h3>Kick Developer App Setup</h3>
+        <button type="button" class="modal-close" data-close="kickConfigModal">×</button>
+      </div>
+      <p class="muted">Create a free OAuth 2.1 app at <code>kick.com/settings/developer</code> and paste your credentials below so you and any Kick streamer can log in.</p>
+      <label>
+        <span>Kick Client ID</span>
+        <input id="kcClientId" type="text" placeholder="Enter Kick App Client ID" />
+      </label>
+      <label>
+        <span>Kick Client Secret</span>
+        <input id="kcClientSecret" type="password" placeholder="Enter Kick App Client Secret (leave blank to keep existing)" />
+      </label>
+      <label>
+        <span>Public Base URL (use HTTPS tunnel/domain for live Kick webhooks)</span>
+        <input id="kcPublicBase" type="url" placeholder="http://localhost:3456" />
+      </label>
+      <label>
+        <span>OAuth Redirect URI (must match Kick Developer Portal)</span>
+        <input id="kcRedirectUri" type="url" placeholder="http://localhost:3456/api/auth/kick/callback" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close="kickConfigModal">Cancel</button>
+        <button type="submit" class="btn btn-kick">Save Kick Config</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>

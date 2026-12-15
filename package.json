@@ -1,0 +1,17 @@
+{
+  "name": "kickblerp",
+  "version": "1.0.0",
+  "description": "Free, unlimited Kick channel points sound alerts, TTS, and OBS browser source platform (Blerp alternative for Kick).",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/app.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0"
+  }
+}

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KickBlerp OBS Overlay</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 28px;
+      pointer-events: none;
+    }
+    .stage.style-meme-banner {
+      align-items: flex-start;
+    }
+    .alert-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 320px;
+      max-width: 560px;
+      padding: 14px 20px;
+      border-radius: 16px;
+      background: rgba(11, 14, 17, 0.92);
+      border: 2px solid var(--accent, #53fc18);
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.55), 0 0 28px rgba(83, 252, 24, 0.28);
+      color: #f8fafc;
+      transform: translateY(28px) scale(0.95);
+      opacity: 0;
+      transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.1), opacity 0.22s ease;
+    }
+    .alert-card.visible {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+    .alert-card.style-minimal-toast {
+      padding: 10px 16px;
+      border-radius: 999px;
+      min-width: 240px;
+    }
+    .alert-card.style-audio-only {
+      display: none !important;
+    }
+    .alert-thumb {
+      width: 54px;
+      height: 54px;
+      border-radius: 12px;
+      object-fit: cover;
+      background: rgba(83, 252, 24, 0.14);
+      display: grid;
+      place-items: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+    .alert-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .alert-headline {
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+    .alert-headline span.user {
+      color: var(--accent, #53fc18);
+    }
+    .alert-sub {
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .alert-tts {
+      margin-top: 4px;
+      font-size: 13.5px;
+      font-style: italic;
+      color: #ffffff;
+    }
+    .combo-pill {
+      display: inline-block;
+      margin-left: 8px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      background: linear-gradient(135deg, #ffb800, #ff4757);
+      color: #090b0e;
+      box-shadow: 0 0 14px rgba(255, 184, 0, 0.55);
+      vertical-align: middle;
+    }
+    .alert-card.hot-combo {
+      border-color: #ffb800;
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.6), 0 0 34px rgba(255, 184, 0, 0.45);
+    }
+    .unlock-pill {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      background: rgba(11, 14, 17, 0.88);
+      border: 1px solid #53fc18;
+      color: #53fc18;
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      pointer-events: auto;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" class="stage">
+    <div id="alertCard" class="alert-card">
+      <div id="alertThumb" class="alert-thumb">🔊</div>
+      <div class="alert-meta">
+        <div id="alertHeadline" class="alert-headline"></div>
+        <div id="alertSub" class="alert-sub"></div>
+        <div id="alertTts" class="alert-tts"></div>
+      </div>
+    </div>
+  </div>
+  <button id="unlockBtn" class="unlock-pill">Click to Enable Browser Audio</button>
+  <script src="/overlay.js"></script>
+</body>
+</html>

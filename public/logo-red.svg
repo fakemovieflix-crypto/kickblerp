@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="KickBlerp Disconnected Logo">
+  <defs>
+    <linearGradient id="bgGradRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1b1116" />
+      <stop offset="100%" stop-color="#0b070a" />
+    </linearGradient>
+    <linearGradient id="boltGradRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff6b7f" />
+      <stop offset="100%" stop-color="#ff1e42" />
+    </linearGradient>
+    <filter id="redGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <style>
+      .speaker {
+        transform-origin: 64px 64px;
+        animation: bassPulse 1.8s ease-in-out infinite;
+      }
+      .wave1 { animation: wavePulse 1.8s ease-out infinite; }
+      .wave2 { animation: wavePulse 1.8s ease-out 0.25s infinite; }
+      .wave3 { animation: wavePulse 1.8s ease-out 0.5s infinite; }
+      .bolt {
+        transform-origin: 64px 64px;
+        animation: boltFlash 2.4s ease-in-out infinite;
+      }
+      @keyframes bassPulse {
+        0%, 100% { transform: scale(1); }
+        25% { transform: scale(1.05); }
+        50% { transform: scale(0.99); }
+      }
+      @keyframes wavePulse {
+        0% { opacity: 0.22; }
+        40% { opacity: 0.95; }
+        100% { opacity: 0.22; }
+      }
+      @keyframes boltFlash {
+        0%, 100% { opacity: 0.88; transform: scale(1); }
+        30% { opacity: 1; transform: scale(1.04); }
+      }
+    </style>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgGradRed)" stroke="#4a202a" stroke-width="2.5" />
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="none" stroke="#ff2e4c" stroke-opacity="0.25" stroke-width="1.5" />
+
+  <g fill="none" stroke-linecap="round" filter="url(#redGlow)">
+    <path class="wave1" d="M 38 44 A 28 28 0 0 0 38 84" stroke="#ff2e4c" stroke-width="4.2" />
+    <path class="wave1" d="M 90 44 A 28 28 0 0 1 90 84" stroke="#ff2e4c" stroke-width="4.2" />
+    <path class="wave2" d="M 29 37 A 38 38 0 0 0 29 91" stroke="#ff4757" stroke-width="4" />
+    <path class="wave2" d="M 99 37 A 38 38 0 0 1 99 91" stroke="#ff4757" stroke-width="4" />
+    <path class="wave3" d="M 20 30 A 48 48 0 0 0 20 98" stroke="#ff8598" stroke-width="3.6" />
+    <path class="wave3" d="M 108 30 A 48 48 0 0 1 108 98" stroke="#ff8598" stroke-width="3.6" />
+  </g>
+
+  <g class="speaker" filter="url(#redGlow)">
+    <circle cx="64" cy="64" r="21" fill="#0d080b" stroke="#ff2e4c" stroke-width="4.2" />
+    <circle cx="64" cy="64" r="13.5" fill="none" stroke="#ff8598" stroke-opacity="0.7" stroke-width="2" />
+    <circle cx="64" cy="64" r="7.5" fill="#ff2e4c" />
+  </g>
+
+  <path class="bolt" d="M 73 19 L 53 60 L 66 60 L 55 109 L 76 66 L 63 66 Z"
+        fill="url(#boltGradRed)" stroke="#1a0509" stroke-width="2" stroke-linejoin="round" filter="url(#redGlow)" />
+</svg>

@@ -1,0 +1,579 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { createApp } from '../server.mjs';
+import { renderWav } from '../src/synth.mjs';
+import { createR2Client } from '../src/r2.mjs';
+
+function makeTempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'kickblerp-test-'));
+}
+
+test('WAV synth produces valid RIFF/WAVE header', () => {
+  const buf = renderWav(0.2, (t) => Math.sin(2 * Math.PI * 440 * t));
+  assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(buf.subarray(8, 12).toString('ascii'), 'WAVE');
+  assert.ok(buf.length > 44);
+});
+
+test('Full KickBlerp API, unlimited upload, rewards, SSE overlay, and webhook flow', async (t) => {
+  const tmpDir = makeTempDir();
+  const prevSkip = process.env.KICK_SKIP_WEBHOOK_VERIFY;
+  process.env.KICK_SKIP_WEBHOOK_VERIFY = '1';
+
+  const app = await createApp({ dataDir: tmpDir, enablePoller: false, port: 0 });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const addr = app.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  t.after(async () => {
+    if (prevSkip === undefined) delete process.env.KICK_SKIP_WEBHOOK_VERIFY;
+    else process.env.KICK_SKIP_WEBHOOK_VERIFY = prevSkip;
+    await app.close();
+    try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+  });
+
+  // 1. Bootstrap & built-in sounds
+  const meRes = await fetch(`${baseUrl}/api/me`);
+  assert.equal(meRes.status, 200);
+  const meData = await meRes.json();
+  assert.ok(meData.streamer.overlay_key);
+  assert.equal(meData.streamer.slug, 'local-streamer');
+
+  const soundsRes = await fetch(`${baseUrl}/api/sounds`);
+  const soundsData = await soundsRes.json();
+  assert.ok(soundsData.sounds.length >= 12, 'Should seed built-in starter sounds');
+
+  // Built-in WAV audio streams with 200 and 206 Range support
+  const wavRes = await fetch(`${baseUrl}${soundsData.sounds[0].audio_url}`);
+  assert.equal(wavRes.status, 200);
+  const rangeRes = await fetch(`${baseUrl}${soundsData.sounds[0].audio_url}`, {
+    headers: { Range: 'bytes=0-15' },
+  });
+  assert.equal(rangeRes.status, 206);
+
+  // 2. Upload custom sound via multipart/form-data
+  const boundary = '----KickBlerpBoundary12345';
+  const wavBytes = renderWav(0.1, (sec) => Math.sin(sec * 800));
+  const multipartBody = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="title"\r\n\r\nCustom Test Horn\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="category"\r\n\r\nHype\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="audio"; filename="test-horn.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
+    wavBytes,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+
+  const uploadRes = await fetch(`${baseUrl}/api/sounds/upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+    body: multipartBody,
+  });
+  assert.equal(uploadRes.status, 201);
+  const uploadData = await uploadRes.json();
+  assert.equal(uploadData.sound.title, 'Custom Test Horn');
+  assert.ok(uploadData.sound.audio_url.startsWith('/media/uploads/'));
+
+  // 3. Create Channel Point Reward linked to uploaded sound
+  const createRwRes = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Hype Custom Horn',
+      cost: 350,
+      sound_id: uploadData.sound.id,
+      chat_command: '!hypehorn',
+      tts_enabled: true,
+      is_user_input_required: true,
+      cooldown_sec: 0,
+    }),
+  });
+  assert.equal(createRwRes.status, 201);
+  const rwData = await createRwRes.json();
+  assert.equal(rwData.reward.cost, 350);
+
+  // Public board lists the enabled reward
+  const boardRes = await fetch(`${baseUrl}/api/public/board/local-streamer`);
+  assert.equal(boardRes.status, 200);
+  const boardData = await boardRes.json();
+  assert.ok(boardData.rewards.some((r) => r.id === rwData.reward.id));
+
+  // 4. Connect SSE overlay client and receive real-time alert
+  const sseController = new AbortController();
+  const sseRes = await fetch(`${baseUrl}/api/overlay/${meData.streamer.overlay_key}/events`, {
+    signal: sseController.signal,
+  });
+  assert.equal(sseRes.status, 200);
+  const reader = sseRes.body.getReader();
+  const decoder = new TextDecoder();
+
+  const firstChunk = await reader.read();
+  assert.match(decoder.decode(firstChunk.value), /event: hello/);
+
+  const testAlertRes = await fetch(`${baseUrl}/api/alerts/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      rewardId: rwData.reward.id,
+      username: 'TestViewer',
+      userInput: 'Let us gooo!',
+    }),
+  });
+  assert.equal(testAlertRes.status, 200);
+  const testAlertData = await testAlertRes.json();
+  assert.equal(testAlertData.triggered, true);
+  assert.equal(testAlertData.overlayClients, 1);
+
+  const alertChunk = await reader.read();
+  const alertText = decoder.decode(alertChunk.value);
+  assert.match(alertText, /event: alert/);
+  assert.match(alertText, /TestViewer/);
+  assert.match(alertText, /Hype Custom Horn/);
+
+  // 5. Simulate Kick webhook redemption for a Kick-linked streamer
+  const kickStreamer = await app.db.upsertKickStreamer({
+    kickUserId: '777888',
+    username: 'ProKickStreamer',
+    slug: 'prokickstreamer',
+    avatarUrl: '',
+    accessToken: 'fake-token',
+    refreshToken: '',
+    expiresIn: 3600,
+  });
+  await app.db.updateStreamerSettings(kickStreamer.id, { global_cooldown_sec: 0 });
+  assert.equal((await app.db.listConnectedStreamers()).length, 1);
+  const kickReward = await app.db.createReward({
+    streamer_id: kickStreamer.id,
+    kick_reward_id: 'kr-123',
+    title: 'Kick Sound Drop',
+    cost: 500,
+    sound_id: uploadData.sound.id,
+    chat_command: '!drop',
+    cooldown_sec: 0,
+  });
+
+  const webhookPayload = {
+    id: 'redemption-evt-001',
+    status: 'pending',
+    user_input: 'W clip!',
+    reward: { id: 'kr-123', title: 'Kick Sound Drop', cost: 500 },
+    redeemer: { user_id: 99, username: 'KickFan01' },
+    broadcaster: { user_id: 777888, username: 'ProKickStreamer' },
+  };
+  const whRes = await fetch(`${baseUrl}/api/webhooks/kick`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Kick-Event-Type': 'channel.reward.redemption.updated',
+    },
+    body: JSON.stringify(webhookPayload),
+  });
+  assert.equal(whRes.status, 200);
+  const whData = await whRes.json();
+  assert.equal(whData.result.triggered, true);
+  assert.equal(whData.result.redemption.redeemer_username, 'KickFan01');
+
+  const whDupRes = await fetch(`${baseUrl}/api/webhooks/kick`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Kick-Event-Type': 'channel.reward.redemption.updated',
+    },
+    body: JSON.stringify(webhookPayload),
+  });
+  const whDupData = await whDupRes.json();
+  assert.equal(whDupData.result.skipped, true);
+
+  const chatRes = await fetch(`${baseUrl}/api/webhooks/kick`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Kick-Event-Type': 'chat.message.sent',
+    },
+    body: JSON.stringify({
+      broadcaster: { user_id: 777888 },
+      sender: { username: 'ChatterBob' },
+      content: '!drop',
+    }),
+  });
+  const chatData = await chatRes.json();
+  assert.equal(chatData.result.triggered, true);
+  assert.equal(chatData.result.redemption.source, 'chat_command');
+  assert.ok(kickReward.id);
+
+  sseController.abort();
+  await reader.cancel().catch(() => {});
+
+  // Upload & delete under connected Kick channel
+  const modUploadRes = await fetch(`${baseUrl}/api/sounds/upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+    body: multipartBody,
+  });
+  assert.equal(modUploadRes.status, 201);
+  const modUploadData = await modUploadRes.json();
+  assert.equal(modUploadData.sound.streamer_id, kickStreamer.id);
+
+  const delSoundRes = await fetch(`${baseUrl}/api/sounds/${modUploadData.sound.id}`, {
+    method: 'DELETE',
+  });
+  assert.equal(delSoundRes.status, 200);
+
+  // Remote tunnel security (unauthenticated remote requests require login)
+  const remoteDashRes = await fetch(`${baseUrl}/api/rewards`, {
+    headers: { 'X-Forwarded-For': '203.0.113.50' },
+  });
+  assert.equal(remoteDashRes.status, 401);
+
+  const remoteOverlayRes = await fetch(`${baseUrl}/overlay/${meData.streamer.overlay_key}`, {
+    headers: { 'X-Forwarded-For': '203.0.113.50' },
+  });
+  assert.equal(remoteOverlayRes.status, 200);
+
+  // Downloadable local OBS file + CORS preflight
+  const obsFileRes = await fetch(`${baseUrl}/api/streamer/obs-local-file`);
+  assert.equal(obsFileRes.status, 200);
+  const obsFileHtml = await obsFileRes.text();
+  assert.match(obsFileHtml, /ngrok-skip-browser-warning/);
+  assert.match(obsFileHtml, new RegExp(kickStreamer.overlay_key));
+
+  const preflightRes = await fetch(`${baseUrl}/api/overlay/${kickStreamer.overlay_key}/events`, {
+    method: 'OPTIONS',
+    headers: { 'X-Forwarded-For': '203.0.113.50' },
+  });
+  assert.equal(preflightRes.status, 204);
+  assert.equal(preflightRes.headers.get('access-control-allow-origin'), '*');
+
+  // Multi-friend channel switcher
+  const friend2 = await app.db.upsertKickStreamer({
+    kickUserId: '888999',
+    username: 'SecondFriend',
+    slug: 'secondfriend',
+    avatarUrl: '',
+    accessToken: 'fake-token-2',
+    refreshToken: '',
+    expiresIn: 3600,
+  });
+  const switchRes = await fetch(`${baseUrl}/api/moderator/switch-channel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ streamerId: friend2.id }),
+  });
+  assert.equal(switchRes.status, 200);
+  const meAfterSwitch = await (await fetch(`${baseUrl}/api/me`)).json();
+  assert.equal(meAfterSwitch.streamer.username, 'SecondFriend');
+  assert.equal(meAfterSwitch.channels.length, 2);
+
+  // Mystery Sound Box + Combo Streak Multiplier
+  const mysteryRes = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Mystery Sound Box',
+      cost: 150,
+      is_mystery: true,
+      mystery_category: 'All',
+      cooldown_sec: 0,
+    }),
+  });
+  assert.equal(mysteryRes.status, 201);
+  const mysteryReward = (await mysteryRes.json()).reward;
+  assert.equal(mysteryReward.is_mystery, 1);
+
+  const mTest1 = await (await fetch(`${baseUrl}/api/alerts/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rewardId: mysteryReward.id, username: 'ComboUser1' }),
+  })).json();
+  assert.equal(mTest1.triggered, true);
+  assert.equal(mTest1.alert.isMystery, true);
+  assert.ok(mTest1.alert.audioUrl);
+  assert.equal(mTest1.alert.comboCount, 1);
+
+  const mTest2 = await (await fetch(`${baseUrl}/api/alerts/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rewardId: mysteryReward.id, username: 'ComboUser2' }),
+  })).json();
+  assert.equal(mTest2.triggered, true);
+  assert.equal(mTest2.alert.comboCount, 2);
+
+  // Poller safety: missing kickRedemptionId on kick_poll must be skipped
+  const pollMissingId = await app.hub.processKickRedemptionEvent(kickStreamer, {
+    reward: { id: 'kr-123', title: 'Kick Sound Drop' },
+    redemptions: [{ id: 'abc' }],
+  }, 'kick_poll');
+  assert.equal(pollMissingId.skipped, true);
+
+  // Downloadable animated logo assets
+  const logoSvgRes = await fetch(`${baseUrl}/api/assets/logo.svg`);
+  assert.equal(logoSvgRes.status, 200);
+  assert.match(await logoSvgRes.text(), /<svg/);
+
+  const logoHtmlRes = await fetch(`${baseUrl}/api/assets/logo.html`);
+  assert.equal(logoHtmlRes.status, 200);
+  assert.match(await logoHtmlRes.text(), /background: transparent/);
+
+  // Security checks: remote Host header blocked on dashboard, remote OAuth requires invite code
+  const remoteHostStatus = await new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: addr.port, path: '/api/rewards', method: 'GET', headers: { Host: 'spokesman-driven-proclaim.ngrok-free.dev' } },
+      (res) => { res.resume(); resolve(res.statusCode); }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(remoteHostStatus, 401);
+
+  const remoteAuthNoInvite = await fetch(`${baseUrl}/api/auth/kick/login`, {
+    headers: { 'X-Forwarded-For': '203.0.113.50' },
+  });
+  assert.equal(remoteAuthNoInvite.status, 403);
+});
+
+test('Cloudflare R2 SigV4 client signs, uploads, extracts keys, and deletes', async () => {
+  const r2 = createR2Client({
+    accountId: 'acc123',
+    accessKeyId: 'key123',
+    secretAccessKey: 'secret123',
+    bucket: 'kickblerp-sounds',
+    publicBaseUrl: 'https://pub-demo.r2.dev/',
+  });
+  assert.equal(r2.enabled, true);
+  assert.equal(r2.hasPublicBaseUrl, true);
+  assert.equal(r2.extractKeyFromUrl('https://pub-demo.r2.dev/uploads/abc%201.mp3'), 'uploads/abc 1.mp3');
+  assert.equal(r2.extractKeyFromUrl('/media/r2/uploads/test.wav'), 'uploads/test.wav');
+
+  const signed = r2._signHeaders({ method: 'GET', key: 'uploads/test.wav' });
+  assert.equal(signed.url, 'https://acc123.r2.cloudflarestorage.com/kickblerp-sounds/uploads/test.wav');
+  assert.match(signed.headers.Authorization, /^AWS4-HMAC-SHA256 Credential=key123\/\d{8}\/auto\/s3\/aws4_request/);
+  assert.ok(signed.headers['x-amz-date']);
+  assert.ok(signed.headers['x-amz-content-sha256']);
+
+  const origFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, method: init.method, headers: init.headers });
+    return new Response(null, { status: init.method === 'DELETE' ? 204 : 200 });
+  };
+  try {
+    const up = await r2.putObject('uploads/hello.wav', Buffer.from('RIFF'), 'audio/wav');
+    assert.equal(up.url, 'https://pub-demo.r2.dev/uploads/hello.wav');
+    await r2.deleteObject('uploads/hello.wav');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].method, 'PUT');
+    assert.equal(calls[1].method, 'DELETE');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('Cloud MOD_PASSCODE protects remote dashboard while allowing public overlay & login flow', async (t) => {
+  const tmpDir = makeTempDir();
+  const app = await createApp({
+    dataDir: tmpDir,
+    enablePoller: false,
+    port: 0,
+    modPasscode: 'super-secret-mod-pass',
+  });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const addr = app.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  t.after(async () => {
+    await app.close();
+    try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+  });
+
+  // 1. Remote API without cookie -> 401
+  const apiBlocked = await fetch(`${baseUrl}/api/me`, {
+    headers: { 'X-Forwarded-For': '198.51.100.10' },
+  });
+  assert.equal(apiBlocked.status, 401);
+  assert.equal((await apiBlocked.json()).authRequired, true);
+
+  // 2. Remote root page without cookie -> login HTML gate
+  const rootPage = await fetch(`${baseUrl}/`, {
+    headers: { 'X-Forwarded-For': '198.51.100.10' },
+  });
+  assert.equal(rootPage.status, 200);
+  assert.match(await rootPage.text(), /Unlock Studio/);
+
+  // 3. Health & overlay stay public
+  const healthRes = await fetch(`${baseUrl}/api/health`, {
+    headers: { 'X-Forwarded-For': '198.51.100.10' },
+  });
+  assert.equal(healthRes.status, 200);
+  const health = await healthRes.json();
+  assert.equal(health.ok, true);
+  assert.equal(health.db, 'sqlite');
+  assert.equal(health.storage, 'local');
+
+  // 4. Wrong passcode -> 401
+  const badLogin = await fetch(`${baseUrl}/api/auth/moderator`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.10' },
+    body: JSON.stringify({ passcode: 'wrong' }),
+  });
+  assert.equal(badLogin.status, 401);
+
+  // 5. Correct passcode -> sets kb_mod cookie and unlocks remote /api/me
+  const goodLogin = await fetch(`${baseUrl}/api/auth/moderator`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.10' },
+    body: JSON.stringify({ passcode: 'super-secret-mod-pass' }),
+  });
+  assert.equal(goodLogin.status, 200);
+  const setCookie = goodLogin.headers.get('set-cookie') || '';
+  const cookiePair = setCookie.split(';')[0];
+  assert.match(cookiePair, /^kb_mod=/);
+
+  const unlockedMe = await fetch(`${baseUrl}/api/me`, {
+    headers: { 'X-Forwarded-For': '198.51.100.10', Cookie: cookiePair },
+  });
+  assert.equal(unlockedMe.status, 200);
+  const meJson = await unlockedMe.json();
+  assert.equal(meJson.cloud.modAuthEnabled, true);
+});
+
+test('Multi-user email/password signup, login, and strict per-user dashboard isolation', async (t) => {
+  const tmpDir = makeTempDir();
+  const app = await createApp({
+    dataDir: tmpDir,
+    enablePoller: false,
+    port: 0,
+  });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  const addr = app.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  t.after(async () => {
+    await app.close();
+    try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+  });
+
+  // 1. Remote root page without session renders Email + Password Login / Create Account gate
+  const authHtmlRes = await fetch(`${baseUrl}/`, {
+    headers: { 'X-Forwarded-For': '198.51.100.20' },
+  });
+  assert.equal(authHtmlRes.status, 200);
+  const authHtml = await authHtmlRes.text();
+  assert.match(authHtml, /Create Account/);
+  assert.match(authHtml, /Sign In to Dashboard/);
+
+  // 2. Register User A (Alice)
+  const regARes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.20' },
+    body: JSON.stringify({ email: 'alice@example.com', displayName: 'Alice', password: 'password123' }),
+  });
+  assert.equal(regARes.status, 201);
+  const cookieA = (regARes.headers.get('set-cookie') || '').split(';')[0];
+  assert.match(cookieA, /^kb_user=/);
+
+  const meA = await (await fetch(`${baseUrl}/api/me`, {
+    headers: { 'X-Forwarded-For': '198.51.100.20', Cookie: cookieA },
+  })).json();
+  assert.equal(meA.user.email, 'alice@example.com');
+
+  // Alice uploads a private sound & creates a reward
+  const boundary = '----KickBlerpIsolationBoundary';
+  const wavBytes = renderWav(0.1, (sec) => Math.sin(sec * 600));
+  const aliceUploadBody = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="title"\r\n\r\nAlice Secret Horn\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="isPublic"\r\n\r\nfalse\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="audio"; filename="alice.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
+    wavBytes,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const upARes = await fetch(`${baseUrl}/api/sounds/upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, Cookie: cookieA },
+    body: aliceUploadBody,
+  });
+  assert.equal(upARes.status, 201);
+  const soundA = (await upARes.json()).sound;
+
+  const rwARes = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieA },
+    body: JSON.stringify({ title: 'Alice Exclusive Horn', cost: 200, sound_id: soundA.id }),
+  });
+  assert.equal(rwARes.status, 201);
+  const rewardA = (await rwARes.json()).reward;
+
+  // Duplicate email signup must fail with 409
+  const dupReg = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'ALICE@example.com', displayName: 'Alice2', password: 'password123' }),
+  });
+  assert.equal(dupReg.status, 409);
+
+  // 3. Register User B (Bob)
+  const regBRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.30' },
+    body: JSON.stringify({ email: 'bob@example.com', displayName: 'Bob', password: 'password456' }),
+  });
+  assert.equal(regBRes.status, 201);
+  const cookieB = (regBRes.headers.get('set-cookie') || '').split(';')[0];
+
+  const meB = await (await fetch(`${baseUrl}/api/me`, {
+    headers: { 'X-Forwarded-For': '198.51.100.30', Cookie: cookieB },
+  })).json();
+  assert.equal(meB.user.email, 'bob@example.com');
+  assert.notEqual(meB.streamer.id, meA.streamer.id);
+  assert.notEqual(meB.streamer.overlay_key, meA.streamer.overlay_key);
+  assert.notEqual(meB.streamer.friend_connect_url, meA.streamer.friend_connect_url);
+
+  // 4. Verify strict isolation: Bob cannot see or touch Alice's private sound or rewards
+  const rewardsB = await (await fetch(`${baseUrl}/api/rewards`, { headers: { Cookie: cookieB } })).json();
+  assert.equal(rewardsB.rewards.some((r) => r.id === rewardA.id), false);
+
+  const soundsB = await (await fetch(`${baseUrl}/api/sounds?scope=all`, { headers: { Cookie: cookieB } })).json();
+  assert.equal(soundsB.sounds.some((s) => s.id === soundA.id), false);
+
+  const bobDelAliceSound = await fetch(`${baseUrl}/api/sounds/${soundA.id}`, {
+    method: 'DELETE',
+    headers: { Cookie: cookieB },
+  });
+  assert.equal(bobDelAliceSound.status, 404);
+
+  const bobDelAliceReward = await fetch(`${baseUrl}/api/rewards/${rewardA.id}`, {
+    method: 'DELETE',
+    headers: { Cookie: cookieB },
+  });
+  assert.equal(bobDelAliceReward.status, 404);
+
+  // 5. Login / Logout flow
+  const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'alice@example.com', password: 'wrongpassword' }),
+  });
+  assert.equal(badLogin.status, 401);
+
+  const goodLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'alice@example.com', password: 'password123' }),
+  });
+  assert.equal(goodLogin.status, 200);
+  const loginCookieA = (goodLogin.headers.get('set-cookie') || '').split(';')[0];
+
+  const aliceRewardsAgain = await (await fetch(`${baseUrl}/api/rewards`, { headers: { Cookie: loginCookieA } })).json();
+  assert.equal(aliceRewardsAgain.rewards.some((r) => r.id === rewardA.id), true);
+
+  const logoutRes = await fetch(`${baseUrl}/api/auth/user/logout`, {
+    method: 'POST',
+    headers: { Cookie: loginCookieA },
+  });
+  assert.equal(logoutRes.status, 200);
+  const afterLogoutMe = await fetch(`${baseUrl}/api/me`, {
+    headers: { 'X-Forwarded-For': '198.51.100.20' },
+  });
+  assert.equal(afterLogoutMe.status, 401);
+});
