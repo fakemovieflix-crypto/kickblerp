@@ -57,11 +57,7 @@ function previewAudioUrl(audioUrl, volume = 1) {
 const TAB_META = {
   rewards: {
     title: 'Kick Channel Point Rewards',
-    sub: 'Map unlimited sounds & TTS alerts to Kick Channel Points. Works with Kick Webhooks, Polling, and optional Chat Commands.',
-  },
-  sounds: {
-    title: 'Unlimited Sound Library',
-    sub: 'Upload unlimited MP3, WAV, OGG, WebM, M4A, or FLAC clips — trim before upload and adjust volume per sound.',
+    sub: 'Upload, trim, drag & drop sounds directly into Channel Point Rewards, Mystery Boxes, TTS alerts, and Chat Commands.',
   },
   overlay: {
     title: 'OBS Browser Source & Alert Style',
@@ -220,108 +216,46 @@ async function loadBootstrap() {
   $('kcRedirectUri').value = data.kickConfig.redirectUri;
 }
 
+function isOwnedCustomSound(sound) {
+  if (!sound || sound.is_builtin) return false;
+  const myId = state.me?.streamer?.id;
+  const myChannelIds = new Set((state.me?.channels || []).map((c) => c.id));
+  return sound.streamer_id === myId || myChannelIds.has(sound.streamer_id) || !state.me?.user;
+}
+
+function syncSelectedRewardSoundUi() {
+  const soundId = $('rwSoundId')?.value || '';
+  const selected = state.sounds.find((s) => s.id === soundId);
+  const delBtn = $('btnRwDeleteSound');
+  if (delBtn) delBtn.classList.toggle('hidden', !isOwnedCustomSound(selected));
+  if (selected && !trimState.file) {
+    const vol = Number(selected.volume ?? 1.0);
+    if ($('rwVolume')) $('rwVolume').value = String(vol);
+    if ($('rwVolLabel')) $('rwVolLabel').textContent = `${Math.round(vol * 100)}%`;
+    if ($('rwSoundCategory') && selected.category) {
+      $('rwSoundCategory').value = selected.category;
+    }
+  }
+}
+
 async function loadSounds() {
-  const q = encodeURIComponent($('soundSearch').value.trim());
-  const cat = encodeURIComponent($('soundCategory').value);
-  const scope = encodeURIComponent($('soundScope').value);
-  const data = await api(`/api/sounds?q=${q}&category=${cat}&scope=${scope}`);
+  const data = await api('/api/sounds?scope=all');
   state.sounds = data.sounds || [];
-  renderSounds();
   populateSoundSelect();
+  syncSelectedRewardSoundUi();
 }
 
 function populateSoundSelect() {
   const sel = $('rwSoundId');
+  if (!sel) return;
   const prev = sel.value;
   sel.innerHTML = `<option value="">-- No sound (TTS or visual only) --</option>` +
-    state.sounds.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)} [${escapeHtml(s.category)}]</option>`).join('');
-  if (prev) sel.value = prev;
-}
-
-function renderSounds() {
-  const grid = $('soundsGrid');
-  if (!state.sounds.length) {
-    grid.innerHTML = `<div class="panel-card">No sounds found. Upload your first sound above!</div>`;
-    return;
-  }
-  const myId = state.me?.streamer?.id;
-  const myChannelIds = new Set((state.me?.channels || []).map((c) => c.id));
-  grid.innerHTML = state.sounds.map((s) => {
-    const isMine = s.streamer_id === myId || myChannelIds.has(s.streamer_id);
-    const canManage = !s.is_builtin && (isMine || !state.me?.user);
-    return `
-      <div class="card">
-        <div class="card-accent" style="background: linear-gradient(90deg, #8b5cf6, #38bdf8);"></div>
-        <div class="card-top">
-          <div>
-            <h4 class="card-title">${escapeHtml(s.title)}</h4>
-            <div class="card-sub">${escapeHtml(s.category)} · ${Math.max(1, Math.round((s.duration_ms || 1000) / 1000))}s · ${s.play_count || 0} plays</div>
-          </div>
-          <span class="cost-pill">${s.is_builtin ? 'Built-in' : (isMine ? 'My Upload' : 'Community')}</span>
-        </div>
-        ${s.tags ? `<div class="meta-row">${s.tags.split(',').filter(Boolean).slice(0, 4).map((t) => `<span class="tag">#${escapeHtml(t.trim())}</span>`).join('')}</div>` : ''}
-        ${canManage ? `
-        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);">
-          <span>🔊 Vol: <strong data-vol-label="${escapeHtml(s.id)}">${Math.round(Number(s.volume ?? 1) * 100)}%</strong></span>
-          <input type="range" min="0.1" max="1.5" step="0.05" value="${Number(s.volume ?? 1)}" data-sound-vol="${escapeHtml(s.id)}" style="flex:1;accent-color:var(--kick);" />
-        </label>` : ''}
-        <div class="card-actions">
-          <button class="btn btn-ghost btn-sm" data-play-sound="${escapeHtml(s.id)}">▶ Preview</button>
-          <button class="btn btn-ghost btn-sm" data-test-sound="${escapeHtml(s.id)}">Test OBS</button>
-          <button class="btn btn-kick btn-sm" data-bind-sound="${escapeHtml(s.id)}">+ Add as Reward</button>
-          ${canManage ? `<button class="btn btn-danger btn-sm" data-del-sound="${escapeHtml(s.id)}">Delete</button>` : ''}
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  grid.querySelectorAll('[data-sound-vol]').forEach((input) => {
-    const id = input.dataset.soundVol;
-    const lbl = grid.querySelector(`[data-vol-label="${CSS.escape(id)}"]`);
-    input.addEventListener('input', () => {
-      if (lbl) lbl.textContent = `${Math.round(Number(input.value) * 100)}%`;
-    });
-    input.addEventListener('change', async () => {
-      const vol = Number(input.value);
-      await api(`/api/sounds/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ volume: vol }),
-      });
-      const item = state.sounds.find((x) => x.id === id);
-      if (item) item.volume = vol;
-      showNotice(`Saved volume (${Math.round(vol * 100)}%) for "${item?.title || 'sound'}".`);
-    });
-  });
-
-  grid.querySelectorAll('[data-play-sound]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const s = state.sounds.find((x) => x.id === btn.dataset.playSound);
-      if (s) previewAudioUrl(s.audio_url, s.volume);
-    });
-  });
-  grid.querySelectorAll('[data-test-sound]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const res = await api('/api/alerts/test', {
-        method: 'POST',
-        body: JSON.stringify({ soundId: btn.dataset.testSound }),
-      });
-      showNotice(`Sent sound alert to OBS (${res.overlayClients} overlay connected).`);
-    });
-  });
-  grid.querySelectorAll('[data-bind-sound]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const s = state.sounds.find((x) => x.id === btn.dataset.bindSound);
-      openRewardModal(null, s);
-    });
-  });
-  grid.querySelectorAll('[data-del-sound]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      await api(`/api/sounds/${encodeURIComponent(btn.dataset.delSound)}`, { method: 'DELETE' });
-      showNotice('Sound deleted.');
-      await loadSounds();
-      await loadRewards();
-    });
-  });
+    state.sounds.map((s) => {
+      const dur = Math.max(1, Math.round((s.duration_ms || 1000) / 1000));
+      const tag = s.is_builtin ? 'Built-in' : (isOwnedCustomSound(s) ? 'My Upload' : 'Community');
+      return `<option value="${escapeHtml(s.id)}">${escapeHtml(s.title)} [${escapeHtml(s.category)} · ${dur}s · ${tag}]</option>`;
+    }).join('');
+  if (prev && state.sounds.some((s) => s.id === prev)) sel.value = prev;
 }
 
 async function loadRewards() {
@@ -450,16 +384,60 @@ function syncMysteryToggleUi() {
 
 $('rwIsMystery').addEventListener('change', syncMysteryToggleUi);
 
-function openRewardModal(reward = null, presetSound = null) {
+function clearModalAudioSelection() {
+  resetTrimBox();
+  if ($('rwAudioFile')) $('rwAudioFile').value = '';
+  if ($('rwImageFile')) $('rwImageFile').value = '';
+  if ($('rwSelectedFileBar')) $('rwSelectedFileBar').classList.add('hidden');
+  if ($('rwSelectedFileName')) $('rwSelectedFileName').textContent = '';
+  if ($('rwFilePrompt')) $('rwFilePrompt').classList.remove('hidden');
+  if ($('rwUploadExtras')) $('rwUploadExtras').classList.add('hidden');
+  syncSelectedRewardSoundUi();
+}
+
+async function selectModalAudioFile(file) {
+  if (!file) return;
+  showUploadError('');
+  setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
+  if ($('rwUrlRow')) $('rwUrlRow').classList.add('hidden');
+  if ($('rwImportAudioUrl')) $('rwImportAudioUrl').value = '';
+  if ($('rwSelectedFileBar')) $('rwSelectedFileBar').classList.remove('hidden');
+  if ($('rwSelectedFileName')) $('rwSelectedFileName').textContent = `🎵 ${file.name} (${formatBytes(file.size)})`;
+  if ($('rwFilePrompt')) $('rwFilePrompt').classList.add('hidden');
+  if ($('rwUploadExtras')) $('rwUploadExtras').classList.remove('hidden');
+  if ($('rwIsMystery') && $('rwIsMystery').checked) {
+    $('rwIsMystery').checked = false;
+    syncMysteryToggleUi();
+  }
+  await loadFileIntoTrimmer(file);
+}
+
+async function openRewardModal(reward = null, presetFile = null) {
   populateSoundSelect();
+  clearModalAudioSelection();
+  showUploadError('');
+  setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
+  if ($('rwUrlRow')) $('rwUrlRow').classList.add('hidden');
+  if ($('rwImportAudioUrl')) $('rwImportAudioUrl').value = '';
+  if ($('rwSoundTags')) $('rwSoundTags').value = '';
+  if ($('rwSoundPublic')) $('rwSoundPublic').checked = false;
+
   $('rewardModalTitle').textContent = reward ? 'Edit Sound Reward' : 'New Channel Point Sound Reward';
   $('rwId').value = reward?.id || '';
-  $('rwTitle').value = reward?.title || presetSound?.title || '';
+  $('rwTitle').value = reward?.title || (presetFile ? presetFile.name.replace(/\.[^/.]+$/, '').slice(0, 45) : '');
   $('rwCost').value = reward?.cost ?? 100;
   $('rwIsMystery').checked = Boolean(reward?.is_mystery);
   $('rwMysteryCat').value = reward?.mystery_category || 'All';
-  $('rwSoundId').value = reward?.sound_id || presetSound?.id || '';
+  $('rwSoundId').value = reward?.sound_id || '';
   syncMysteryToggleUi();
+
+  const linkedSound = state.sounds.find((s) => s.id === (reward?.sound_id || ''));
+  const initVol = Number(linkedSound?.volume ?? 1.0);
+  if ($('rwVolume')) $('rwVolume').value = String(initVol);
+  if ($('rwVolLabel')) $('rwVolLabel').textContent = `${Math.round(initVol * 100)}%`;
+  if ($('rwSoundCategory')) $('rwSoundCategory').value = linkedSound?.category || 'Custom';
+  syncSelectedRewardSoundUi();
+
   $('rwDesc').value = reward?.description || '';
   $('rwColor').value = reward?.background_color || '#53FC18';
   $('rwCooldown').value = reward?.cooldown_sec ?? 5;
@@ -469,44 +447,149 @@ function openRewardModal(reward = null, presetSound = null) {
   $('rwTtsEnabled').checked = Boolean(reward?.tts_enabled);
   $('rwUserInput').checked = Boolean(reward?.is_user_input_required);
   $('rwSyncKick').checked = true;
+  if ($('btnRewardSubmit')) {
+    $('btnRewardSubmit').disabled = false;
+    $('btnRewardSubmit').textContent = 'Save Reward';
+  }
   $('rewardModal').showModal();
+  if (presetFile) {
+    await selectModalAudioFile(presetFile);
+  }
 }
 
 $('btnNewReward').addEventListener('click', () => openRewardModal());
+$('rewardModal').addEventListener('close', stopTrimPreview);
 
 $('rewardForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  showUploadError('');
   const id = $('rwId').value;
   const isMystery = $('rwIsMystery').checked;
-  const payload = {
-    title: $('rwTitle').value.trim(),
-    cost: Number($('rwCost').value),
-    is_mystery: isMystery,
-    mystery_category: $('rwMysteryCat').value,
-    sound_id: isMystery ? null : ($('rwSoundId').value || null),
-    description: $('rwDesc').value.trim(),
-    background_color: $('rwColor').value,
-    cooldown_sec: Number($('rwCooldown').value),
-    max_duration_sec: Number($('rwMaxDur').value),
-    chat_command: $('rwCommand').value.trim(),
-    image_url: $('rwImageUrl').value.trim(),
-    tts_enabled: $('rwTtsEnabled').checked,
-    is_user_input_required: $('rwUserInput').checked,
-    syncToKick: $('rwSyncKick').checked,
-  };
+  const title = $('rwTitle').value.trim();
+  const submitBtn = $('btnRewardSubmit');
+  let soundId = isMystery ? null : ($('rwSoundId').value || null);
+  let uploadedImageUrl = '';
+
+  stopTrimPreview();
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Saving...';
+  }
+
   try {
+    if (!isMystery) {
+      const vol = Number($('rwVolume')?.value ?? 1.0);
+      const urlField = $('rwImportAudioUrl');
+      const importUrl = urlField && !$('rwUrlRow').classList.contains('hidden') ? urlField.value.trim() : '';
+
+      if (trimState.file) {
+        const rawFile = trimState.file;
+        trimState.uploading = true;
+        const fd = new FormData();
+        const isTrimmed = Boolean(
+          trimState.audioBuffer &&
+          (trimState.start > 0.02 || trimState.end < trimState.duration - 0.05)
+        );
+        let uploadSize = rawFile.size || 0;
+        let durationMs = trimState.duration ? Math.round(trimState.duration * 1000) : 3000;
+        if (isTrimmed) {
+          const wavBlob = encodeTrimmedWav(trimState.audioBuffer, trimState.start, trimState.end);
+          uploadSize = wavBlob.size;
+          const baseName = rawFile.name.replace(/\.[^/.]+$/, '') || 'trimmed';
+          fd.append('audio', wavBlob, `${baseName}-trimmed.wav`);
+          durationMs = Math.max(100, Math.round((trimState.end - trimState.start) * 1000));
+        } else {
+          fd.append('audio', rawFile);
+        }
+        if (uploadSize > MAX_SOUND_UPLOAD_BYTES) {
+          throw new Error('File is too large (over 50 MB). Please trim a shorter clip before uploading.');
+        }
+        const imageFile = $('rwImageFile')?.files?.[0];
+        if (imageFile && uploadSize + imageFile.size > MAX_SOUND_UPLOAD_BYTES) {
+          throw new Error('The audio and image exceed 50 MB combined. Choose a smaller image or trim the audio.');
+        }
+        if (imageFile) fd.append('image', imageFile);
+        fd.append('title', title || rawFile.name.replace(/\.[^/.]+$/, '') || 'Custom Sound');
+        fd.append('category', $('rwSoundCategory')?.value || 'Custom');
+        fd.append('tags', $('rwSoundTags')?.value.trim() || '');
+        fd.append('volume', String(vol));
+        fd.append('durationMs', String(durationMs));
+        fd.append('isPublic', $('rwSoundPublic')?.checked ? 'true' : 'false');
+
+        setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, 0, 'Preparing sound upload...');
+        const upRes = await uploadWithProgress('/api/sounds/upload', fd, ({ pct, loaded, total }) => {
+          const label = pct >= 100
+            ? 'Sound sent. Saving reward...'
+            : total ? `Uploading sound (${formatBytes(loaded)} / ${formatBytes(total)})` : 'Uploading sound...';
+          setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, pct, label);
+          if (submitBtn) submitBtn.textContent = pct >= 100 ? 'Saving Reward...' : `Uploading ${pct}%`;
+        });
+        soundId = upRes.sound.id;
+        uploadedImageUrl = upRes.sound.image_url || '';
+        state.sounds.unshift(upRes.sound);
+        populateSoundSelect();
+      } else if (importUrl) {
+        const impRes = await api('/api/sounds/from-url', {
+          method: 'POST',
+          body: JSON.stringify({
+            audioUrl: importUrl,
+            title: title || 'Imported Sound',
+            category: $('rwSoundCategory')?.value || 'Custom',
+            volume: vol,
+            imageUrl: $('rwImageUrl').value.trim(),
+          }),
+        });
+        soundId = impRes.sound.id;
+        state.sounds.unshift(impRes.sound);
+        populateSoundSelect();
+      } else if (soundId) {
+        const existing = state.sounds.find((s) => s.id === soundId);
+        if (existing && isOwnedCustomSound(existing) && Math.abs(vol - Number(existing.volume ?? 1)) > 0.01) {
+          await api(`/api/sounds/${encodeURIComponent(soundId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ volume: vol }),
+          });
+          existing.volume = vol;
+        }
+      }
+    }
+
+    const payload = {
+      title,
+      cost: Number($('rwCost').value),
+      is_mystery: isMystery,
+      mystery_category: $('rwMysteryCat').value,
+      sound_id: isMystery ? null : soundId,
+      description: $('rwDesc').value.trim(),
+      background_color: $('rwColor').value,
+      cooldown_sec: Number($('rwCooldown').value),
+      max_duration_sec: Number($('rwMaxDur').value),
+      chat_command: $('rwCommand').value.trim(),
+      image_url: $('rwImageUrl').value.trim() || uploadedImageUrl,
+      tts_enabled: $('rwTtsEnabled').checked,
+      is_user_input_required: $('rwUserInput').checked,
+      syncToKick: $('rwSyncKick').checked,
+    };
+
     const res = id
       ? await api(`/api/rewards/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
       : await api('/api/rewards', { method: 'POST', body: JSON.stringify(payload) });
     $('rewardModal').close();
     if (res.kickSyncWarning) {
-      showNotice(`Saved locally! Kick sync note: ${res.kickSyncWarning}`, true);
+      showNotice(`Reward saved! Kick sync note: ${res.kickSyncWarning}`, true);
     } else {
-      showNotice('Reward saved!');
+      showNotice('Reward & sound saved!');
     }
-    loadRewards();
+    await Promise.all([loadRewards(), loadSounds()]);
   } catch (err) {
-    showNotice(err.message, true);
+    setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
+    showUploadError(err.message);
+  } finally {
+    trimState.uploading = false;
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Save Reward';
+    }
   }
 });
 
@@ -675,8 +758,8 @@ async function loadFileIntoTrimmer(file) {
   trimState.file = file;
   if (!file) return;
   const reqId = trimState.decodingId;
-  if (!$('upTitle').value) {
-    $('upTitle').value = file.name.replace(/\.[^/.]+$/, '');
+  if ($('rwTitle') && !$('rwTitle').value) {
+    $('rwTitle').value = file.name.replace(/\.[^/.]+$/, '').slice(0, 45);
   }
   try {
     const probedDur = await probeAudioDurationSec(file);
@@ -870,26 +953,108 @@ function showUploadError(msg) {
   if (msg) showNotice(msg, true);
 }
 
-$('btnUploadSound').addEventListener('click', () => {
-  $('uploadForm').reset();
-  $('upAudioFile').setAttribute('required', '');
-  resetTrimBox();
-  showUploadError('');
-  setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
-  if ($('btnUploadSubmit')) {
-    $('btnUploadSubmit').disabled = false;
-    $('btnUploadSubmit').textContent = 'Upload Sound';
-  }
-  $('uploadModal').showModal();
+function isAudioUploadFile(file) {
+  return Boolean(file && (
+    file.type.startsWith('audio/') ||
+    /\.(mp3|mpga|mpeg|wav|wave|ogg|oga|opus|webm|m4a|mp4|3gp|flac|aac)$/i.test(file.name)
+  ));
+}
+
+function wireDropTarget(el, onFiles) {
+  if (!el) return;
+  ['dragenter', 'dragover'].forEach((ev) => el.addEventListener(ev, (e) => {
+    e.preventDefault();
+    el.classList.add('dragover');
+  }));
+  ['dragleave', 'drop'].forEach((ev) => el.addEventListener(ev, (e) => {
+    e.preventDefault();
+    el.classList.remove('dragover');
+  }));
+  el.addEventListener('drop', (e) => {
+    e.stopPropagation();
+    const files = Array.from(e.dataTransfer.files || []).filter(isAudioUploadFile);
+    if (!files.length) return showNotice('Drop audio files (MP3, WAV, OGG, OPUS, M4A, WebM, FLAC).', true);
+    onFiles(files);
+  });
+}
+
+$('rwVolume')?.addEventListener('input', () => {
+  if ($('rwVolLabel')) $('rwVolLabel').textContent = `${Math.round(Number($('rwVolume').value) * 100)}%`;
 });
 
-$('uploadModal').addEventListener('close', stopTrimPreview);
+$('rwSoundId')?.addEventListener('change', () => {
+  if (trimState.file) clearModalAudioSelection();
+  syncSelectedRewardSoundUi();
+});
 
-$('upAudioFile').addEventListener('change', () => {
-  showUploadError('');
-  setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
-  $('upAudioFile').setAttribute('required', '');
-  loadFileIntoTrimmer($('upAudioFile').files[0]);
+$('btnRwClearFile')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  clearModalAudioSelection();
+});
+
+$('rwSoundDropZone')?.addEventListener('click', (e) => {
+  if (e.target.closest('button')) return;
+  $('rwAudioFile')?.click();
+});
+$('rwSoundDropZone')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    $('rwAudioFile')?.click();
+  }
+});
+
+$('rwAudioFile')?.addEventListener('change', () => {
+  const file = $('rwAudioFile').files?.[0];
+  if (file) selectModalAudioFile(file);
+});
+
+wireDropTarget($('rwSoundDropZone'), async (files) => {
+  await selectModalAudioFile(files[0]);
+});
+
+$('btnRwToggleUrl')?.addEventListener('click', () => {
+  const row = $('rwUrlRow');
+  if (!row) return;
+  const opening = row.classList.contains('hidden');
+  row.classList.toggle('hidden', !opening);
+  if (opening) {
+    if (trimState.file) clearModalAudioSelection();
+    $('rwImportAudioUrl')?.focus();
+  } else if ($('rwImportAudioUrl')) {
+    $('rwImportAudioUrl').value = '';
+  }
+});
+
+$('btnRwPreviewSound')?.addEventListener('click', () => {
+  if (trimState.audioBuffer) {
+    $('btnTrimPreview')?.click();
+    return;
+  }
+  const urlRowOpen = $('rwUrlRow') && !$('rwUrlRow').classList.contains('hidden');
+  const importUrl = urlRowOpen ? $('rwImportAudioUrl')?.value.trim() : '';
+  const vol = Number($('rwVolume')?.value ?? 1.0);
+  if (importUrl) {
+    previewAudioUrl(importUrl, vol);
+    return;
+  }
+  const s = state.sounds.find((x) => x.id === $('rwSoundId')?.value);
+  previewAudioUrl(s?.audio_url, vol);
+});
+
+$('btnRwDeleteSound')?.addEventListener('click', async () => {
+  const soundId = $('rwSoundId')?.value;
+  if (!soundId) return;
+  const selected = state.sounds.find((s) => s.id === soundId);
+  if (!selected || !isOwnedCustomSound(selected)) return;
+  if (!window.confirm(`Delete custom sound "${selected.title}"? Rewards using it will keep working without audio until reassigned.`)) return;
+  try {
+    await api(`/api/sounds/${encodeURIComponent(soundId)}`, { method: 'DELETE' });
+    $('rwSoundId').value = '';
+    showNotice(`Deleted "${selected.title}".`);
+    await Promise.all([loadSounds(), loadRewards()]);
+  } catch (err) {
+    showUploadError(err.message);
+  }
 });
 
 function applyTrimStart(val, skipNumSync = false) {
@@ -977,117 +1142,25 @@ $('btnTrimPreview').addEventListener('click', async () => {
   trimState.playheadRaf = requestAnimationFrame(tick);
 });
 
-$('uploadForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  showUploadError('');
-  const rawFile = trimState.file || $('upAudioFile').files[0];
-  if (!rawFile) return showUploadError('Please choose an audio file.');
-
-  stopTrimPreview();
-  trimState.uploading = true;
-  const fd = new FormData();
-  const isTrimmed = Boolean(
-    trimState.audioBuffer &&
-    (trimState.start > 0.02 || trimState.end < trimState.duration - 0.05)
-  );
-
-  let uploadSize = rawFile.size || 0;
-  let durationMs = trimState.duration ? Math.round(trimState.duration * 1000) : 3000;
-  if (isTrimmed) {
-    let wavBlob;
-    try {
-      wavBlob = encodeTrimmedWav(trimState.audioBuffer, trimState.start, trimState.end);
-    } catch (error) {
-      return showUploadError(error.message);
-    }
-    uploadSize = wavBlob.size;
-    const baseName = rawFile.name.replace(/\.[^/.]+$/, '') || 'trimmed';
-    fd.append('audio', wavBlob, `${baseName}-trimmed.wav`);
-    durationMs = Math.max(100, Math.round((trimState.end - trimState.start) * 1000));
-  } else {
-    fd.append('audio', rawFile);
-  }
-
-  if (uploadSize > MAX_SOUND_UPLOAD_BYTES) {
-    return showUploadError('File is too large (over 50 MB). Please trim a shorter clip before uploading.');
-  }
-
-  const imageFile = $('upImageFile').files[0];
-  if (imageFile && uploadSize + imageFile.size > MAX_SOUND_UPLOAD_BYTES) {
-    return showUploadError('The audio and image exceed 50 MB combined. Choose a smaller image or trim the audio.');
-  }
-  if (imageFile) fd.append('image', imageFile);
-  fd.append('title', $('upTitle').value.trim());
-  fd.append('category', $('upCategory').value);
-  fd.append('tags', $('upTags').value.trim());
-  fd.append('volume', $('upVolume').value);
-  fd.append('durationMs', String(durationMs));
-  fd.append('isPublic', $('upPublic').checked ? 'true' : 'false');
-
-  const submitBtn = $('btnUploadSubmit');
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Uploading...';
-  }
-  setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, 0, 'Preparing upload...');
-
-  try {
-    const res = await uploadWithProgress('/api/sounds/upload', fd, ({ pct, loaded, total }) => {
-      const label = pct >= 100
-        ? 'File sent. Waiting for the server to save it...'
-        : total ? `Uploading (${formatBytes(loaded)} / ${formatBytes(total)})` : 'Uploading...';
-      setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, pct, label);
-      if (submitBtn) submitBtn.textContent = pct >= 100 ? 'Saving...' : `Uploading ${pct}%`;
-    });
-    setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, 100, 'Upload complete!');
-    state.sounds.unshift(res.sound);
-    renderSounds();
-    populateSoundSelect();
-    $('uploadModal').close();
-    showNotice(isTrimmed ? `Uploaded trimmed clip (${(durationMs / 1000).toFixed(2)}s)!` : 'Sound uploaded! Unlimited storage ready.');
-  } catch (err) {
-    setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
-    showUploadError(err.message);
-  } finally {
-    trimState.uploading = false;
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Upload Sound';
-    }
-  }
-});
-
-const dz = $('dropZone');
-['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => {
-  e.preventDefault();
-  dz.classList.add('dragover');
-}));
-['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
-  e.preventDefault();
-  dz.classList.remove('dragover');
-}));
-dz.addEventListener('drop', async (e) => {
-  const files = Array.from(e.dataTransfer.files || []).filter((f) => f.type.startsWith('audio/') || /\.(mp3|mpga|mpeg|wav|wave|ogg|oga|opus|webm|m4a|mp4|3gp|flac|aac)$/i.test(f.name));
-  if (!files.length) return showNotice('Drop audio files (MP3, WAV, OGG, OPUS, M4A, WebM, FLAC).', true);
+async function handleRewardDropFiles(files) {
+  if (!files || !files.length) return;
   if (files.length === 1) {
-    $('uploadForm').reset();
-    resetTrimBox();
-    showUploadError('');
-    setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
-    $('upAudioFile').removeAttribute('required');
-    $('uploadModal').showModal();
-    await loadFileIntoTrimmer(files[0]);
+    await openRewardModal(null, files[0]);
     return;
   }
+  let created = 0;
   try {
     for (let idx = 0; idx < files.length; idx++) {
       const file = files[idx];
-      if (file.size > MAX_SOUND_UPLOAD_BYTES) throw new Error(`${file.name} exceeds 50 MB. Trim it before uploading.`);
+      if (file.size > MAX_SOUND_UPLOAD_BYTES) throw new Error(`${file.name} exceeds 50 MB. Drop it alone to trim it first.`);
+      const baseTitle = (file.name.replace(/\.[^/.]+$/, '') || `Sound ${idx + 1}`).slice(0, 45);
+      const probedDur = await probeAudioDurationSec(file);
       const fd = new FormData();
       fd.append('audio', file);
-      fd.append('title', file.name.replace(/\.[^/.]+$/, ''));
+      fd.append('title', baseTitle);
       fd.append('category', 'Custom');
-      await uploadWithProgress('/api/sounds/upload', fd, ({ pct }) => {
+      fd.append('durationMs', String(probedDur > 0 ? Math.round(probedDur * 1000) : 3000));
+      const upRes = await uploadWithProgress('/api/sounds/upload', fd, ({ pct }) => {
         const overall = Math.round(((idx + pct / 100) / files.length) * 100);
         setProgressUi(
           'dropProgressBox',
@@ -1096,48 +1169,46 @@ dz.addEventListener('drop', async (e) => {
           'dropProgressFill',
           true,
           overall,
-          `${pct === 100 ? 'Saving' : 'Uploading'} ${idx + 1}/${files.length}: ${file.name}`
+          `${pct === 100 ? 'Creating reward' : 'Uploading'} ${idx + 1}/${files.length}: ${file.name}`
         );
       });
+      await api('/api/rewards', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: baseTitle,
+          cost: 100,
+          sound_id: upRes.sound.id,
+          syncToKick: true,
+        }),
+      });
+      created += 1;
     }
-    showNotice(`Uploaded ${files.length} sound(s)!`);
-    loadSounds();
+    showNotice(`Created ${created} sound reward(s)!`);
+    await Promise.all([loadRewards(), loadSounds()]);
   } catch (err) {
     showNotice(err.message, true);
+    if (created > 0) await Promise.all([loadRewards(), loadSounds()]);
   } finally {
     setProgressUi('dropProgressBox', 'dropProgressLabel', 'dropProgressPct', 'dropProgressFill', false);
   }
-});
+}
 
-$('btnImportUrl').addEventListener('click', () => {
-  $('urlForm').reset();
-  $('urlModal').showModal();
-});
-
-$('urlForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  try {
-    await api('/api/sounds/from-url', {
-      method: 'POST',
-      body: JSON.stringify({
-        audioUrl: $('urlAudio').value.trim(),
-        title: $('urlTitle').value.trim(),
-        category: $('urlCategory').value,
-        imageUrl: $('urlImage').value.trim(),
-      }),
-    });
-    $('urlModal').close();
-    showNotice('Imported sound from URL!');
-    loadSounds();
-  } catch (err) {
-    showNotice(err.message, true);
+const dz = $('dropZone');
+dz?.addEventListener('click', () => $('quickDropFileInput')?.click());
+dz?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    $('quickDropFileInput')?.click();
   }
 });
+$('quickDropFileInput')?.addEventListener('change', async () => {
+  const files = Array.from($('quickDropFileInput').files || []).filter(isAudioUploadFile);
+  $('quickDropFileInput').value = '';
+  if (files.length) await handleRewardDropFiles(files);
+});
+wireDropTarget(dz, handleRewardDropFiles);
 
 // Filters
-$('soundSearch').addEventListener('input', loadSounds);
-$('soundCategory').addEventListener('change', loadSounds);
-$('soundScope').addEventListener('change', loadSounds);
 
 $('rewardSearch')?.addEventListener('input', renderRewards);
 $('rewardFilter')?.addEventListener('change', renderRewards);

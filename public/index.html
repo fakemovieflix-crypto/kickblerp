@@ -23,9 +23,6 @@
         <button class="tab active" data-tab="rewards">
           <span class="nav-ico">🎁</span><span>Channel Point Rewards</span>
         </button>
-        <button class="tab" data-tab="sounds">
-          <span class="nav-ico">🎵</span><span>Unlimited Sound Library</span>
-        </button>
         <button class="tab" data-tab="overlay">
           <span class="nav-ico">🖥️</span><span>OBS Browser Source</span>
         </button>
@@ -128,56 +125,23 @@
             </div>
           </div>
 
+          <div id="dropZone" class="drop-zone" role="button" tabindex="0" title="Click or drop audio files to create rewards">
+            <input id="quickDropFileInput" type="file" accept="audio/*" multiple class="hidden" />
+            <div>🎵 Drag &amp; drop audio files anywhere here (MP3, WAV, OGG, OPUS, M4A, WebM, FLAC) — or click to upload &amp; create rewards directly</div>
+            <div id="dropProgressBox" class="upload-progress-box hidden" style="margin-top:12px;">
+              <div class="upload-progress-meta">
+                <span id="dropProgressLabel">Uploading...</span>
+                <strong id="dropProgressPct">0%</strong>
+              </div>
+              <div class="upload-progress-track">
+                <div id="dropProgressFill" class="upload-progress-fill"></div>
+              </div>
+            </div>
+          </div>
+
           <div id="rewardsGrid" class="cards-grid rewards-grid-4"></div>
           <div id="rewardsFooter" class="table-footer"></div>
         </section>
-
-      <!-- TAB 2: UNLIMITED SOUND LIBRARY -->
-      <section id="tab-sounds" class="tab-panel">
-        <div class="section-header">
-          <div>
-            <h2>Unlimited Sound Library</h2>
-            <p>Upload as many MP3, WAV, OGG, WebM, M4A, or FLAC clips as you want — no paywalls, no slot limits.</p>
-          </div>
-          <div class="btn-group">
-            <button id="btnImportUrl" class="btn btn-ghost">Import from URL</button>
-            <button id="btnUploadSound" class="btn btn-kick">+ Upload Sound</button>
-          </div>
-        </div>
-
-        <div id="dropZone" class="drop-zone">
-          <div>Drag & drop audio files anywhere here (MP3, WAV, OGG, M4A, WebM) for instant upload</div>
-          <div id="dropProgressBox" class="upload-progress-box hidden" style="margin-top:12px;">
-            <div class="upload-progress-meta">
-              <span id="dropProgressLabel">Uploading...</span>
-              <strong id="dropProgressPct">0%</strong>
-            </div>
-            <div class="upload-progress-track">
-              <div id="dropProgressFill" class="upload-progress-fill"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="filter-bar">
-          <input id="soundSearch" type="search" placeholder="Search sounds or tags..." />
-          <select id="soundCategory">
-            <option value="All">All Categories</option>
-            <option value="Custom">Custom</option>
-            <option value="Hype">Hype</option>
-            <option value="Meme">Meme</option>
-            <option value="Gaming">Gaming</option>
-            <option value="Alerts">Alerts</option>
-            <option value="Reaction">Reaction</option>
-          </select>
-          <select id="soundScope">
-            <option value="all">All Available (Mine + Community)</option>
-            <option value="mine">My Uploads Only</option>
-            <option value="community">Community & Built-in</option>
-          </select>
-        </div>
-
-        <div id="soundsGrid" class="cards-grid"></div>
-      </section>
 
       <!-- TAB 3: OBS BROWSER SOURCE & OVERLAY -->
       <section id="tab-overlay" class="tab-panel">
@@ -362,10 +326,99 @@
         <input id="rwIsMystery" type="checkbox" />
         <span>🎲 Mystery Sound Box (picks a random sound on every redeem)</span>
       </label>
-      <label id="rwSoundRow">
-        <span>Sound Clip</span>
-        <select id="rwSoundId"></select>
-      </label>
+      <div id="rwSoundRow" class="sound-picker-box">
+        <div class="sound-picker-head">
+          <span>Sound Clip (Upload, Drop, URL, or Pick Existing)</span>
+          <div class="btn-group">
+            <button type="button" id="btnRwPreviewSound" class="btn btn-ghost btn-sm">▶ Preview Sound</button>
+            <button type="button" id="btnRwToggleUrl" class="btn btn-ghost btn-sm">Import URL</button>
+          </div>
+        </div>
+
+        <div id="rwSoundDropZone" class="drop-zone drop-zone-compact" role="button" tabindex="0">
+          <input id="rwAudioFile" type="file" accept="audio/*" class="hidden" />
+          <div id="rwFilePrompt">📁 Click or drag &amp; drop an audio file here (MP3, WAV, OGG, OPUS, M4A, WebM, FLAC)</div>
+          <div id="rwSelectedFileBar" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong id="rwSelectedFileName" style="color:#86efac;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></strong>
+            <button type="button" id="btnRwClearFile" class="btn btn-ghost btn-sm">Remove File</button>
+          </div>
+        </div>
+
+        <div id="trimBox" class="trim-box hidden">
+          <div class="trim-head">
+            <span>Trim Audio Before Upload</span>
+            <span id="trimSummary" class="cost-pill">0.0s</span>
+          </div>
+          <canvas id="trimCanvas" width="480" height="72"></canvas>
+          <div class="trim-sliders">
+            <label>
+              <span>Start (sec)</span>
+              <div class="trim-input-pair">
+                <input id="trimStartRange" type="range" min="0" max="1" step="0.05" value="0" />
+                <input id="trimStartNum" type="number" min="0" step="any" value="0" />
+              </div>
+            </label>
+            <label>
+              <span>End (sec)</span>
+              <div class="trim-input-pair">
+                <input id="trimEndRange" type="range" min="0" max="1" step="0.05" value="1" />
+                <input id="trimEndNum" type="number" min="0" step="any" value="1" />
+              </div>
+            </label>
+          </div>
+          <div class="btn-group">
+            <button type="button" id="btnTrimPreview" class="btn btn-ghost btn-sm">▶ Preview Selection</button>
+            <button type="button" id="btnTrimReset" class="btn btn-ghost btn-sm">Reset Full Clip</button>
+          </div>
+        </div>
+
+        <div id="rwUrlRow" class="hidden">
+          <label>
+            <span>Direct Audio URL (.mp3, .wav, .ogg)</span>
+            <input id="rwImportAudioUrl" type="url" placeholder="https://example.com/sound.mp3" />
+          </label>
+        </div>
+
+        <div class="copy-row" style="align-items:center;">
+          <select id="rwSoundId" title="Select an existing or built-in sound"></select>
+          <button type="button" id="btnRwDeleteSound" class="btn btn-danger btn-sm hidden" title="Delete selected custom sound">Delete</button>
+        </div>
+
+        <div class="form-row">
+          <label>
+            <span>Sound Volume (<strong id="rwVolLabel">100%</strong>)</span>
+            <input id="rwVolume" type="range" min="0.1" max="1.5" step="0.05" value="1.0" />
+          </label>
+          <label>
+            <span>Category</span>
+            <select id="rwSoundCategory">
+              <option value="Custom">Custom</option>
+              <option value="Hype">Hype</option>
+              <option value="Meme">Meme</option>
+              <option value="Gaming">Gaming</option>
+              <option value="Alerts">Alerts</option>
+              <option value="Reaction">Reaction</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="rwUploadExtras" class="hidden">
+          <div class="form-row">
+            <label>
+              <span>Tags (comma-separated)</span>
+              <input id="rwSoundTags" type="text" placeholder="funny, meme, bass" />
+            </label>
+            <label>
+              <span>Optional Alert Image / GIF File</span>
+              <input id="rwImageFile" type="file" accept="image/*" />
+            </label>
+          </div>
+          <label class="checkbox-row">
+            <input id="rwSoundPublic" type="checkbox" />
+            <span>Share sound in community library (visible to other accounts)</span>
+          </label>
+        </div>
+      </div>
       <label id="rwMysteryRow" class="hidden">
         <span>Mystery Sound Pool</span>
         <select id="rwMysteryCat">
@@ -419,87 +472,6 @@
         <input id="rwSyncKick" type="checkbox" checked />
         <span>Also create / update this reward on my Kick channel (when connected)</span>
       </label>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" data-close="rewardModal">Cancel</button>
-        <button type="submit" class="btn btn-kick">Save Reward</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- MODAL: UPLOAD SOUND -->
-  <dialog id="uploadModal" class="modal">
-    <form id="uploadForm" class="modal-card">
-      <div class="modal-head">
-        <h3>Upload Unlimited Sound</h3>
-        <button type="button" class="modal-close" data-close="uploadModal">×</button>
-      </div>
-      <label>
-        <span>Audio File (MP3, WAV, OGG, WebM, M4A, FLAC) *</span>
-        <input id="upAudioFile" type="file" accept="audio/*" required />
-      </label>
-
-      <div id="trimBox" class="trim-box hidden">
-        <div class="trim-head">
-          <span>Trim Audio Before Upload</span>
-          <span id="trimSummary" class="cost-pill">0.0s</span>
-        </div>
-        <canvas id="trimCanvas" width="480" height="72"></canvas>
-        <div class="trim-sliders">
-          <label>
-            <span>Start (sec)</span>
-            <div class="trim-input-pair">
-              <input id="trimStartRange" type="range" min="0" max="1" step="0.05" value="0" />
-              <input id="trimStartNum" type="number" min="0" step="any" value="0" />
-            </div>
-          </label>
-          <label>
-            <span>End (sec)</span>
-            <div class="trim-input-pair">
-              <input id="trimEndRange" type="range" min="0" max="1" step="0.05" value="1" />
-              <input id="trimEndNum" type="number" min="0" step="any" value="1" />
-            </div>
-          </label>
-        </div>
-        <div class="btn-group">
-          <button type="button" id="btnTrimPreview" class="btn btn-ghost btn-sm">▶ Preview Selection</button>
-          <button type="button" id="btnTrimReset" class="btn btn-ghost btn-sm">Reset Full Clip</button>
-        </div>
-      </div>
-      <div class="form-row">
-        <label>
-          <span>Sound Title *</span>
-          <input id="upTitle" type="text" maxlength="80" required placeholder="e.g. Bruh Moment" />
-        </label>
-        <label>
-          <span>Category</span>
-          <select id="upCategory">
-            <option value="Custom">Custom</option>
-            <option value="Hype">Hype</option>
-            <option value="Meme">Meme</option>
-            <option value="Gaming">Gaming</option>
-            <option value="Alerts">Alerts</option>
-            <option value="Reaction">Reaction</option>
-          </select>
-        </label>
-      </div>
-      <div class="form-row">
-        <label>
-          <span>Tags (comma-separated)</span>
-          <input id="upTags" type="text" placeholder="funny, meme, bass" />
-        </label>
-        <label>
-          <span>Volume Multiplier (0.2 - 1.5)</span>
-          <input id="upVolume" type="number" min="0.2" max="1.5" step="0.05" value="1.0" />
-        </label>
-      </div>
-      <label>
-        <span>Optional Alert Image / GIF</span>
-        <input id="upImageFile" type="file" accept="image/*" />
-      </label>
-      <label class="checkbox-row">
-        <input id="upPublic" type="checkbox" />
-        <span>Share in community sound library (visible to other accounts)</span>
-      </label>
       <div id="uploadProgressBox" class="upload-progress-box hidden">
         <div class="upload-progress-meta">
           <span id="uploadProgressLabel">Uploading to cloud...</span>
@@ -511,46 +483,8 @@
       </div>
       <div id="uploadErrorBox" class="hidden" style="color:#fb7185;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.35);padding:9px 12px;border-radius:10px;font-size:12.5px;font-weight:600;"></div>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" data-close="uploadModal">Cancel</button>
-        <button id="btnUploadSubmit" type="submit" class="btn btn-kick">Upload Sound</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- MODAL: IMPORT SOUND FROM URL -->
-  <dialog id="urlModal" class="modal">
-    <form id="urlForm" class="modal-card">
-      <div class="modal-head">
-        <h3>Import Sound from Direct Audio URL</h3>
-        <button type="button" class="modal-close" data-close="urlModal">×</button>
-      </div>
-      <label>
-        <span>Direct Audio URL (.mp3, .wav, .ogg) *</span>
-        <input id="urlAudio" type="url" required placeholder="https://example.com/sound.mp3" />
-      </label>
-      <div class="form-row">
-        <label>
-          <span>Sound Title *</span>
-          <input id="urlTitle" type="text" required placeholder="My Imported Alert" />
-        </label>
-        <label>
-          <span>Category</span>
-          <select id="urlCategory">
-            <option value="Custom">Custom</option>
-            <option value="Hype">Hype</option>
-            <option value="Meme">Meme</option>
-            <option value="Gaming">Gaming</option>
-            <option value="Alerts">Alerts</option>
-          </select>
-        </label>
-      </div>
-      <label>
-        <span>Optional Image / GIF URL</span>
-        <input id="urlImage" type="url" placeholder="https://example.com/meme.gif" />
-      </label>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" data-close="urlModal">Cancel</button>
-        <button type="submit" class="btn btn-kick">Add Sound</button>
+        <button type="button" class="btn btn-ghost" data-close="rewardModal">Cancel</button>
+        <button id="btnRewardSubmit" type="submit" class="btn btn-kick">Save Reward</button>
       </div>
     </form>
   </dialog>

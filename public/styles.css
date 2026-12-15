@@ -437,9 +437,34 @@ code {
   color: var(--muted);
   font-size: 13.5px;
   margin-bottom: 14px;
+  cursor: pointer;
   background: var(--surface-recessed);
   box-shadow: var(--tactile-press);
   transition: border-color 0.2s var(--ease), background 0.2s var(--ease), transform 0.2s var(--ease);
+}
+.drop-zone-compact {
+  padding: 13px 14px;
+  margin-bottom: 0;
+  font-size: 12.5px;
+  border-radius: 14px;
+}
+.sound-picker-box {
+  background: rgba(8, 7, 16, 0.48);
+  border: 1px solid var(--border-light);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sound-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
 }
 .drop-zone.dragover {
   border-color: var(--accent);
@@ -718,7 +743,7 @@ dialog.modal {
   border: none;
   padding: 0;
   background: transparent;
-  max-width: 570px;
+  max-width: 640px;
   width: calc(100% - 28px);
 }
 dialog.modal::backdrop {
@@ -730,6 +755,8 @@ dialog.modal::backdrop {
   border: 1px solid var(--border-light);
   border-radius: 24px;
   padding: 24px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   color: var(--text);
   display: flex;
   flex-direction: column;
