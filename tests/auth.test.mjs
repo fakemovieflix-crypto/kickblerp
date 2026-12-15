@@ -201,7 +201,11 @@ test('Mocked Google OAuth binds state and PKCE to the browser, keeps one email a
   const profiles = {
     new: { email: 'google-user@gmail.com', subject: 'google1', authoritative: true },
     existing: { email: 'existing@gmail.com', subject: 'google2', authoritative: true },
+    existingOther: { email: 'existing@gmail.com', subject: 'google2-alt', authoritative: true },
+    unverified: { email: 'unverified@gmail.com', subject: 'google-unver', authoritative: true },
+    manual: { email: 'manual@gmail.com', subject: 'google-manual', authoritative: true },
     outside: { email: 'outside@example.net', subject: 'google3', authoritative: false },
+    outsideExisting: { email: 'outside-existing@example.net', subject: 'google4', authoritative: false },
   };
   const google = {
     start({ state, challenge, nonce }) {
@@ -236,11 +240,32 @@ test('Mocked Google OAuth binds state and PKCE to the browser, keeps one email a
   assert.ok(cookie(await finish(await start(), 'new'), 'kb_user'));
   assert.equal(await f.app.db.countUsers(), 1);
   assert.match((await finish(await start(), 'outside')).headers.get('location'), /google_sign_in_first/);
+
+  // Authoritative Gmail signs directly into verified existing account while preserving password sign-in
   const existingSession = await f.verified('existing@gmail.com');
-  assert.match((await finish(await start(), 'existing')).headers.get('location'), /google_sign_in_first/);
-  assert.match((await finish(await start(existingSession), 'existing')).headers.get('location'), /google_linked/);
-  assert.ok(cookie(await finish(await start(), 'existing'), 'kb_user'));
-  assert.equal(await f.app.db.countUsers(), 2);
+  const existingGoogle = await finish(await start(), 'existing');
+  assert.equal(existingGoogle.headers.get('location'), '/');
+  assert.ok(cookie(existingGoogle, 'kb_user'));
+  assert.equal((await f.post('/api/auth/login', { email: 'existing@gmail.com', password })).status, 200);
+  // A different Google subject cannot take over an already-linked account
+  assert.match((await finish(await start(), 'existingOther')).headers.get('location'), /google_sign_in_first/);
+
+  // Explicit linkGoogle flow from an active session works on an unlinked verified account
+  const manualSession = await f.verified('manual@gmail.com');
+  assert.match((await finish(await start(manualSession), 'manual')).headers.get('location'), /google_linked/);
+  assert.ok(cookie(await finish(await start(), 'manual'), 'kb_user'));
+
+  // Authoritative Gmail verifies unverified account and clears pre-existing unverified password
+  assert.equal((await f.register('unverified@gmail.com')).status, 202);
+  const unverifiedGoogle = await finish(await start(), 'unverified');
+  assert.equal(unverifiedGoogle.headers.get('location'), '/');
+  assert.ok(cookie(unverifiedGoogle, 'kb_user'));
+  assert.equal((await f.post('/api/auth/login', { email: 'unverified@gmail.com', password })).status, 401);
+
+  // Non-authoritative domain still cannot auto-link to an existing account
+  await f.verified('outside-existing@example.net');
+  assert.match((await finish(await start(), 'outsideExisting')).headers.get('location'), /google_sign_in_first/);
+  assert.equal(await f.app.db.countUsers(), 5);
 });
 
 test('Google ID token validation rejects invalid signature, issuer, audience, expiry, nonce and email claims', async (t) => {

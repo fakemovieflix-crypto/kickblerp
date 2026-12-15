@@ -142,5 +142,35 @@ export async function createAuthStore({ run, get, client, addColumnIfMissing }) 
     async hasGoogle(userId) {
       return Boolean(await get("SELECT 1 FROM external_identities WHERE user_id = ? AND provider = 'google'", [userId]));
     },
+    async attachGoogle(userId, subject, email, now, clearPassword = false) {
+      const statements = [
+        {
+          sql: `INSERT INTO external_identities (provider, provider_id, user_id, email, linked_at)
+                SELECT 'google', ?, id, ?, ? FROM users
+                WHERE id = ? AND NOT EXISTS (SELECT 1 FROM external_identities WHERE user_id = users.id AND provider = 'google')`,
+          args: [subject, email, now, userId],
+        },
+        clearPassword
+          ? {
+              sql: `UPDATE users SET password_hash = '', email_verified_at = COALESCE(email_verified_at, ?),
+                    updated_at = ?, auth_version = auth_version + 1
+                    WHERE id = ? AND EXISTS (SELECT 1 FROM external_identities WHERE provider = 'google' AND provider_id = ? AND user_id = users.id)`,
+              args: [now, now, userId, subject],
+            }
+          : {
+              sql: `UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), updated_at = ?
+                    WHERE id = ? AND EXISTS (SELECT 1 FROM external_identities WHERE provider = 'google' AND provider_id = ? AND user_id = users.id)`,
+              args: [now, now, userId, subject],
+            },
+      ];
+      if (clearPassword) {
+        statements.push(
+          { sql: 'DELETE FROM user_sessions WHERE user_id = ?', args: [userId] },
+          { sql: 'DELETE FROM auth_challenges WHERE user_id = ?', args: [userId] }
+        );
+      }
+      await client.batch(statements, 'write');
+      return get("SELECT u.* FROM external_identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'google' AND i.provider_id = ? AND u.id = ?", [subject, userId]);
+    },
   };
 }

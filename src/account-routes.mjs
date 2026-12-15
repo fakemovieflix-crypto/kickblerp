@@ -199,9 +199,24 @@ export function createAccountRoutes({
         }
         if (!account) {
           if (!allowAccounts) return redirect(res, '/login?status=google_unavailable', clearBrowser);
-          if (await db.getUserByEmail(profile.email)) return redirect(res, '/login?status=google_sign_in_first', clearBrowser);
-          if (!profile.authoritative) return redirect(res, '/register?status=google_sign_in_first', clearBrowser);
-          account = await db.createUser({ email: profile.email, googleSubject: profile.subject, emailVerified: true });
+          const existing = await db.getUserByEmail(profile.email);
+          if (existing) {
+            if (!profile.authoritative || (await db.auth.hasGoogle(existing.id))) {
+              return redirect(res, '/login?status=google_sign_in_first', clearBrowser);
+            }
+            account = await db.auth.attachGoogle(
+              existing.id,
+              profile.subject,
+              profile.email,
+              clock(),
+              !existing.email_verified_at
+            );
+            if (!account) return redirect(res, '/login?status=google_failed', clearBrowser);
+            audit('google.attached');
+          } else {
+            if (!profile.authoritative) return redirect(res, '/register?status=google_sign_in_first', clearBrowser);
+            account = await db.createUser({ email: profile.email, googleSubject: profile.subject, emailVerified: true });
+          }
         }
         if (!account.email_verified_at) {
           const pending = await startVerification(req, account);
