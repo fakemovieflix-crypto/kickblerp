@@ -788,6 +788,22 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     },
     async recordRedemption(entry) {
       const id = entry.id || 'red-' + crypto.randomUUID();
+      const createdAt = Number(entry.created_at || Date.now());
+      const row = {
+        id,
+        streamer_id: entry.streamer_id,
+        kick_redemption_id: entry.kick_redemption_id || '',
+        reward_id: entry.reward_id || null,
+        reward_title: entry.reward_title || 'Sound Alert',
+        sound_id: entry.sound_id || null,
+        sound_title: entry.sound_title || '',
+        redeemer_username: entry.redeemer_username || 'Viewer',
+        user_input: entry.user_input || '',
+        cost: Number(entry.cost || 0),
+        status: entry.status || 'accepted',
+        source: entry.source || 'dashboard_test',
+        created_at: createdAt,
+      };
       await run(
         `INSERT INTO redemptions (
           id, streamer_id, kick_redemption_id, reward_id, reward_title,
@@ -795,22 +811,22 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           status, source, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          id,
-          entry.streamer_id,
-          entry.kick_redemption_id || '',
-          entry.reward_id || null,
-          entry.reward_title || 'Sound Alert',
-          entry.sound_id || null,
-          entry.sound_title || '',
-          entry.redeemer_username || 'Viewer',
-          entry.user_input || '',
-          Number(entry.cost || 0),
-          entry.status || 'accepted',
-          entry.source || 'dashboard_test',
-          Date.now(),
+          row.id,
+          row.streamer_id,
+          row.kick_redemption_id,
+          row.reward_id,
+          row.reward_title,
+          row.sound_id,
+          row.sound_title,
+          row.redeemer_username,
+          row.user_input,
+          row.cost,
+          row.status,
+          row.source,
+          row.created_at,
         ]
       );
-      return get('SELECT * FROM redemptions WHERE id = ?', [id]);
+      return row;
     },
     async updateRedemptionStatus(id, streamerId, status) {
       await run('UPDATE redemptions SET status = ? WHERE id = ? AND streamer_id = ?', [status, id, streamerId]);

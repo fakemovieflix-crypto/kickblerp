@@ -512,6 +512,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
 
 // Sound Upload, Audio Trimmer & Drag-Drop
 const MAX_SOUND_UPLOAD_BYTES = 50 * 1024 * 1024;
+const MAX_TRIM_DECODE_BYTES = 25 * 1024 * 1024;
 const UPLOAD_STALL_MS = 90000;
 
 const trimState = {
@@ -524,6 +525,8 @@ const trimState = {
   end: 0,
   playheadRaf: null,
   playStartedAt: 0,
+  decodingId: 0,
+  uploading: false,
 };
 
 function stopTrimPreview() {
@@ -542,12 +545,53 @@ function stopTrimPreview() {
 
 function resetTrimBox() {
   stopTrimPreview();
+  trimState.decodingId += 1;
+  trimState.uploading = false;
   trimState.file = null;
   trimState.audioBuffer = null;
   trimState.duration = 0;
   trimState.start = 0;
   trimState.end = 0;
   $('trimBox').classList.add('hidden');
+}
+
+function getTrimOutputFormat(clipDuration, audioBuffer) {
+  const safeDur = Math.max(0.1, Number(clipDuration || 0.1));
+  const targetMaxBytes = 46 * 1024 * 1024;
+  const srcRate = Math.min(44100, audioBuffer?.sampleRate || 44100);
+  const srcChannels = Math.min(2, audioBuffer?.numberOfChannels || 1);
+  let sampleRate = safeDur > 30 ? Math.min(22050, srcRate) : srcRate;
+  let numChannels = safeDur > 45 ? 1 : srcChannels;
+  if (safeDur * sampleRate * numChannels * 2 > targetMaxBytes) {
+    numChannels = 1;
+  }
+  while (sampleRate > 8000 && safeDur * sampleRate * numChannels * 2 > targetMaxBytes) {
+    sampleRate = Math.max(8000, Math.floor(sampleRate / 2));
+  }
+  return { sampleRate, numChannels };
+}
+
+function probeAudioDurationSec(file) {
+  return new Promise((resolve) => {
+    if (!file || typeof Audio === 'undefined') return resolve(0);
+    const url = URL.createObjectURL(file);
+    const probe = new Audio();
+    let done = false;
+    const finish = (sec) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      probe.removeAttribute('src');
+      probe.load();
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(sec) && sec > 0 ? sec : 0);
+    };
+    const timer = setTimeout(() => finish(0), 3000);
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = () => finish(probe.duration);
+    probe.onerror = () => finish(0);
+    probe.src = url;
+  });
 }
 
 function drawTrimWaveform(playheadSec = null) {
@@ -596,25 +640,28 @@ function drawTrimWaveform(playheadSec = null) {
   }
 }
 
-function syncTrimControls() {
-  const dur = trimState.duration || 0;
-  trimState.start = Math.max(0, Math.min(trimState.start, Math.max(0, dur - 0.1)));
-  trimState.end = Math.min(dur, Math.max(trimState.end, trimState.start + 0.1));
+function syncTrimControls(skipNumSync = false) {
+  const dur = Math.max(0, Number(trimState.duration || 0));
+  const minGap = Math.min(0.1, dur);
+  trimState.start = Math.max(0, Math.min(trimState.start, Math.max(0, dur - minGap)));
+  trimState.end = Math.min(dur, Math.max(trimState.end, trimState.start + minGap));
 
-  $('trimStartRange').max = dur.toFixed(2);
-  $('trimEndRange').max = dur.toFixed(2);
-  $('trimStartNum').max = dur.toFixed(2);
-  $('trimEndNum').max = dur.toFixed(2);
+  const maxStr = (Math.ceil(dur * 100) / 100).toFixed(2);
+  $('trimStartRange').max = maxStr;
+  $('trimEndRange').max = maxStr;
+  $('trimStartNum').max = maxStr;
+  $('trimEndNum').max = maxStr;
 
   $('trimStartRange').value = trimState.start.toFixed(2);
-  $('trimStartNum').value = trimState.start.toFixed(2);
   $('trimEndRange').value = trimState.end.toFixed(2);
-  $('trimEndNum').value = trimState.end.toFixed(2);
+  if (!skipNumSync) {
+    $('trimStartNum').value = trimState.start.toFixed(2);
+    $('trimEndNum').value = trimState.end.toFixed(2);
+  }
 
   const selected = Math.max(0.1, trimState.end - trimState.start);
   const isTrimmed = trimState.start > 0.02 || trimState.end < dur - 0.05;
-  const estSampleRate = selected > 15 ? 22050 : Math.min(44100, trimState.audioBuffer?.sampleRate || 44100);
-  const estChannels = selected > 5 ? 1 : Math.min(2, trimState.audioBuffer?.numberOfChannels || 1);
+  const { sampleRate: estSampleRate, numChannels: estChannels } = getTrimOutputFormat(selected, trimState.audioBuffer);
   const estKb = Math.round((selected * estSampleRate * estChannels * 2) / 1024);
   $('trimSummary').textContent = isTrimmed
     ? `Uploading ${selected.toFixed(2)}s of ${dur.toFixed(2)}s (~${formatBytes(estKb * 1024)} trimmed)`
@@ -627,21 +674,32 @@ async function loadFileIntoTrimmer(file) {
   resetTrimBox();
   trimState.file = file;
   if (!file) return;
+  const reqId = trimState.decodingId;
   if (!$('upTitle').value) {
     $('upTitle').value = file.name.replace(/\.[^/.]+$/, '');
   }
   try {
+    const probedDur = await probeAudioDurationSec(file);
+    if (trimState.file !== file || trimState.decodingId !== reqId) return;
+    if (probedDur > 0) {
+      trimState.duration = probedDur;
+      trimState.start = 0;
+      trimState.end = probedDur;
+    }
+    if (file.size > MAX_TRIM_DECODE_BYTES) return;
+
     // OfflineAudioContext decodes cleanly without touching OS/Bluetooth audio hardware
     const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const decodeCtx = OfflineCtx
       ? new OfflineCtx(1, 1, 44100)
       : (trimState.audioCtx || (trimState.audioCtx = new (window.AudioContext || window.webkitAudioContext)()));
     const arrBuf = await file.arrayBuffer();
+    if (trimState.file !== file || trimState.decodingId !== reqId || trimState.uploading) return;
     const decoded = await Promise.race([
       decodeCtx.decodeAudioData(arrBuf),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('Decode timeout')), 6000)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Decode timeout')), 15000)),
     ]);
-    if (trimState.file !== file) return;
+    if (trimState.file !== file || trimState.decodingId !== reqId || trimState.uploading) return;
     trimState.audioBuffer = decoded;
     trimState.duration = decoded.duration;
     trimState.start = 0;
@@ -649,7 +707,7 @@ async function loadFileIntoTrimmer(file) {
     $('trimBox').classList.remove('hidden');
     syncTrimControls();
   } catch {
-    if (trimState.file !== file) return;
+    if (trimState.file !== file || trimState.decodingId !== reqId) return;
     // Fallback: hide trimmer and still allow instant direct file upload
     trimState.audioBuffer = null;
     $('trimBox').classList.add('hidden');
@@ -658,8 +716,7 @@ async function loadFileIntoTrimmer(file) {
 
 function encodeTrimmedWav(audioBuffer, startSec, endSec) {
   const clipDuration = Math.max(0.1, endSec - startSec);
-  const sampleRate = clipDuration > 15 ? 22050 : Math.min(44100, audioBuffer.sampleRate);
-  const numChannels = clipDuration > 5 ? 1 : Math.min(2, audioBuffer.numberOfChannels);
+  const { sampleRate, numChannels } = getTrimOutputFormat(clipDuration, audioBuffer);
   const srcStart = Math.max(0, Math.floor(startSec * audioBuffer.sampleRate));
   const srcEnd = Math.min(audioBuffer.length, Math.floor(endSec * audioBuffer.sampleRate));
   const srcLen = Math.max(1, srcEnd - srcStart);
@@ -690,6 +747,9 @@ function encodeTrimmedWav(audioBuffer, startSec, endSec) {
   writeStr(36, 'data');
   view.setUint32(40, dataSize, true);
 
+  const srcChannels = audioBuffer.numberOfChannels;
+  const channelArrays = Array.from({ length: srcChannels }, (_, idx) => audioBuffer.getChannelData(idx));
+  const downmixStereo = numChannels === 1 && srcChannels > 1;
   const fadeSamples = Math.min(Math.floor(sampleRate * 0.01), Math.floor(outLen / 4));
   let offset = 44;
   for (let i = 0; i < outLen; i++) {
@@ -699,12 +759,22 @@ function encodeTrimmedWav(audioBuffer, startSec, endSec) {
       if (i < fadeSamples) fade = i / fadeSamples;
       else if (i > outLen - fadeSamples) fade = (outLen - i) / fadeSamples;
     }
-    for (let ch = 0; ch < numChannels; ch++) {
-      let s = audioBuffer.getChannelData(ch)[srcIdx] * fade;
+    if (downmixStereo) {
+      let sum = 0;
+      for (let c = 0; c < srcChannels; c++) sum += channelArrays[c][srcIdx];
+      let s = (sum / srcChannels) * fade;
       if (s > 1) s = 1;
-      if (s < -1) s = -1;
+      else if (s < -1) s = -1;
       view.setInt16(offset, Math.round(s * 32767), true);
       offset += 2;
+    } else {
+      for (let ch = 0; ch < numChannels; ch++) {
+        let s = channelArrays[ch][srcIdx] * fade;
+        if (s > 1) s = 1;
+        else if (s < -1) s = -1;
+        view.setInt16(offset, Math.round(s * 32767), true);
+        offset += 2;
+      }
     }
   }
   return new Blob([buffer], { type: 'audio/wav' });
@@ -816,28 +886,42 @@ $('btnUploadSound').addEventListener('click', () => {
 $('uploadModal').addEventListener('close', stopTrimPreview);
 
 $('upAudioFile').addEventListener('change', () => {
+  showUploadError('');
+  setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
+  $('upAudioFile').setAttribute('required', '');
   loadFileIntoTrimmer($('upAudioFile').files[0]);
 });
 
-['trimStartRange', 'trimStartNum'].forEach((id) => {
-  $(id).addEventListener('input', () => {
-    trimState.start = Number($(id).value || 0);
-    if (trimState.start >= trimState.end - 0.1) {
-      trimState.end = Math.min(trimState.duration, trimState.start + 0.1);
-    }
-    syncTrimControls();
-  });
-});
+function applyTrimStart(val, skipNumSync = false) {
+  const raw = Number(val);
+  if (!Number.isFinite(raw)) return;
+  trimState.start = raw;
+  if (trimState.start >= trimState.end - 0.1) {
+    trimState.end = Math.min(trimState.duration, trimState.start + 0.1);
+  }
+  syncTrimControls(skipNumSync);
+}
 
-['trimEndRange', 'trimEndNum'].forEach((id) => {
-  $(id).addEventListener('input', () => {
-    trimState.end = Number($(id).value || trimState.duration);
-    if (trimState.end <= trimState.start + 0.1) {
-      trimState.start = Math.max(0, trimState.end - 0.1);
-    }
-    syncTrimControls();
-  });
+function applyTrimEnd(val, skipNumSync = false) {
+  const raw = Number(val);
+  if (!Number.isFinite(raw)) return;
+  trimState.end = raw;
+  if (trimState.end <= trimState.start + 0.1) {
+    trimState.start = Math.max(0, trimState.end - 0.1);
+  }
+  syncTrimControls(skipNumSync);
+}
+
+$('trimStartRange').addEventListener('input', () => applyTrimStart($('trimStartRange').value, false));
+$('trimEndRange').addEventListener('input', () => applyTrimEnd($('trimEndRange').value, false));
+$('trimStartNum').addEventListener('input', () => {
+  if ($('trimStartNum').value !== '') applyTrimStart($('trimStartNum').value, true);
 });
+$('trimEndNum').addEventListener('input', () => {
+  if ($('trimEndNum').value !== '') applyTrimEnd($('trimEndNum').value, true);
+});
+$('trimStartNum').addEventListener('change', () => applyTrimStart($('trimStartNum').value || 0, false));
+$('trimEndNum').addEventListener('change', () => applyTrimEnd($('trimEndNum').value || trimState.duration, false));
 
 $('trimCanvas').addEventListener('click', (e) => {
   if (!trimState.duration) return;
@@ -900,6 +984,7 @@ $('uploadForm').addEventListener('submit', async (e) => {
   if (!rawFile) return showUploadError('Please choose an audio file.');
 
   stopTrimPreview();
+  trimState.uploading = true;
   const fd = new FormData();
   const isTrimmed = Boolean(
     trimState.audioBuffer &&
@@ -964,6 +1049,7 @@ $('uploadForm').addEventListener('submit', async (e) => {
     setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
     showUploadError(err.message);
   } finally {
+    trimState.uploading = false;
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.textContent = 'Upload Sound';
@@ -1308,16 +1394,36 @@ $('channelSwitcher').addEventListener('change', async () => {
 // Live SSE updates for Dashboard
 function connectDashboardEvents() {
   const es = new EventSource('/api/dashboard/events');
+  let syncTimer = null;
+  let syncBusy = false;
+  let syncPending = false;
+  async function flushDashboardSync() {
+    if (syncBusy) {
+      syncPending = true;
+      return;
+    }
+    syncBusy = true;
+    try {
+      await Promise.all([loadActivity(), loadBootstrap()]);
+    } finally {
+      syncBusy = false;
+      if (syncPending) {
+        syncPending = false;
+        syncTimer = setTimeout(flushDashboardSync, 350);
+      }
+    }
+  }
+  function scheduleDashboardSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(flushDashboardSync, 350);
+  }
   es.addEventListener('hello', () => {
     if (state.me?.streamer) updateConnectionLogo(Boolean(state.me.streamer.kick_connected));
   });
   es.addEventListener('error', () => {
     updateConnectionLogo(false);
   });
-  es.addEventListener('redemption', () => {
-    loadActivity();
-    loadBootstrap();
-  });
+  es.addEventListener('redemption', scheduleDashboardSync);
   es.addEventListener('control', () => loadBootstrap());
 }
 

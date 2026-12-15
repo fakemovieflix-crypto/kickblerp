@@ -629,3 +629,144 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
   });
   assert.equal(afterLogoutMe.status, 401);
 });
+
+test('R2 media proxy caches hot sounds, serves 206 ranges, and sustains burst sound spam', async (t) => {
+  const tmpDir = makeTempDir();
+  const prevSkip = process.env.KICK_SKIP_WEBHOOK_VERIFY;
+  process.env.KICK_SKIP_WEBHOOK_VERIFY = '1';
+
+  const r2Store = new Map();
+  let r2GetCalls = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.startsWith('https://acc123.r2.cloudflarestorage.com/kickblerp-sounds/')) {
+      const key = decodeURIComponent(target.slice('https://acc123.r2.cloudflarestorage.com/kickblerp-sounds/'.length));
+      const method = (init.method || 'GET').toUpperCase();
+      if (method === 'PUT') {
+        r2Store.set(key, Buffer.from(init.body));
+        return new Response(null, { status: 200 });
+      }
+      if (method === 'GET') {
+        r2GetCalls += 1;
+        const buf = r2Store.get(key);
+        if (!buf) return new Response('Not found', { status: 404 });
+        return new Response(buf, {
+          status: 200,
+          headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(buf.length) },
+        });
+      }
+      if (method === 'DELETE') {
+        r2Store.delete(key);
+        return new Response(null, { status: 204 });
+      }
+    }
+    return origFetch(url, init);
+  };
+
+  const app = await createApp({
+    dataDir: tmpDir,
+    enablePoller: false,
+    port: 0,
+    r2Config: {
+      accountId: 'acc123',
+      accessKeyId: 'key123',
+      secretAccessKey: 'secret123',
+      bucket: 'kickblerp-sounds',
+      publicBaseUrl: '',
+    },
+  });
+  await listenTestServer(app.server);
+  const addr = app.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  t.after(async () => {
+    globalThis.fetch = origFetch;
+    if (prevSkip === undefined) delete process.env.KICK_SKIP_WEBHOOK_VERIFY;
+    else process.env.KICK_SKIP_WEBHOOK_VERIFY = prevSkip;
+    await app.close();
+    try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+  });
+
+  // Upload a >5 second audio clip (6.23s) and verify 201 + cached playback
+  const boundary = '----KickBlerpOver5SecBoundary';
+  const longWav = renderWav(6.23, (sec) => Math.sin(2 * Math.PI * 330 * sec));
+  const uploadBody = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="title"\r\n\r\nLong Clip 6s\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="durationMs"\r\n\r\n6230\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="audio"; filename="long6s.wav"\r\nContent-Type: audio/wav\r\n\r\n`),
+    longWav,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+
+  const upRes = await fetch(`${baseUrl}/api/sounds/upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+    body: uploadBody,
+  });
+  assert.equal(upRes.status, 201);
+  const sound = (await upRes.json()).sound;
+  assert.ok(sound.audio_url.startsWith('/media/r2/uploads/'));
+  assert.equal(sound.duration_ms, 6230);
+
+  // Burst 20 concurrent media fetches + Range requests: should serve from RAM cache (0 R2 GETs)
+  const burstMedia = await Promise.all(
+    Array.from({ length: 20 }, (_, i) =>
+      fetch(`${baseUrl}${sound.audio_url}`, i % 2 === 0 ? { headers: { Range: 'bytes=0-63' } } : undefined)
+    )
+  );
+  for (let i = 0; i < burstMedia.length; i++) {
+    assert.equal(burstMedia[i].status, i % 2 === 0 ? 206 : 200);
+    await burstMedia[i].arrayBuffer();
+  }
+  assert.equal(r2GetCalls, 0);
+
+  // Cold cache coalescing: simulate fresh object in R2 not yet in server memory cache
+  const coldKey = 'uploads/cold-spam.wav';
+  r2Store.set(coldKey, longWav);
+  const coldBurst = await Promise.all(
+    Array.from({ length: 12 }, () => fetch(`${baseUrl}/media/r2/${coldKey}`))
+  );
+  for (const r of coldBurst) {
+    assert.equal(r.status, 200);
+    assert.equal((await r.arrayBuffer()).byteLength, longWav.length);
+  }
+  assert.equal(r2GetCalls, 1);
+
+  // Trim number inputs must use step="any" so non-0.05 durations don't fail browser form validation
+  const indexHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/index.html'), 'utf8');
+  assert.match(indexHtml, /id="trimStartNum"[^>]*step="any"/);
+  assert.match(indexHtml, /id="trimEndNum"[^>]*step="any"/);
+
+  // Burst dispatch 10 concurrent sound alerts with overlap queue mode
+  const me = await (await fetch(`${baseUrl}/api/me`)).json();
+  await app.db.updateStreamerSettings(me.streamer.id, { queue_mode: 'overlap', global_cooldown_sec: 0 });
+  const rwRes = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Spam Horn', cost: 10, sound_id: sound.id, cooldown_sec: 0 }),
+  });
+  assert.equal(rwRes.status, 201);
+  const reward = (await rwRes.json()).reward;
+
+  const spamResults = await Promise.all(
+    Array.from({ length: 10 }, (_, idx) =>
+      fetch(`${baseUrl}/api/alerts/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rewardId: reward.id, username: `Spammer${idx}` }),
+      }).then((r) => r.json())
+    )
+  );
+  for (const res of spamResults) {
+    assert.equal(res.triggered, true);
+    assert.equal(res.alert.queueMode, 'overlap');
+    assert.equal(res.alert.audioUrl, sound.audio_url);
+  }
+
+  // Delete sound removes from R2 + cache
+  const delRes = await fetch(`${baseUrl}/api/sounds/${sound.id}`, { method: 'DELETE' });
+  assert.equal(delRes.status, 200);
+  const goneRes = await fetch(`${baseUrl}${sound.audio_url}`);
+  assert.equal(goneRes.status, 404);
+});

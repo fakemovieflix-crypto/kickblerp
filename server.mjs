@@ -437,28 +437,177 @@ export async function createApp({
       const sub = document.getElementById('alertSub');
       const ttsEl = document.getElementById('alertTts');
 
+      const MAX_CACHED_MEDIA = 48;
+      const MAX_OVERLAP_VOICES = 12;
+      const MAX_QUEUE_LENGTH = 100;
+
       const queue = [];
+      const mediaCache = new Map();
+      const mediaInFlight = new Map();
+      const activeVoices = [];
+      let sharedAudioCtx = null;
       let isPlaying = false;
       let paused = false;
-      let currentAudio = null;
+      let activeQueueStop = null;
       let currentTimer = null;
 
       function esc(s) {
-        return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
 
-      async function resolveMediaUrl(urlPath) {
-        if (!urlPath) return '';
-        const full = urlPath.startsWith('http') ? urlPath : (BASE_URL + urlPath);
-        if (!full.startsWith(BASE_URL)) return full;
-        try {
-          const res = await fetch(full, { headers: NGROK_HEADERS });
-          if (!res.ok) return full;
-          const blob = await res.blob();
-          return URL.createObjectURL(blob);
-        } catch {
-          return full;
+      function getAudioContext() {
+        if (sharedAudioCtx) return sharedAudioCtx;
+        const Ctor = window.AudioContext || window.webkitAudioContext;
+        if (!Ctor) return null;
+        try { sharedAudioCtx = new Ctor(); } catch { return null; }
+        return sharedAudioCtx;
+      }
+
+      function getCachedMedia(url) {
+        const entry = mediaCache.get(url);
+        if (!entry) return null;
+        mediaCache.delete(url);
+        mediaCache.set(url, entry);
+        return entry;
+      }
+
+      function setCachedMedia(url, entry) {
+        if (mediaCache.has(url)) mediaCache.delete(url);
+        mediaCache.set(url, entry);
+        while (mediaCache.size > MAX_CACHED_MEDIA) {
+          const oldestKey = mediaCache.keys().next().value;
+          const oldest = mediaCache.get(oldestKey);
+          mediaCache.delete(oldestKey);
+          if (oldest?.blobUrl) URL.revokeObjectURL(oldest.blobUrl);
         }
+        return entry;
+      }
+
+      function fullMediaUrl(urlPath) {
+        if (!urlPath) return '';
+        return urlPath.startsWith('http') ? urlPath : (BASE_URL + urlPath);
+      }
+
+      async function loadMediaEntry(urlPath, decodeAudio = false) {
+        const full = fullMediaUrl(urlPath);
+        if (!full) return null;
+        const cached = getCachedMedia(full);
+        if (cached && (!decodeAudio || cached.audioBuffer || cached.decodeTried)) return cached;
+        if (mediaInFlight.has(full)) return mediaInFlight.get(full);
+
+        const pending = (async () => {
+          try {
+            let entry = getCachedMedia(full);
+            if (!entry) {
+              const opts = full.startsWith(BASE_URL) ? { headers: NGROK_HEADERS, cache: 'force-cache' } : { cache: 'force-cache' };
+              const res = await fetch(full, opts);
+              if (!res.ok) return { blobUrl: full, blob: null, audioBuffer: null, decodeTried: true };
+              const blob = await res.blob();
+              entry = setCachedMedia(full, { blobUrl: URL.createObjectURL(blob), blob, audioBuffer: null, decodeTried: false });
+            }
+            if (decodeAudio && entry.blob && !entry.audioBuffer && !entry.decodeTried) {
+              entry.decodeTried = true;
+              const ctx = getAudioContext();
+              if (ctx) {
+                try {
+                  const arr = await entry.blob.arrayBuffer();
+                  entry.audioBuffer = await ctx.decodeAudioData(arr);
+                } catch {}
+              }
+            }
+            return entry;
+          } catch {
+            return { blobUrl: full, blob: null, audioBuffer: null, decodeTried: true };
+          } finally {
+            mediaInFlight.delete(full);
+          }
+        })();
+        mediaInFlight.set(full, pending);
+        return pending;
+      }
+
+      function removeVoice(voice) {
+        const idx = activeVoices.indexOf(voice);
+        if (idx !== -1) activeVoices.splice(idx, 1);
+      }
+
+      function stopAllVoices() {
+        while (activeVoices.length) {
+          const v = activeVoices.shift();
+          try { v.stop(); } catch {}
+        }
+      }
+
+      function startSoundPlayback(audioUrl, volume, onEnded) {
+        let stopped = false;
+        const finishOnce = () => {
+          if (stopped) return;
+          stopped = true;
+          if (onEnded) onEnded();
+        };
+        let voiceStop = () => {};
+        const voice = {
+          stop: () => {
+            if (stopped) return;
+            try { voiceStop(); } catch {}
+            removeVoice(voice);
+            finishOnce();
+          },
+        };
+        while (activeVoices.length >= MAX_OVERLAP_VOICES) {
+          const oldest = activeVoices.shift();
+          if (oldest) oldest.stop();
+        }
+        activeVoices.push(voice);
+
+        (async () => {
+          const entry = await loadMediaEntry(audioUrl, true);
+          if (stopped) return;
+          const ctx = getAudioContext();
+          if (ctx && ctx.state === 'suspended') {
+            try { await ctx.resume(); } catch {}
+          }
+          if (stopped) return;
+
+          if (ctx && ctx.state === 'running' && entry?.audioBuffer) {
+            const src = ctx.createBufferSource();
+            src.buffer = entry.audioBuffer;
+            const gain = ctx.createGain();
+            gain.gain.value = Math.min(1.5, Math.max(0, Number(volume ?? 0.85)));
+            src.connect(gain);
+            gain.connect(ctx.destination);
+            voiceStop = () => {
+              src.onended = null;
+              try { src.stop(); } catch {}
+              try { src.disconnect(); gain.disconnect(); } catch {}
+            };
+            src.onended = () => {
+              removeVoice(voice);
+              try { src.disconnect(); gain.disconnect(); } catch {}
+              finishOnce();
+            };
+            try {
+              src.start(0);
+              return;
+            } catch {
+              removeVoice(voice);
+            }
+          }
+
+          const srcUrl = entry?.blobUrl || fullMediaUrl(audioUrl);
+          const audio = new Audio(srcUrl);
+          audio.volume = Math.min(1, Math.max(0, Number(volume ?? 0.85)));
+          voiceStop = () => {
+            audio.pause();
+            audio.removeAttribute('src');
+            audio.load();
+          };
+          audio.addEventListener('ended', () => { removeVoice(voice); finishOnce(); }, { once: true });
+          audio.addEventListener('error', () => { removeVoice(voice); finishOnce(); }, { once: true });
+          audio.play().catch(() => { removeVoice(voice); setTimeout(finishOnce, 1200); });
+        })();
+
+        return voice.stop;
       }
 
       async function showCard(alert) {
@@ -467,7 +616,8 @@ export async function createApp({
         card.className = 'alert-card style-' + (alert.alertStyle || 'neon-card') + (isHot ? ' hot-combo' : '') + ' visible';
         card.style.setProperty('--accent', alert.accentColor || '#53FC18');
         if (alert.imageUrl) {
-          const imgSrc = await resolveMediaUrl(alert.imageUrl);
+          const entry = await loadMediaEntry(alert.imageUrl, false);
+          const imgSrc = entry?.blobUrl || fullMediaUrl(alert.imageUrl);
           thumb.innerHTML = '<img src="' + esc(imgSrc) + '" alt="" style="width:100%;height:100%;border-radius:12px;object-fit:cover;" />';
         } else {
           thumb.textContent = alert.isMystery ? '🎲' : '🔊';
@@ -485,20 +635,22 @@ export async function createApp({
       function speakTts(text, rate) {
         return new Promise((resolve) => {
           if (!text || typeof window.speechSynthesis === 'undefined') return resolve();
+          let done = false;
+          const finish = () => { if (done) return; done = true; clearTimeout(safety); resolve(); };
+          const safety = setTimeout(finish, 15000);
           try {
             window.speechSynthesis.cancel();
             const utt = new SpeechSynthesisUtterance(text);
             utt.rate = Math.min(2, Math.max(0.6, Number(rate || 1.0)));
-            utt.onend = () => resolve();
-            utt.onerror = () => resolve();
+            utt.onend = finish;
+            utt.onerror = finish;
             window.speechSynthesis.speak(utt);
-          } catch { resolve(); }
+          } catch { finish(); }
         });
       }
 
       async function playSingleAlert(alert) {
         await showCard(alert);
-        const audioSrc = alert.audioUrl ? await resolveMediaUrl(alert.audioUrl) : '';
         return new Promise((resolve) => {
           const maxMs = Math.max(1500, Number(alert.maxDurationSec || 15) * 1000);
           let settled = false;
@@ -506,22 +658,20 @@ export async function createApp({
             if (settled) return;
             settled = true;
             clearTimeout(currentTimer);
-            if (currentAudio) { currentAudio.pause(); currentAudio = null; }
-            if (audioSrc.startsWith('blob:')) URL.revokeObjectURL(audioSrc);
+            if (activeQueueStop) {
+              const stop = activeQueueStop;
+              activeQueueStop = null;
+              stop();
+            }
             if (alert.ttsText) await speakTts(alert.ttsText, alert.ttsRate);
             setTimeout(() => { hideCard(); resolve(); }, 450);
           };
           currentTimer = setTimeout(finish, maxMs);
-          if (!audioSrc) {
+          if (!alert.audioUrl) {
             setTimeout(finish, alert.ttsText ? 300 : 2200);
             return;
           }
-          const audio = new Audio(audioSrc);
-          audio.volume = Math.min(1, Math.max(0, Number(alert.volume ?? 0.85)));
-          currentAudio = audio;
-          audio.addEventListener('ended', finish, { once: true });
-          audio.addEventListener('error', finish, { once: true });
-          audio.play().catch(() => setTimeout(finish, 2000));
+          activeQueueStop = startSoundPlayback(alert.audioUrl, alert.volume, finish);
         });
       }
 
@@ -537,17 +687,17 @@ export async function createApp({
 
       async function handleAlert(alert) {
         if (paused) return;
+        if (alert.audioUrl) loadMediaEntry(alert.audioUrl, true);
+        if (alert.imageUrl) loadMediaEntry(alert.imageUrl, false);
         if (alert.queueMode === 'overlap' && alert.audioUrl) {
-          const src = await resolveMediaUrl(alert.audioUrl);
-          const audio = new Audio(src);
-          audio.volume = Math.min(1, Math.max(0, Number(alert.volume ?? 0.85)));
-          audio.play().catch(() => {});
+          startSoundPlayback(alert.audioUrl, alert.volume);
           showCard(alert);
           clearTimeout(handleAlert._hideTimer);
           handleAlert._hideTimer = setTimeout(hideCard, 3500);
           if (alert.ttsText) speakTts(alert.ttsText, alert.ttsRate);
           return;
         }
+        if (queue.length >= MAX_QUEUE_LENGTH) queue.shift();
         queue.push(alert);
         pumpQueue();
       }
@@ -560,9 +710,13 @@ export async function createApp({
         else if (eventName === 'control') {
           if (data.action === 'pause') paused = true;
           if (data.action === 'resume') { paused = false; pumpQueue(); }
-          if (data.action === 'clear') queue.length = 0;
+          if (data.action === 'clear') { queue.length = 0; stopAllVoices(); }
           if (data.action === 'skip' || data.action === 'clear') {
-            if (currentAudio) { currentAudio.pause(); currentAudio.dispatchEvent(new Event('ended')); }
+            if (activeQueueStop) {
+              const stop = activeQueueStop;
+              activeQueueStop = null;
+              stop();
+            }
             if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
           }
         }
@@ -653,6 +807,150 @@ export async function createApp({
       ...extraHeaders,
     });
     fs.createReadStream(filePath).pipe(res);
+  }
+
+  const MAX_MEDIA_CACHE_TOTAL_BYTES = 48 * 1024 * 1024;
+  const MAX_MEDIA_CACHE_ITEM_BYTES = 4 * 1024 * 1024;
+  const mediaCache = new Map();
+  const mediaInFlight = new Map();
+  let mediaCacheBytes = 0;
+
+  function getCachedMedia(key) {
+    const entry = mediaCache.get(key);
+    if (!entry) return null;
+    mediaCache.delete(key);
+    mediaCache.set(key, entry);
+    return entry;
+  }
+
+  function setCachedMedia(key, buffer, contentType) {
+    if (!buffer || !buffer.length || buffer.length > MAX_MEDIA_CACHE_ITEM_BYTES) return;
+    if (mediaCache.has(key)) {
+      mediaCacheBytes -= mediaCache.get(key).size;
+      mediaCache.delete(key);
+    }
+    while (mediaCache.size > 0 && mediaCacheBytes + buffer.length > MAX_MEDIA_CACHE_TOTAL_BYTES) {
+      const oldestKey = mediaCache.keys().next().value;
+      const oldest = mediaCache.get(oldestKey);
+      mediaCache.delete(oldestKey);
+      if (oldest) mediaCacheBytes -= oldest.size;
+    }
+    mediaCache.set(key, { buffer, contentType, size: buffer.length });
+    mediaCacheBytes += buffer.length;
+  }
+
+  function deleteCachedMedia(key) {
+    if (!key) return;
+    const entry = mediaCache.get(key);
+    if (!entry) return;
+    mediaCache.delete(key);
+    mediaCacheBytes -= entry.size;
+  }
+
+  function serveBufferWithRange(req, res, buffer, contentType, cacheControl, extraHeaders = {}) {
+    const range = req.headers.range;
+    if (range) {
+      const match = /bytes=(\d+)-(\d*)/.exec(range);
+      if (match) {
+        const start = Number(match[1]);
+        const end = match[2] ? Math.min(Number(match[2]), buffer.length - 1) : buffer.length - 1;
+        if (start <= end && start < buffer.length) {
+          res.writeHead(206, {
+            'Content-Range': `bytes ${start}-${end}/${buffer.length}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': end - start + 1,
+            'Content-Type': contentType,
+            'Cache-Control': cacheControl,
+            ...extraHeaders,
+          });
+          res.end(req.method === 'HEAD' ? undefined : buffer.subarray(start, end + 1));
+          return;
+        }
+      }
+    }
+    res.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': buffer.length,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': cacheControl,
+      ...extraHeaders,
+    });
+    res.end(req.method === 'HEAD' ? undefined : buffer);
+  }
+
+  async function fetchAndCacheR2Object(key) {
+    const cached = getCachedMedia(key);
+    if (cached) return { status: 200, cached };
+    if (mediaInFlight.has(key)) return mediaInFlight.get(key);
+
+    const pending = (async () => {
+      try {
+        const upstream = await r2.getObject(key, '');
+        if (!upstream.ok) {
+          return { status: upstream.status };
+        }
+        const contentType = upstream.headers.get('content-type') || MIME_TYPES[path.extname(key).toLowerCase()] || 'application/octet-stream';
+        const cacheControl = upstream.headers.get('cache-control') || 'public, max-age=31536000, immutable';
+        const contentLen = Number(upstream.headers.get('content-length') || 0);
+        if (contentLen > MAX_MEDIA_CACHE_ITEM_BYTES) {
+          return { status: upstream.status, tooLarge: true, upstream, contentType, cacheControl };
+        }
+        const buffer = Buffer.from(await upstream.arrayBuffer());
+        if (buffer.length <= MAX_MEDIA_CACHE_ITEM_BYTES) {
+          setCachedMedia(key, buffer, contentType);
+        }
+        return { status: 200, cached: { buffer, contentType }, cacheControl };
+      } finally {
+        mediaInFlight.delete(key);
+      }
+    })();
+    mediaInFlight.set(key, pending);
+    return pending;
+  }
+
+  async function serveR2Media(req, res, pathname) {
+    if (!r2.enabled) return sendError(res, 404, 'Cloud storage not configured');
+    const key = decodeURIComponent(pathname.slice('/media/r2/'.length)).replace(/^\/+/, '');
+    if (!key || key.includes('..')) return sendError(res, 403, 'Forbidden');
+
+    const cached = getCachedMedia(key);
+    if (cached) {
+      return serveBufferWithRange(req, res, cached.buffer, cached.contentType, 'public, max-age=31536000, immutable', OVERLAY_CORS_HEADERS);
+    }
+
+    const result = await fetchAndCacheR2Object(key);
+    if (result?.cached) {
+      return serveBufferWithRange(req, res, result.cached.buffer, result.cached.contentType, result.cacheControl || 'public, max-age=31536000, immutable', OVERLAY_CORS_HEADERS);
+    }
+    if (result?.tooLarge) {
+      let upstream = result.upstream;
+      if (req.headers.range || !upstream) {
+        if (upstream?.body) await upstream.body.cancel().catch(() => {});
+        upstream = await r2.getObject(key, req.headers.range || '');
+      }
+      if (!upstream.ok && upstream.status !== 206) {
+        return sendError(res, upstream.status === 404 ? 404 : 502, 'Cloud media not found');
+      }
+      const headers = {
+        'Content-Type': upstream.headers.get('content-type') || result.contentType,
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': upstream.headers.get('cache-control') || 'public, max-age=31536000, immutable',
+        ...OVERLAY_CORS_HEADERS,
+      };
+      const len = upstream.headers.get('content-length');
+      if (len) headers['Content-Length'] = len;
+      const cRange = upstream.headers.get('content-range');
+      if (cRange) headers['Content-Range'] = cRange;
+      res.writeHead(upstream.status, headers);
+      if (req.method === 'HEAD') return res.end();
+      if (upstream.body) {
+        Readable.fromWeb(upstream.body).pipe(res);
+      } else {
+        res.end(Buffer.from(await upstream.arrayBuffer()));
+      }
+      return;
+    }
+    return sendError(res, result?.status === 404 ? 404 : 502, 'Cloud media not found');
   }
 
   function safeResolve(baseDir, relPath) {
@@ -827,12 +1125,15 @@ export async function createApp({
           return serveFile(req, res, staticPath, 'no-cache');
         }
       }
-      if (method === 'GET' && pathname.startsWith('/media/builtin/')) {
+      if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/builtin/')) {
         const fp = safeResolve(audioDir, pathname.slice('/media/builtin/'.length));
         if (!fp) return sendError(res, 403, 'Forbidden');
         return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
       }
-      if (method === 'GET' && pathname.startsWith('/media/uploads/')) {
+      if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/r2/')) {
+        return serveR2Media(req, res, pathname);
+      }
+      if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/uploads/')) {
         const fp = safeResolve(uploadsDir, pathname.slice('/media/uploads/'.length));
         if (!fp) return sendError(res, 403, 'Forbidden');
         return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
@@ -938,44 +1239,6 @@ export async function createApp({
           'Cache-Control': 'no-store',
         });
         return res.end(html);
-      }
-
-      // Built-in, local uploaded & Cloudflare R2 media files
-      if (method === 'GET' && pathname.startsWith('/media/builtin/')) {
-        const fp = safeResolve(audioDir, pathname.slice('/media/builtin/'.length));
-        if (!fp) return sendError(res, 403, 'Forbidden');
-        return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
-      }
-      if (method === 'GET' && pathname.startsWith('/media/r2/')) {
-        if (!r2.enabled) return sendError(res, 404, 'Cloud storage not configured');
-        const key = decodeURIComponent(pathname.slice('/media/r2/'.length)).replace(/^\/+/, '');
-        if (!key || key.includes('..')) return sendError(res, 403, 'Forbidden');
-        const upstream = await r2.getObject(key, req.headers.range || '');
-        if (!upstream.ok && upstream.status !== 206) {
-          return sendError(res, upstream.status === 404 ? 404 : 502, 'Cloud media not found');
-        }
-        const headers = {
-          'Content-Type': upstream.headers.get('content-type') || MIME_TYPES[path.extname(key).toLowerCase()] || 'application/octet-stream',
-          'Accept-Ranges': 'bytes',
-          'Cache-Control': upstream.headers.get('cache-control') || 'public, max-age=31536000, immutable',
-          ...OVERLAY_CORS_HEADERS,
-        };
-        const len = upstream.headers.get('content-length');
-        if (len) headers['Content-Length'] = len;
-        const cRange = upstream.headers.get('content-range');
-        if (cRange) headers['Content-Range'] = cRange;
-        res.writeHead(upstream.status, headers);
-        if (upstream.body) {
-          Readable.fromWeb(upstream.body).pipe(res);
-        } else {
-          res.end(Buffer.from(await upstream.arrayBuffer()));
-        }
-        return;
-      }
-      if (method === 'GET' && pathname.startsWith('/media/uploads/')) {
-        const fp = safeResolve(uploadsDir, pathname.slice('/media/uploads/'.length));
-        if (!fp) return sendError(res, 403, 'Forbidden');
-        return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
       }
 
       // OBS Overlay & Public Viewer Soundboard pages
@@ -1234,8 +1497,12 @@ export async function createApp({
         const audioFilename = `${crypto.randomUUID()}${ext}`;
         let audioUrl = `/media/uploads/${audioFilename}`;
         if (r2.enabled) {
-          const uploaded = await r2.putObject(`uploads/${audioFilename}`, audioFile.data, audioMime);
+          const r2AudioKey = `uploads/${audioFilename}`;
+          const uploaded = await r2.putObject(r2AudioKey, audioFile.data, audioMime);
           audioUrl = uploaded.url;
+          if (audioFile.data.length <= MAX_MEDIA_CACHE_ITEM_BYTES) {
+            setCachedMedia(r2AudioKey, Buffer.from(audioFile.data), audioMime);
+          }
         } else {
           fs.writeFileSync(path.join(uploadsDir, audioFilename), audioFile.data);
         }
@@ -1248,14 +1515,19 @@ export async function createApp({
             const imgFilename = `${crypto.randomUUID()}${imgExt}`;
             const imgMime = imageFile.contentType || MIME_TYPES[imgExt] || 'application/octet-stream';
             if (r2.enabled) {
-              const imgUp = await r2.putObject(`uploads/${imgFilename}`, imageFile.data, imgMime);
+              const r2ImgKey = `uploads/${imgFilename}`;
+              const imgUp = await r2.putObject(r2ImgKey, imageFile.data, imgMime);
               imageUrl = imgUp.url;
+              if (imageFile.data.length <= MAX_MEDIA_CACHE_ITEM_BYTES) {
+                setCachedMedia(r2ImgKey, Buffer.from(imageFile.data), imgMime);
+              }
             } else {
               fs.writeFileSync(path.join(uploadsDir, imgFilename), imageFile.data);
               imageUrl = `/media/uploads/${imgFilename}`;
             }
           }
         }
+        rawBuf = null;
 
         const title = (fields.title || path.basename(audioFile.filename, ext) || 'Untitled Sound').trim().slice(0, 80);
         const sound = await db.createSound({
@@ -1314,6 +1586,7 @@ export async function createApp({
         if ((await db.countSoundsByAudioUrl(deleted.audio_url)) === 0) {
           const r2Key = r2.extractKeyFromUrl(deleted.audio_url);
           if (r2Key && r2.enabled) {
+            deleteCachedMedia(r2Key);
             await r2.deleteObject(r2Key).catch(() => {});
           } else if (deleted.audio_url?.startsWith('/media/uploads/')) {
             const fp = safeResolve(uploadsDir, deleted.audio_url.slice('/media/uploads/'.length));
@@ -1322,6 +1595,7 @@ export async function createApp({
         }
         const imgR2Key = r2.extractKeyFromUrl(deleted.image_url);
         if (imgR2Key && r2.enabled) {
+          deleteCachedMedia(imgR2Key);
           await r2.deleteObject(imgR2Key).catch(() => {});
         } else if (deleted.image_url?.startsWith('/media/uploads/')) {
           const imgFp = safeResolve(uploadsDir, deleted.image_url.slice('/media/uploads/'.length));

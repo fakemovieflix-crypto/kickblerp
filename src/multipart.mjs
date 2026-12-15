@@ -48,7 +48,7 @@ export function parseMultipart(bodyBuffer, contentType) {
           fieldName,
           filename: fileMatch[1],
           contentType: typeMatch ? typeMatch[1].trim() : 'application/octet-stream',
-          data: Buffer.from(partData),
+          data: partData,
         });
       } else if (fieldName) {
         fields[fieldName] = partData.toString('utf8');

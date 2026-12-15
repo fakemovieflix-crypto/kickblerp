@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   acceptKickRedemption,
   getKickRedemptions,
@@ -130,40 +131,27 @@ export function createAlertHub(db, getKickConfig) {
     }
 
     const comboCount = nextComboCount(streamer);
-
-    const redemption = await db.recordRedemption({
-      streamer_id: streamer.id,
-      kick_redemption_id: kickRedemptionId,
-      reward_id: reward?.id || null,
-      reward_title: reward?.title || resolvedSound?.title || 'Sound Alert',
-      sound_id: resolvedSound?.id || null,
-      sound_title: resolvedSound?.title || '',
-      redeemer_username: redeemerUsername,
-      user_input: userInput,
-      cost: cost ?? reward?.cost ?? 0,
-      status: 'accepted',
-      source,
-    });
-
-    if (resolvedSound?.id) {
-      await db.incrementSoundPlay(resolvedSound.id);
-    }
+    const redemptionId = 'red-' + crypto.randomUUID();
+    const createdAt = Date.now();
+    const rewardTitle = reward?.title || resolvedSound?.title || 'Sound Alert';
+    const soundTitle = resolvedSound?.title || '';
+    const finalCost = cost ?? reward?.cost ?? 0;
 
     const ttsText = reward?.tts_enabled
       ? formatTtsText(reward.tts_template, redeemerUsername, userInput, reward.title)
       : '';
 
     const alertPayload = {
-      id: redemption.id,
-      rewardTitle: redemption.reward_title,
-      soundTitle: resolvedSound?.title || '',
+      id: redemptionId,
+      rewardTitle,
+      soundTitle,
       audioUrl: resolvedSound?.audio_url || '',
       imageUrl: reward?.image_url || resolvedSound?.image_url || '',
       volume: Math.min(1.5, Math.max(0, Number(streamer.master_volume ?? 0.85) * Number(resolvedSound?.volume ?? 1.0))),
       maxDurationSec: Number(reward?.max_duration_sec || 15),
       redeemerUsername,
       userInput,
-      cost: redemption.cost,
+      cost: finalCost,
       accentColor: reward?.background_color || '#53FC18',
       alertStyle: reward?.alert_style && reward.alert_style !== 'inherit' ? reward.alert_style : (streamer.alert_style || 'neon-card'),
       queueMode: streamer.queue_mode || 'queue',
@@ -173,12 +161,32 @@ export function createAlertHub(db, getKickConfig) {
       ttsVoice: streamer.tts_voice || '',
       ttsRate: Number(streamer.tts_rate || 1.0),
       source,
-      createdAt: redemption.created_at,
+      createdAt,
     };
 
     if (!state.paused) {
       emitSse(overlayClients, streamer.id, 'alert', alertPayload);
     }
+
+    const [redemption] = await Promise.all([
+      db.recordRedemption({
+        id: redemptionId,
+        streamer_id: streamer.id,
+        kick_redemption_id: kickRedemptionId,
+        reward_id: reward?.id || null,
+        reward_title: rewardTitle,
+        sound_id: resolvedSound?.id || null,
+        sound_title: soundTitle,
+        redeemer_username: redeemerUsername,
+        user_input: userInput,
+        cost: finalCost,
+        status: 'accepted',
+        source,
+        created_at: createdAt,
+      }),
+      resolvedSound?.id ? db.incrementSoundPlay(resolvedSound.id) : Promise.resolve(),
+    ]);
+
     emitSse(dashboardClients, streamer.id, 'redemption', { redemption, alert: alertPayload });
 
     return {
