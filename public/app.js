@@ -518,6 +518,9 @@ $('rewardForm').addEventListener('submit', async (e) => {
 });
 
 // Sound Upload, Audio Trimmer & Drag-Drop
+const MAX_SOUND_UPLOAD_BYTES = 50 * 1024 * 1024;
+const UPLOAD_STALL_MS = 90000;
+
 const trimState = {
   file: null,
   audioBuffer: null,
@@ -628,12 +631,9 @@ function syncTrimControls() {
 }
 
 async function loadFileIntoTrimmer(file) {
-  stopTrimPreview();
+  resetTrimBox();
   trimState.file = file;
-  if (!file) {
-    resetTrimBox();
-    return;
-  }
+  if (!file) return;
   if (!$('upTitle').value) {
     $('upTitle').value = file.name.replace(/\.[^/.]+$/, '');
   }
@@ -648,6 +648,7 @@ async function loadFileIntoTrimmer(file) {
       decodeCtx.decodeAudioData(arrBuf),
       new Promise((_, reject) => setTimeout(() => reject(new Error('Decode timeout')), 6000)),
     ]);
+    if (trimState.file !== file) return;
     trimState.audioBuffer = decoded;
     trimState.duration = decoded.duration;
     trimState.start = 0;
@@ -655,6 +656,7 @@ async function loadFileIntoTrimmer(file) {
     $('trimBox').classList.remove('hidden');
     syncTrimControls();
   } catch {
+    if (trimState.file !== file) return;
     // Fallback: hide trimmer and still allow instant direct file upload
     trimState.audioBuffer = null;
     $('trimBox').classList.add('hidden');
@@ -672,6 +674,9 @@ function encodeTrimmedWav(audioBuffer, startSec, endSec) {
   const outLen = Math.max(1, Math.floor(srcLen / ratio));
   const bytesPerSample = 2;
   const dataSize = outLen * numChannels * bytesPerSample;
+  if (44 + dataSize > MAX_SOUND_UPLOAD_BYTES) {
+    throw new Error('The trimmed audio exceeds 50 MB. Select a shorter clip.');
+  }
   const buffer = new ArrayBuffer(44 + dataSize);
   const view = new DataView(buffer);
 
@@ -722,12 +727,26 @@ function uploadWithProgress(url, formData, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url, true);
-    xhr.timeout = 90000;
+    let idleTimer;
+    let sending = true;
+    function watchForStall() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        reject(new Error(sending
+          ? 'No upload progress for 90 seconds. Check your connection and try again.'
+          : 'The server did not confirm the save. Check My Uploads before retrying.'));
+        xhr.abort();
+      }, UPLOAD_STALL_MS);
+    }
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && typeof onProgress === 'function') {
-        const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
-        onProgress({ pct, loaded: e.loaded, total: e.total });
-      }
+      watchForStall();
+      const pct = e.lengthComputable ? Math.min(99, Math.floor((e.loaded / e.total) * 100)) : 0;
+      onProgress({ pct, loaded: e.loaded, total: e.total });
+    };
+    xhr.upload.onload = () => {
+      sending = false;
+      watchForStall();
+      onProgress({ pct: 100 });
     };
     xhr.onload = () => {
       let data = {};
@@ -743,11 +762,21 @@ function uploadWithProgress(url, formData, onProgress) {
       if (xhr.status < 200 || xhr.status >= 300) {
         return reject(new Error(data.error || `Upload failed (${xhr.status})`));
       }
+      if (!data?.sound) return reject(new Error('The server did not confirm the save. Check My Uploads before retrying.'));
       resolve(data);
     };
-    xhr.onerror = () => reject(new Error('Upload connection failed or file exceeded 50 MB limit.'));
-    xhr.ontimeout = () => reject(new Error('Upload timed out (90s). Check your internet connection or try a smaller clip.'));
-    xhr.send(formData);
+    xhr.onerror = () => reject(new Error(sending
+      ? 'The connection dropped while sending the file. Check your connection and try again.'
+      : 'The connection dropped while saving. Check My Uploads before retrying.'));
+    xhr.onabort = () => reject(new Error('Upload canceled.'));
+    xhr.onloadend = () => clearTimeout(idleTimer);
+    watchForStall();
+    try {
+      xhr.send(formData);
+    } catch (error) {
+      clearTimeout(idleTimer);
+      reject(error);
+    }
   });
 }
 
@@ -794,8 +823,7 @@ $('btnUploadSound').addEventListener('click', () => {
 $('uploadModal').addEventListener('close', stopTrimPreview);
 
 $('upAudioFile').addEventListener('change', () => {
-  const f = $('upAudioFile').files[0];
-  if (f) loadFileIntoTrimmer(f);
+  loadFileIntoTrimmer($('upAudioFile').files[0]);
 });
 
 ['trimStartRange', 'trimStartNum'].forEach((id) => {
@@ -888,7 +916,12 @@ $('uploadForm').addEventListener('submit', async (e) => {
   let uploadSize = rawFile.size || 0;
   let durationMs = trimState.duration ? Math.round(trimState.duration * 1000) : 3000;
   if (isTrimmed) {
-    const wavBlob = encodeTrimmedWav(trimState.audioBuffer, trimState.start, trimState.end);
+    let wavBlob;
+    try {
+      wavBlob = encodeTrimmedWav(trimState.audioBuffer, trimState.start, trimState.end);
+    } catch (error) {
+      return showUploadError(error.message);
+    }
     uploadSize = wavBlob.size;
     const baseName = rawFile.name.replace(/\.[^/.]+$/, '') || 'trimmed';
     fd.append('audio', wavBlob, `${baseName}-trimmed.wav`);
@@ -897,11 +930,15 @@ $('uploadForm').addEventListener('submit', async (e) => {
     fd.append('audio', rawFile);
   }
 
-  if (uploadSize > 50 * 1024 * 1024) {
+  if (uploadSize > MAX_SOUND_UPLOAD_BYTES) {
     return showUploadError('File is too large (over 50 MB). Please trim a shorter clip before uploading.');
   }
 
-  if ($('upImageFile').files[0]) fd.append('image', $('upImageFile').files[0]);
+  const imageFile = $('upImageFile').files[0];
+  if (imageFile && uploadSize + imageFile.size > MAX_SOUND_UPLOAD_BYTES) {
+    return showUploadError('The audio and image exceed 50 MB combined. Choose a smaller image or trim the audio.');
+  }
+  if (imageFile) fd.append('image', imageFile);
   fd.append('title', $('upTitle').value.trim());
   fd.append('category', $('upCategory').value);
   fd.append('tags', $('upTags').value.trim());
@@ -919,19 +956,15 @@ $('uploadForm').addEventListener('submit', async (e) => {
   try {
     const res = await uploadWithProgress('/api/sounds/upload', fd, ({ pct, loaded, total }) => {
       const label = pct >= 100
-        ? 'Saving to cloud storage...'
-        : `Uploading (${formatBytes(loaded)} / ${formatBytes(total)})`;
+        ? 'File sent. Waiting for the server to save it...'
+        : total ? `Uploading (${formatBytes(loaded)} / ${formatBytes(total)})` : 'Uploading...';
       setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, pct, label);
       if (submitBtn) submitBtn.textContent = pct >= 100 ? 'Saving...' : `Uploading ${pct}%`;
     });
     setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, 100, 'Upload complete!');
-    if (res?.sound) {
-      state.sounds.unshift(res.sound);
-      renderSounds();
-      populateSoundSelect();
-    } else {
-      loadSounds();
-    }
+    state.sounds.unshift(res.sound);
+    renderSounds();
+    populateSoundSelect();
     $('uploadModal').close();
     showNotice(isTrimmed ? `Uploaded trimmed clip (${(durationMs / 1000).toFixed(2)}s)!` : 'Sound uploaded! Unlimited storage ready.');
   } catch (err) {
@@ -970,6 +1003,7 @@ dz.addEventListener('drop', async (e) => {
   try {
     for (let idx = 0; idx < files.length; idx++) {
       const file = files[idx];
+      if (file.size > MAX_SOUND_UPLOAD_BYTES) throw new Error(`${file.name} exceeds 50 MB. Trim it before uploading.`);
       const fd = new FormData();
       fd.append('audio', file);
       fd.append('title', file.name.replace(/\.[^/.]+$/, ''));
@@ -983,7 +1017,7 @@ dz.addEventListener('drop', async (e) => {
           'dropProgressFill',
           true,
           overall,
-          `Uploading ${idx + 1}/${files.length}: ${file.name}`
+          `${pct === 100 ? 'Saving' : 'Uploading'} ${idx + 1}/${files.length}: ${file.name}`
         );
       });
     }

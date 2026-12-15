@@ -292,17 +292,27 @@ export async function createApp({
     return new Promise((resolve, reject) => {
       const chunks = [];
       let total = 0;
-      req.on('data', (chunk) => {
+      function rejectOversize() {
+        chunks.length = 0;
+        req.off('data', onData);
+        reject(Object.assign(new Error('Payload too large'), { status: 413 }));
+      }
+      function onData(chunk) {
         total += chunk.length;
         if (total > maxBytes) {
-          reject(new Error('Payload too large'));
-          req.destroy();
+          rejectOversize();
           return;
         }
         chunks.push(chunk);
-      });
-      req.on('end', () => resolve(Buffer.concat(chunks)));
-      req.on('error', reject);
+      }
+      if (Number(req.headers['content-length']) > maxBytes) {
+        rejectOversize();
+        return;
+      }
+      req.on('data', onData);
+      req.once('end', () => resolve(Buffer.concat(chunks)));
+      req.once('aborted', () => reject(new Error('Request aborted')));
+      req.once('error', reject);
     });
   }
 
@@ -1444,8 +1454,10 @@ export async function createApp({
         try {
           rawBuf = await readBodyBuffer(req, 50 * 1024 * 1024);
         } catch (err) {
-          if (err?.message === 'Payload too large') {
-            return sendError(res, 413, 'Audio file is too large (max 50 MB). Try trimming a shorter clip.');
+          if (err?.status === 413) {
+            return sendJson(res, 413, {
+              error: 'The full upload exceeds 50 MB. Trim the audio or choose a smaller image.',
+            }, { Connection: 'close' });
           }
           throw err;
         }
@@ -1885,6 +1897,10 @@ export async function createApp({
 
       return sendError(res, 404, 'Not found');
     } catch (err) {
+      if (res.destroyed) return;
+      if (err?.status === 413) {
+        return sendJson(res, 413, { error: err.message }, { Connection: 'close' });
+      }
       return sendError(res, 500, err?.message || 'Internal Server Error');
     }
   });
