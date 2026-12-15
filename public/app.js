@@ -703,10 +703,65 @@ function encodeTrimmedWav(audioBuffer, startSec, endSec) {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
+function formatBytes(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function uploadWithProgress(url, formData, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && typeof onProgress === 'function') {
+        const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
+        onProgress({ pct, loaded: e.loaded, total: e.total });
+      }
+    };
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+      } catch {
+        data = {};
+      }
+      if (xhr.status === 401 && data.authRequired) {
+        window.location.href = '/login';
+        return reject(new Error(data.error || 'Login required'));
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        return reject(new Error(data.error || `Upload failed (${xhr.status})`));
+      }
+      resolve(data);
+    };
+    xhr.onerror = () => reject(new Error('Network error while uploading'));
+    xhr.send(formData);
+  });
+}
+
+function setProgressUi(boxId, labelId, pctId, fillId, visible, pct = 0, labelText = '') {
+  const box = $(boxId);
+  if (!box) return;
+  box.classList.toggle('hidden', !visible);
+  if (visible) {
+    $(labelId).textContent = labelText;
+    $(pctId).textContent = `${pct}%`;
+    $(fillId).style.width = `${pct}%`;
+  } else {
+    $(fillId).style.width = '0%';
+  }
+}
+
 $('btnUploadSound').addEventListener('click', () => {
   $('uploadForm').reset();
   $('upAudioFile').setAttribute('required', '');
   resetTrimBox();
+  setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
+  if ($('btnUploadSubmit')) {
+    $('btnUploadSubmit').disabled = false;
+    $('btnUploadSubmit').textContent = 'Upload Sound';
+  }
   $('uploadModal').showModal();
 });
 
@@ -818,13 +873,33 @@ $('uploadForm').addEventListener('submit', async (e) => {
   fd.append('durationMs', String(durationMs));
   fd.append('isPublic', $('upPublic').checked ? 'true' : 'false');
 
+  const submitBtn = $('btnUploadSubmit');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Uploading...';
+  }
+  setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, 0, 'Preparing upload...');
+
   try {
-    await api('/api/sounds/upload', { method: 'POST', body: fd });
+    await uploadWithProgress('/api/sounds/upload', fd, ({ pct, loaded, total }) => {
+      const label = pct >= 100
+        ? 'Saving to cloud storage...'
+        : `Uploading (${formatBytes(loaded)} / ${formatBytes(total)})`;
+      setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, pct, label);
+      if (submitBtn) submitBtn.textContent = pct >= 100 ? 'Saving...' : `Uploading ${pct}%`;
+    });
+    setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', true, 100, 'Upload complete!');
     $('uploadModal').close();
     showNotice(isTrimmed ? `Uploaded trimmed clip (${(durationMs / 1000).toFixed(2)}s)!` : 'Sound uploaded! Unlimited storage ready.');
     loadSounds();
   } catch (err) {
+    setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
     showNotice(err.message, true);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Upload Sound';
+    }
   }
 });
 
@@ -843,20 +918,39 @@ dz.addEventListener('drop', async (e) => {
   if (files.length === 1) {
     $('uploadForm').reset();
     resetTrimBox();
+    setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
     $('upAudioFile').removeAttribute('required');
     $('uploadModal').showModal();
     await loadFileIntoTrimmer(files[0]);
     return;
   }
-  for (const file of files) {
-    const fd = new FormData();
-    fd.append('audio', file);
-    fd.append('title', file.name.replace(/\.[^/.]+$/, ''));
-    fd.append('category', 'Custom');
-    await api('/api/sounds/upload', { method: 'POST', body: fd });
+  try {
+    for (let idx = 0; idx < files.length; idx++) {
+      const file = files[idx];
+      const fd = new FormData();
+      fd.append('audio', file);
+      fd.append('title', file.name.replace(/\.[^/.]+$/, ''));
+      fd.append('category', 'Custom');
+      await uploadWithProgress('/api/sounds/upload', fd, ({ pct }) => {
+        const overall = Math.round(((idx + pct / 100) / files.length) * 100);
+        setProgressUi(
+          'dropProgressBox',
+          'dropProgressLabel',
+          'dropProgressPct',
+          'dropProgressFill',
+          true,
+          overall,
+          `Uploading ${idx + 1}/${files.length}: ${file.name}`
+        );
+      });
+    }
+    showNotice(`Uploaded ${files.length} sound(s)!`);
+    loadSounds();
+  } catch (err) {
+    showNotice(err.message, true);
+  } finally {
+    setProgressUi('dropProgressBox', 'dropProgressLabel', 'dropProgressPct', 'dropProgressFill', false);
   }
-  showNotice(`Uploaded ${files.length} sound(s)!`);
-  loadSounds();
 });
 
 $('btnImportUrl').addEventListener('click', () => {

@@ -138,6 +138,15 @@
 
         <div id="dropZone" class="drop-zone">
           <div>Drag & drop audio files anywhere here (MP3, WAV, OGG, M4A, WebM) for instant upload</div>
+          <div id="dropProgressBox" class="upload-progress-box hidden" style="margin-top:12px;">
+            <div class="upload-progress-meta">
+              <span id="dropProgressLabel">Uploading...</span>
+              <strong id="dropProgressPct">0%</strong>
+            </div>
+            <div class="upload-progress-track">
+              <div id="dropProgressFill" class="upload-progress-fill"></div>
+            </div>
+          </div>
         </div>
 
         <div class="filter-bar">
@@ -489,9 +498,18 @@
         <input id="upPublic" type="checkbox" />
         <span>Share in community sound library (visible to other accounts)</span>
       </label>
+      <div id="uploadProgressBox" class="upload-progress-box hidden">
+        <div class="upload-progress-meta">
+          <span id="uploadProgressLabel">Uploading to cloud...</span>
+          <strong id="uploadProgressPct">0%</strong>
+        </div>
+        <div class="upload-progress-track">
+          <div id="uploadProgressFill" class="upload-progress-fill"></div>
+        </div>
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" data-close="uploadModal">Cancel</button>
-        <button type="submit" class="btn btn-kick">Upload Sound</button>
+        <button id="btnUploadSubmit" type="submit" class="btn btn-kick">Upload Sound</button>
       </div>
     </form>
   </dialog>
