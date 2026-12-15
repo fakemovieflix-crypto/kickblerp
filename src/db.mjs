@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ensureBuiltinSounds } from './synth.mjs';
+import { createAuthStore } from './auth-store.mjs';
+import { digestToken, hashPassword, normalizeEmail, passwordError, randomToken, verifyPassword } from './auth-crypto.mjs';
 
 function toPlainRow(columns, row) {
   if (!row) return undefined;
@@ -14,24 +16,7 @@ function toPlainRow(columns, row) {
   return obj;
 }
 
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
-function verifyPasswordHash(password, storedHash) {
-  const parts = String(storedHash || '').split(':');
-  if (parts.length !== 2) return false;
-  const [salt, hex] = parts;
-  if (!salt || !hex) return false;
-  const actual = crypto.scryptSync(String(password), salt, 64);
-  const expected = Buffer.from(hex, 'hex');
-  if (actual.length !== expected.length) return false;
-  return crypto.timingSafeEqual(actual, expected);
-}
-
-export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, tursoAuthToken }) {
+export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, tursoAuthToken, vault }) {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(audioDir, { recursive: true });
   fs.mkdirSync(uploadsDir, { recursive: true });
@@ -181,14 +166,6 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       FOREIGN KEY (streamer_id) REFERENCES streamers(id) ON DELETE CASCADE
     );
 
-    CREATE TABLE IF NOT EXISTS sessions (
-      id TEXT PRIMARY KEY,
-      streamer_id TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL,
-      FOREIGN KEY (streamer_id) REFERENCES streamers(id) ON DELETE CASCADE
-    );
-
     CREATE INDEX IF NOT EXISTS idx_rewards_streamer ON rewards(streamer_id);
     CREATE INDEX IF NOT EXISTS idx_sounds_streamer ON sounds(streamer_id);
     CREATE INDEX IF NOT EXISTS idx_redemptions_streamer ON redemptions(streamer_id, created_at DESC);
@@ -199,7 +176,10 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   const addColumnIfMissing = async (table, column, definition) => {
     const cols = await all(`PRAGMA table_info(${table})`);
     if (!cols.some((c) => c.name === column)) {
-      await run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+      try { await run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`); }
+      catch (error) {
+        if (!(await all(`PRAGMA table_info(${table})`)).some((c) => c.name === column)) throw error;
+      }
     }
   };
   await addColumnIfMissing('streamers', 'user_id', "TEXT DEFAULT ''");
@@ -210,6 +190,34 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await addColumnIfMissing('rewards', 'mystery_category', "TEXT DEFAULT 'All'");
   await addColumnIfMissing('rewards', 'tts_voice', "TEXT DEFAULT 'hi-IN-SwaraNeural'");
   await addColumnIfMissing('rewards', 'tts_emotion', "TEXT DEFAULT 'normal'");
+  const auth = await createAuthStore({ run, get, client, addColumnIfMissing });
+  await addColumnIfMissing('streamers', 'kick_linked_at', 'INTEGER');
+  await addColumnIfMissing('streamers', 'kick_synced_at', 'INTEGER');
+  await addColumnIfMissing('streamers', 'kick_scopes', "TEXT NOT NULL DEFAULT ''");
+  await addColumnIfMissing('streamers', 'kick_reconnect', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumnIfMissing('streamers', 'kick_token_version', 'INTEGER NOT NULL DEFAULT 0');
+
+  function streamerWithTokens(row) {
+    if (!row) return row;
+    return {
+      ...row,
+      access_token: vault.open(row.access_token, row.kick_user_id, 'access'),
+      refresh_token: vault.open(row.refresh_token, row.kick_user_id, 'refresh'),
+    };
+  }
+  const legacy = await all(`SELECT id, kick_user_id, access_token, refresh_token FROM streamers
+    WHERE (access_token != '' AND access_token NOT LIKE 'v1:%') OR (refresh_token != '' AND refresh_token NOT LIKE 'v1:%')`);
+  for (const row of legacy) {
+    const seal = (value, kind) => value?.startsWith('v1:') ? value : vault.seal(value, row.kick_user_id, kind);
+    await run(`UPDATE streamers SET access_token = ?, refresh_token = ?, kick_linked_at = COALESCE(kick_linked_at, created_at)
+      WHERE id = ? AND access_token IS ? AND refresh_token IS ?`,
+    [seal(row.access_token, 'access'), seal(row.refresh_token, 'refresh'), row.id, row.access_token, row.refresh_token]);
+  }
+  const localClientSecret = await get("SELECT value FROM settings WHERE key = 'kickClientSecret'");
+  if (localClientSecret?.value && !localClientSecret.value.startsWith('v1:')) {
+    await run("UPDATE settings SET value = ? WHERE key = 'kickClientSecret' AND value = ?",
+      [vault.seal(localClientSecret.value, 'kick-app', 'client-secret'), localClientSecret.value]);
+  }
 
   // Seed built-in sound files & rows
   const builtins = ensureBuiltinSounds(audioDir);
@@ -291,6 +299,13 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   }
 
   return {
+    async getKickClientSecret() {
+      const row = await get("SELECT value FROM settings WHERE key = 'kickClientSecret'");
+      return vault.open(row?.value, 'kick-app', 'client-secret');
+    },
+    async setKickClientSecret(value) {
+      await this.setSetting('kickClientSecret', vault.seal(value, 'kick-app', 'client-secret'));
+    },
     raw: client,
     isCloud: Boolean(resolvedUrl),
     async close() {
@@ -318,7 +333,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       return Number(row?.cnt || 0);
     },
     async getUserByEmail(email) {
-      return get('SELECT * FROM users WHERE LOWER(email) = LOWER(?)', [String(email || '').trim()]);
+      return get('SELECT * FROM users WHERE email = ? COLLATE NOCASE', [String(email || '').trim()]);
     },
     async getUserById(id) {
       return get('SELECT * FROM users WHERE id = ?', [id]);
@@ -326,111 +341,66 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     async getFirstUser() {
       return get('SELECT * FROM users ORDER BY created_at ASC LIMIT 1');
     },
-    async getUserByInviteCode(inviteCode) {
-      if (!inviteCode) return null;
-      return get('SELECT * FROM users WHERE invite_code = ?', [inviteCode]);
-    },
-    async createUser({ email, displayName, password }) {
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-        throw new Error('Please enter a valid email address.');
+    auth,
+    async createUser({ email, displayName, password, googleSubject = '', emailVerified = false }) {
+      const cleanEmail = normalizeEmail(email);
+      if (!cleanEmail) throw Object.assign(new Error('Please enter a valid email address.'), { status: 400 });
+      const error = googleSubject ? '' : passwordError(password);
+      if (error) throw Object.assign(new Error(error), { status: 400 });
+
+      const userId = 'usr-' + crypto.randomUUID();
+      const studioId = 'studio-' + userId;
+      const name = String(displayName || cleanEmail.split('@')[0]).trim().slice(0, 40) || 'Creator';
+      const safeSlug = await ensureUniqueSlug(get, name + '-' + userId.slice(4, 17));
+      const now = Date.now();
+      const entries = [
+        { sql: 'INSERT INTO users (id, email, display_name, password_hash, invite_code, active_streamer_id, created_at, updated_at, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          args: [userId, cleanEmail, name, googleSubject ? '' : await hashPassword(password), 'retired:' + userId, studioId, now, now, emailVerified ? now : null] },
+        { sql: "INSERT INTO streamers (id, user_id, username, slug, avatar_url, overlay_key, is_demo, created_at) VALUES (?, ?, ?, ?, '', ?, 1, ?)",
+          args: [studioId, userId, name + ' Studio', safeSlug, randomToken(), now] },
+      ];
+      if (googleSubject) {
+        entries.push({ sql: "INSERT INTO external_identities VALUES ('google', ?, ?, ?, ?)", args: [googleSubject, userId, cleanEmail, now] });
       }
-      const cleanPass = String(password || '');
-      if (cleanPass.length < 6) {
-        throw new Error('Password must be at least 6 characters.');
-      }
-      const existing = await this.getUserByEmail(cleanEmail);
-      if (existing) {
-        const err = new Error('An account with this email already exists.');
-        err.status = 409;
+      try {
+        await client.batch(entries, 'write');
+      } catch (err) {
+        if (await this.getUserByEmail(cleanEmail)) {
+          throw Object.assign(new Error('An account with this email already exists.'), { status: 409 });
+        }
         throw err;
       }
-
-      const existingUserCount = await this.countUsers();
-      const userId = 'usr-' + crypto.randomUUID();
-      const cleanName = String(displayName || cleanEmail.split('@')[0] || 'Creator').trim().slice(0, 40) || 'Creator';
-      const inviteCode = crypto.randomBytes(12).toString('hex');
-      const nowMs = Date.now();
-      await run(
-        `INSERT INTO users (id, email, display_name, password_hash, invite_code, active_streamer_id, created_at)
-         VALUES (?, ?, ?, ?, ?, '', ?)`,
-        [userId, cleanEmail, cleanName, hashPassword(cleanPass), inviteCode, nowMs]
-      );
-
-      let activeStreamerId = '';
-      if (existingUserCount === 0) {
-        const unowned = await all(
-          "SELECT * FROM streamers WHERE user_id IS NULL OR user_id = '' ORDER BY is_demo ASC, created_at ASC"
-        );
-        if (unowned.length > 0) {
-          await run("UPDATE streamers SET user_id = ? WHERE user_id IS NULL OR user_id = ''", [userId]);
-          const connected = unowned.find((s) => !s.is_demo && s.access_token);
-          activeStreamerId = (connected || unowned[0]).id;
-        }
-      }
-
-      if (!activeStreamerId) {
-        const studioId = 'studio-' + userId;
-        const overlayKey = crypto.randomBytes(16).toString('hex');
-        const safeSlug = await ensureUniqueSlug(get, `${cleanName}-studio`);
-        await run(
-          `INSERT INTO streamers (
-            id, user_id, kick_user_id, username, slug, avatar_url, overlay_key, is_demo, created_at
-          ) VALUES (?, ?, NULL, ?, ?, '', ?, 1, ?)`,
-          [studioId, userId, `${cleanName} Studio`, safeSlug, overlayKey, nowMs]
-        );
-        await seedStarterRewardsForStreamer(studioId, false);
-        activeStreamerId = studioId;
-      }
-
-      await run('UPDATE users SET active_streamer_id = ? WHERE id = ?', [activeStreamerId, userId]);
+      await seedStarterRewardsForStreamer(studioId, false);
       return this.getUserById(userId);
     },
     async verifyUserCredentials(email, password) {
       const user = await this.getUserByEmail(email);
-      if (!user) return null;
-      if (!verifyPasswordHash(password, user.password_hash)) return null;
+      if (!(await verifyPassword(password, user?.password_hash))) return null;
+      if (!user.password_hash.startsWith('$argon2id$')) {
+        const upgraded = await hashPassword(password);
+        const result = await run('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ? AND auth_version = ?',
+          [upgraded, user.id, user.password_hash, user.auth_version]);
+        if (!result.rowsAffected) return null;
+      }
       return user;
     },
-    async createUserSession(userId) {
-      const id = crypto.randomBytes(24).toString('hex');
-      const nowMs = Date.now();
-      const expiresAt = nowMs + 30 * 24 * 60 * 60 * 1000;
-      await run('INSERT INTO user_sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [
-        id, userId, nowMs, expiresAt,
-      ]);
-      return id;
+    async createUserSession(userId, authVersion) {
+      const id = randomToken();
+      const now = Date.now();
+      const result = await run(
+        'INSERT INTO user_sessions SELECT ?, id, ?, ? FROM users WHERE id = ? AND email_verified_at IS NOT NULL AND auth_version = ?',
+        [digestToken(id), now, now + 7 * 86400000, userId, authVersion]);
+      return result.rowsAffected ? id : '';
     },
     async getUserSession(sessionId) {
-      if (!sessionId) return null;
-      const row = await get(
-        `SELECT s.id AS sess_id, s.user_id, s.created_at AS sess_created_at, s.expires_at,
-                u.email, u.display_name, u.invite_code, u.active_streamer_id, u.created_at AS user_created_at
-         FROM user_sessions s
-         JOIN users u ON s.user_id = u.id
-         WHERE s.id = ? AND s.expires_at > ?`,
-        [sessionId, Date.now()]
-      );
-      if (!row) return null;
-      return {
-        session: {
-          id: row.sess_id,
-          user_id: row.user_id,
-          created_at: row.sess_created_at,
-          expires_at: row.expires_at,
-        },
-        user: {
-          id: row.user_id,
-          email: row.email,
-          display_name: row.display_name,
-          invite_code: row.invite_code,
-          active_streamer_id: row.active_streamer_id,
-          created_at: row.user_created_at,
-        },
-      };
+      if (!/^[A-Za-z0-9_-]{43}$/.test(sessionId || '')) return null;
+      const user = await get(
+        'SELECT u.id, u.email, u.display_name, u.active_streamer_id, u.created_at, u.auth_version FROM user_sessions s JOIN users u ON s.user_id = u.id WHERE s.id = ? AND s.expires_at > ? AND u.email_verified_at IS NOT NULL',
+        [digestToken(sessionId), Date.now()]);
+      return user ? { user } : null;
     },
     async deleteUserSession(sessionId) {
-      if (sessionId) await run('DELETE FROM user_sessions WHERE id = ?', [sessionId]);
+      if (sessionId) await run('DELETE FROM user_sessions WHERE id = ?', [digestToken(sessionId)]);
     },
     async setUserActiveStreamer(userId, streamerId) {
       const owned = await get('SELECT id FROM streamers WHERE id = ? AND user_id = ?', [streamerId, userId]);
@@ -439,67 +409,100 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       return true;
     },
     async listStreamersForUser(userId) {
-      return all('SELECT * FROM streamers WHERE user_id = ? ORDER BY is_demo ASC, created_at ASC', [userId]);
+      return (await all('SELECT * FROM streamers WHERE user_id = ? ORDER BY is_demo ASC, created_at ASC', [userId])).map(streamerWithTokens);
+    },
+    async ensureUserStudio(user) {
+      const studioId = 'studio-' + user.id;
+      const slug = await ensureUniqueSlug(get, user.display_name + '-' + user.id.slice(4, 17));
+      await client.batch([
+        { sql: "INSERT OR IGNORE INTO streamers (id, user_id, username, slug, overlay_key, is_demo, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)",
+          args: [studioId, user.id, user.display_name + ' Studio', slug, randomToken(), Date.now()] },
+        { sql: 'UPDATE users SET active_streamer_id = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM streamers WHERE id = users.active_streamer_id AND user_id = users.id)',
+          args: [studioId, user.id] },
+      ], 'write');
+      await seedStarterRewardsForStreamer(studioId, false);
+      return this.getStreamerByIdForUser(studioId, user.id);
     },
     async getStreamerByIdForUser(id, userId) {
-      return get('SELECT * FROM streamers WHERE id = ? AND user_id = ?', [id, userId]);
+      return streamerWithTokens(await get('SELECT * FROM streamers WHERE id = ? AND user_id = ?', [id, userId]));
     },
     async getDemoStreamer() {
       return get("SELECT * FROM streamers WHERE is_demo = 1 AND (user_id IS NULL OR user_id = '') LIMIT 1");
     },
     async getStreamerById(id) {
-      return get('SELECT * FROM streamers WHERE id = ?', [id]);
+      return streamerWithTokens(await get('SELECT * FROM streamers WHERE id = ?', [id]));
     },
     async getStreamerByKickId(kickUserId) {
-      return get('SELECT * FROM streamers WHERE kick_user_id = ?', [String(kickUserId)]);
+      return streamerWithTokens(await get('SELECT * FROM streamers WHERE kick_user_id = ?', [String(kickUserId)]));
     },
     async getStreamerBySlug(slug) {
-      return get('SELECT * FROM streamers WHERE LOWER(slug) = LOWER(?)', [slug]);
+      return streamerWithTokens(await get('SELECT * FROM streamers WHERE LOWER(slug) = LOWER(?)', [slug]));
     },
     async getStreamerByOverlayKey(overlayKey) {
-      return get('SELECT * FROM streamers WHERE overlay_key = ?', [overlayKey]);
+      return streamerWithTokens(await get('SELECT * FROM streamers WHERE overlay_key = ?', [overlayKey]));
     },
     async listConnectedStreamers() {
-      return all("SELECT * FROM streamers WHERE is_demo = 0 AND access_token != ''");
+      return (await all("SELECT * FROM streamers WHERE is_demo = 0 AND access_token != '' AND kick_reconnect = 0")).map(streamerWithTokens);
     },
-    async upsertKickStreamer({ kickUserId, username, slug, avatarUrl, accessToken, refreshToken, expiresIn, userId = '' }) {
-      const nowMs = Date.now();
-      const expiresAt = nowMs + (Number(expiresIn || 3600) * 1000);
-      const existing = await get('SELECT * FROM streamers WHERE kick_user_id = ?', [String(kickUserId)]);
-      if (existing) {
-        await run(
-          `UPDATE streamers
-           SET username = ?, slug = ?, avatar_url = ?, access_token = ?,
-               refresh_token = CASE WHEN ? != '' THEN ? ELSE refresh_token END,
-               token_expires_at = ?, is_demo = 0,
-               user_id = CASE WHEN ? != '' THEN ? ELSE user_id END
-           WHERE id = ?`,
-          [username, slug, avatarUrl || '', accessToken, refreshToken || '', refreshToken || '', expiresAt, userId || '', userId || '', existing.id]
-        );
-        return get('SELECT * FROM streamers WHERE id = ?', [existing.id]);
-      }
-      const id = 'kick-' + crypto.randomUUID();
-      const overlayKey = crypto.randomBytes(16).toString('hex');
+    async upsertKickStreamer({ kickUserId, username, slug, avatarUrl, accessToken, refreshToken, expiresIn, scopes = '', userId = '', sessionId = '' }) {
+      const now = Date.now();
+      const expiresAt = now + Number(expiresIn || 3600) * 1000;
+      const access = vault.seal(accessToken, kickUserId, 'access');
+      const refresh = vault.seal(refreshToken, kickUserId, 'refresh');
       const safeSlug = await ensureUniqueSlug(get, slug || username);
-      await run(
-        `INSERT INTO streamers (
-          id, user_id, kick_user_id, username, slug, avatar_url, access_token,
-          refresh_token, token_expires_at, overlay_key, is_demo, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-        [id, userId || '', String(kickUserId), username, safeSlug, avatarUrl || '', accessToken, refreshToken || '', expiresAt, overlayKey, nowMs]
-      );
-      return get('SELECT * FROM streamers WHERE id = ?', [id]);
+      const sessionGuard = `EXISTS (SELECT 1 FROM user_sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.id = ? AND s.user_id = ? AND s.expires_at > ? AND u.email_verified_at IS NOT NULL)`;
+      const guardArgs = [digestToken(sessionId), userId, now];
+      if (userId) {
+        // Promote the first starter studio in place so its sounds, rewards and OBS URL survive linking.
+        const promoted = await get(`
+          UPDATE streamers SET kick_user_id = ?, username = ?, avatar_url = ?, access_token = ?, refresh_token = ?,
+            token_expires_at = ?, kick_linked_at = ?, kick_scopes = ?, is_demo = 0, kick_token_version = kick_token_version + 1
+          WHERE id = ? AND user_id = ? AND kick_user_id IS NULL AND is_demo = 1
+            AND NOT EXISTS (SELECT 1 FROM streamers WHERE kick_user_id = ? OR (user_id = ? AND kick_user_id IS NOT NULL))
+            AND ${sessionGuard}
+          RETURNING *`,
+        [String(kickUserId), username, avatarUrl || '', access, refresh, expiresAt, now, scopes,
+          'studio-' + userId, userId, String(kickUserId), userId, ...guardArgs]);
+        if (promoted) return streamerWithTokens(promoted);
+      }
+      const row = await get(`
+        INSERT INTO streamers (id, user_id, kick_user_id, username, slug, avatar_url, access_token,
+          refresh_token, token_expires_at, overlay_key, is_demo, created_at, kick_linked_at, kick_scopes)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ? WHERE ? = '' OR ${sessionGuard}
+        ON CONFLICT(kick_user_id) DO UPDATE SET
+          user_id = excluded.user_id, username = excluded.username, avatar_url = excluded.avatar_url,
+          access_token = excluded.access_token, refresh_token = excluded.refresh_token,
+          token_expires_at = excluded.token_expires_at, kick_scopes = excluded.kick_scopes,
+          kick_linked_at = COALESCE(streamers.kick_linked_at, excluded.kick_linked_at), kick_reconnect = 0,
+          kick_token_version = streamers.kick_token_version + 1
+        WHERE COALESCE(streamers.user_id, '') IN ('', excluded.user_id)
+        RETURNING *`,
+      ['kick-' + crypto.randomUUID(), userId, String(kickUserId), username, safeSlug, avatarUrl || '',
+        access, refresh, expiresAt, randomToken(), now, now, scopes, userId, ...guardArgs]);
+      return streamerWithTokens(row);
     },
-    async updateStreamerTokens(streamerId, { accessToken, refreshToken, expiresIn }) {
-      const expiresAt = Date.now() + (Number(expiresIn || 3600) * 1000);
-      await run(
-        `UPDATE streamers
-         SET access_token = ?,
-             refresh_token = CASE WHEN ? != '' THEN ? ELSE refresh_token END,
-             token_expires_at = ?
-         WHERE id = ?`,
-        [accessToken, refreshToken || '', refreshToken || '', expiresAt, streamerId]
-      );
+    async updateStreamerTokens(streamer, { accessToken, refreshToken, expiresIn, scopes }) {
+      const next = await get(`
+        UPDATE streamers SET access_token = ?, refresh_token = ?, token_expires_at = ?, kick_scopes = COALESCE(?, kick_scopes),
+          kick_token_version = kick_token_version + 1, kick_reconnect = 0
+        WHERE id = ? AND kick_token_version = ? AND access_token != '' RETURNING access_token`,
+      [vault.seal(accessToken, streamer.kick_user_id, 'access'), vault.seal(refreshToken || streamer.refresh_token, streamer.kick_user_id, 'refresh'),
+        Date.now() + Number(expiresIn || 3600) * 1000, scopes ?? null, streamer.id, streamer.kick_token_version]);
+      return next ? accessToken : null;
+    },
+    async flagKickReconnect(streamer) {
+      await run('UPDATE streamers SET kick_reconnect = 1 WHERE id = ? AND kick_token_version = ?', [streamer.id, streamer.kick_token_version]);
+    },
+    async markKickSynced(streamerId) {
+      await run("UPDATE streamers SET kick_synced_at = ? WHERE id = ? AND access_token != ''", [Date.now(), streamerId]);
+    },
+    async disconnectKick(streamer, userId) {
+      const result = await run(`
+        UPDATE streamers SET access_token = '', refresh_token = '', token_expires_at = 0, kick_scopes = '',
+          kick_reconnect = 0, kick_token_version = kick_token_version + 1
+        WHERE id = ? AND user_id = ? AND kick_token_version = ?`, [streamer.id, userId, streamer.kick_token_version]);
+      return result.rowsAffected === 1;
     },
     async updateStreamerSettings(streamerId, patch) {
       const allowed = [
@@ -524,23 +527,6 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       const newKey = crypto.randomBytes(16).toString('hex');
       await run('UPDATE streamers SET overlay_key = ? WHERE id = ?', [newKey, streamerId]);
       return newKey;
-    },
-    async createSession(streamerId) {
-      const id = crypto.randomBytes(24).toString('hex');
-      const nowMs = Date.now();
-      const expiresAt = nowMs + 30 * 24 * 60 * 60 * 1000;
-      await run('INSERT INTO sessions (id, streamer_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [
-        id, streamerId, nowMs, expiresAt,
-      ]);
-      return id;
-    },
-    async getSession(sessionId) {
-      if (!sessionId) return null;
-      const row = await get('SELECT * FROM sessions WHERE id = ? AND expires_at > ?', [sessionId, Date.now()]);
-      return row || null;
-    },
-    async deleteSession(sessionId) {
-      if (sessionId) await run('DELETE FROM sessions WHERE id = ?', [sessionId]);
     },
     async listSoundsForStreamer(streamerId, { q = '', category = '', scope = 'all', userId = '' } = {}) {
       let sql = 'SELECT s.*, st.username AS owner_username, st.user_id AS owner_user_id FROM sounds s LEFT JOIN streamers st ON s.streamer_id = st.id WHERE 1=1';
@@ -577,6 +563,16 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     },
     async getSoundById(id) {
       return get('SELECT * FROM sounds WHERE id = ?', [id]);
+    },
+    async canUseSound(id, streamerId, userId = '') {
+      return Boolean(await get(`SELECT 1 FROM sounds s LEFT JOIN streamers st ON st.id = s.streamer_id
+        WHERE s.id = ? AND (s.is_builtin = 1 OR s.is_public = 1 OR s.streamer_id = ? OR (? != '' AND st.user_id = ?))`,
+      [id, streamerId, userId, userId]));
+    },
+    async listPublicBoardSounds(streamerId) {
+      return all(`SELECT id, streamer_id, title, audio_url, image_url FROM sounds
+        WHERE (is_public = 1 OR is_builtin = 1)
+          AND (streamer_id = ? OR id IN (SELECT sound_id FROM rewards WHERE streamer_id = ?))`, [streamerId, streamerId]);
     },
     async createSound(sound) {
       const id = sound.id || 'snd-' + crypto.randomUUID();

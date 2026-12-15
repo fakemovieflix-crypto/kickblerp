@@ -9,14 +9,16 @@ A self-hostable, multi-user **Blerp alternative** built specifically for **Kick*
   - Verifies official `Kick-Event-Signature` RSA-SHA256 webhooks (`channel.reward.redemption.updated` and `chat.message.sent`).
   - Also includes an automatic background poller for pending redemptions when running on `localhost` without a public HTTPS webhook URL.
 - **OBS Studio Browser Source Overlay**: Unique `/overlay/<key>` URL per streamer with sequential queue or chaos/overlap mode, master volume, cooldowns, Text-to-Speech (TTS), and live skip/pause/clear controls.
-- **Shareable Viewer Soundboard**: Public `/u/<slug>` page where viewers can preview all your enabled Channel Point sound alerts.
-- **Multi-User Ready**: Every Kick streamer who signs in with OAuth gets their own dashboard, rewards, sounds, overlay URL, and public soundboard.
+- **Shareable Viewer Soundboard**: Public `/u/<slug>` page with channel rewards, shared sounds, and built-in previews.
+- **Accounts**: Email verification, password recovery, and optional Google sign-in. Each verified user manages their own dashboard, rewards, sounds, overlay, and linked Kick channels.
 
 ## Quick Start (Windows / Mac / Linux)
-Requires **Node.js 22+** (zero `npm install` needed — uses built-in `node:sqlite`, `node:http`, and `fetch`).
+Requires **Node.js 22+**. Copy `.env.example` to `.env` and configure email for account registration or password recovery. A fresh local installation also supports a loopback-only studio for trying sounds and OBS without an account.
 
 ```bash
-node server.mjs
+npm ci
+npm test
+npm start
 ```
 
 Then open **http://localhost:3456** in your browser.
@@ -25,6 +27,8 @@ Then open **http://localhost:3456** in your browser.
 1. Create a free app at **https://kick.com/settings/developer** with scopes:
    `user:read`, `channel:read`, `channel:rewards:read`, `channel:rewards:write`, `events:subscribe`.
 2. Set your Redirect URI to `http://localhost:3456/api/auth/kick/callback` (or your HTTPS domain).
-3. Click **Kick App Setup** in the top bar (or copy `.env.example` to `.env`) and enter your Client ID & Client Secret.
-4. Click **Connect with Kick**.
+3. Add `KICK_CLIENT_ID` and `KICK_CLIENT_SECRET` to the server’s environment. Register and verify your KickBlerp account, or sign in with configured Google authentication.
+4. Choose **Link Kick Account** in the dashboard and approve the connection on Kick.
 5. Copy your **OBS Browser Source URL** from the *OBS Browser Source* tab and add it as a Browser Source in OBS Studio (1920×1080, *Control audio via OBS* checked).
+
+See [cloud deployment and authentication setup](CLOUD-DEPLOY.md) for migrations, credentials, and provider testing.

@@ -7,6 +7,7 @@ import http from 'node:http';
 import { createApp } from '../server.mjs';
 import { renderWav } from '../src/synth.mjs';
 import { createR2Client } from '../src/r2.mjs';
+import { listenTestServer } from './listen.mjs';
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'kickblerp-test-'));
@@ -25,7 +26,7 @@ test('Full KickBlerp API, unlimited upload, rewards, SSE overlay, and webhook fl
   process.env.KICK_SKIP_WEBHOOK_VERIFY = '1';
 
   const app = await createApp({ dataDir: tmpDir, enablePoller: false, port: 0 });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  await listenTestServer(app.server);
   const addr = app.server.address();
   const baseUrl = `http://127.0.0.1:${addr.port}`;
 
@@ -316,7 +317,7 @@ test('Full KickBlerp API, unlimited upload, rewards, SSE overlay, and webhook fl
   assert.equal(logoHtmlRes.status, 200);
   assert.match(await logoHtmlRes.text(), /background: transparent/);
 
-  // Security checks: remote Host header blocked on dashboard, remote OAuth requires invite code
+  // Remote management requires an account. The old OAuth link no longer works.
   const remoteHostStatus = await new Promise((resolve, reject) => {
     const req = http.request(
       { host: '127.0.0.1', port: addr.port, path: '/api/rewards', method: 'GET', headers: { Host: 'spokesman-driven-proclaim.ngrok-free.dev' } },
@@ -327,10 +328,10 @@ test('Full KickBlerp API, unlimited upload, rewards, SSE overlay, and webhook fl
   });
   assert.equal(remoteHostStatus, 401);
 
-  const remoteAuthNoInvite = await fetch(`${baseUrl}/api/auth/kick/login`, {
+  const remoteAuthNoInvite = await fetch(`${baseUrl}/api/auth/kick/login?invite=obsolete`, {
     headers: { 'X-Forwarded-For': '203.0.113.50' },
   });
-  assert.equal(remoteAuthNoInvite.status, 403);
+  assert.equal(remoteAuthNoInvite.status, 410);
 });
 
 test('Cloudflare R2 SigV4 client signs, uploads, extracts keys, and deletes', async () => {
@@ -378,7 +379,7 @@ test('Cloud MOD_PASSCODE protects remote dashboard while allowing public overlay
     port: 0,
     modPasscode: 'super-secret-mod-pass',
   });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  await listenTestServer(app.server);
   const addr = app.server.address();
   const baseUrl = `http://127.0.0.1:${addr.port}`;
 
@@ -440,12 +441,14 @@ test('Cloud MOD_PASSCODE protects remote dashboard while allowing public overlay
 
 test('Multi-user email/password signup, login, and strict per-user dashboard isolation', async (t) => {
   const tmpDir = makeTempDir();
+  const messages = [];
   const app = await createApp({
     dataDir: tmpDir,
     enablePoller: false,
     port: 0,
+    accountConfig: { mailer: async (message) => messages.push(message), audit: () => {} },
   });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  await listenTestServer(app.server);
   const addr = app.server.address();
   const baseUrl = `http://127.0.0.1:${addr.port}`;
 
@@ -460,17 +463,29 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
   });
   assert.equal(authHtmlRes.status, 200);
   const authHtml = await authHtmlRes.text();
-  assert.match(authHtml, /Create Account/);
-  assert.match(authHtml, /Sign In to Dashboard/);
+  assert.match(authHtml, /Create an account/);
+  assert.match(authHtml, /Forgot Password/);
+
+  async function verify(registration, email) {
+    assert.equal(registration.status, 202);
+    const pending = registration.headers.getSetCookie()[0].split(';')[0];
+    assert.match(pending, /^kb_verify=/);
+    const code = messages.findLast((message) => message.to === email && message.purpose === 'verify').code;
+    const response = await fetch(`${baseUrl}/api/auth/email/verify`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: pending },
+      body: JSON.stringify({ code }),
+    });
+    assert.equal(response.status, 200, await response.text());
+    return response.headers.getSetCookie().find((item) => item.startsWith('kb_user=')).split(';')[0];
+  }
 
   // 2. Register User A (Alice)
   const regARes = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.20' },
-    body: JSON.stringify({ email: 'alice@example.com', displayName: 'Alice', password: 'password123' }),
+    body: JSON.stringify({ email: 'alice@example.com', displayName: 'Alice', password: 'Alice test passphrase!' }),
   });
-  assert.equal(regARes.status, 201);
-  const cookieA = (regARes.headers.get('set-cookie') || '').split(';')[0];
+  const cookieA = await verify(regARes, 'alice@example.com');
   assert.match(cookieA, /^kb_user=/);
 
   const meA = await (await fetch(`${baseUrl}/api/me`, {
@@ -509,7 +524,7 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
   const dupReg = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'ALICE@example.com', displayName: 'Alice2', password: 'password123' }),
+    body: JSON.stringify({ email: 'ALICE@example.com', displayName: 'Alice2', password: 'Alice test passphrase!' }),
   });
   assert.equal(dupReg.status, 409);
 
@@ -517,10 +532,9 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
   const regBRes = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.30' },
-    body: JSON.stringify({ email: 'bob@example.com', displayName: 'Bob', password: 'password456' }),
+    body: JSON.stringify({ email: 'bob@example.com', displayName: 'Bob', password: 'Bob test passphrase!' }),
   });
-  assert.equal(regBRes.status, 201);
-  const cookieB = (regBRes.headers.get('set-cookie') || '').split(';')[0];
+  const cookieB = await verify(regBRes, 'bob@example.com');
 
   const meB = await (await fetch(`${baseUrl}/api/me`, {
     headers: { 'X-Forwarded-For': '198.51.100.30', Cookie: cookieB },
@@ -529,7 +543,7 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
   assert.equal(meB.isOwner, false);
   assert.notEqual(meB.streamer.id, meA.streamer.id);
   assert.notEqual(meB.streamer.overlay_key, meA.streamer.overlay_key);
-  assert.notEqual(meB.streamer.friend_connect_url, meA.streamer.friend_connect_url);
+  assert.equal('friend_connect_url' in meA.streamer, false);
 
   const bobSettingsRes = await fetch(`${baseUrl}/api/settings/kick`, {
     method: 'POST',
@@ -556,6 +570,14 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
     headers: { Cookie: cookieB },
   });
   assert.equal(bobDelAliceReward.status, 404);
+  const foreignSound = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieB },
+    body: JSON.stringify({ title: 'Unauthorized sound', sound_id: soundA.id }),
+  });
+  assert.equal(foreignSound.status, 403);
+  const publicBoard = await (await fetch(`${baseUrl}/api/public/board/${meA.streamer.slug}`)).json();
+  assert.equal(publicBoard.rewards.find((reward) => reward.id === rewardA.id).sound_audio_url, '');
 
   // 5. Login / Logout flow
   const badLogin = await fetch(`${baseUrl}/api/auth/login`, {
@@ -568,7 +590,7 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
   const goodLogin = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'alice@example.com', password: 'password123' }),
+    body: JSON.stringify({ email: 'alice@example.com', password: 'Alice test passphrase!' }),
   });
   assert.equal(goodLogin.status, 200);
   const loginCookieA = (goodLogin.headers.get('set-cookie') || '').split(';')[0];
@@ -603,7 +625,7 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
   });
   assert.equal(logoutRes.status, 200);
   const afterLogoutMe = await fetch(`${baseUrl}/api/me`, {
-    headers: { 'X-Forwarded-For': '198.51.100.20' },
+    headers: { 'X-Forwarded-For': '198.51.100.20', Cookie: loginCookieA },
   });
   assert.equal(afterLogoutMe.status, 401);
 });

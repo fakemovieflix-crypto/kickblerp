@@ -6,6 +6,7 @@ const state = {
   previewAudio: null,
   previewSoundOn: false,
   rewardView: 'grid',
+  kickBusy: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -131,7 +132,7 @@ async function loadBootstrap() {
   if (!isOwner && guidePanel && guidePanel.classList.contains('active')) {
     document.querySelector('.tab[data-tab="rewards"]')?.click();
   }
-  if ($('btnKickSettings')) $('btnKickSettings').classList.toggle('hidden', !isOwner);
+  if ($('btnKickSettings')) $('btnKickSettings').classList.toggle('hidden', !isOwner || data.kickConfig?.envLocked);
 
   const user = data.user;
   if ($('signedUserInfo') && $('guestAccountCta')) {
@@ -170,14 +171,7 @@ async function loadBootstrap() {
     avatar.textContent = (clean.slice(0, 2) || 'KB').toUpperCase();
   }
 
-  if (st.kick_connected) {
-    $('btnKickConnect').classList.add('hidden');
-    $('userChip').classList.remove('hidden');
-    $('userChipName').textContent = `Kick: ${st.username}`;
-  } else {
-    $('btnKickConnect').classList.remove('hidden');
-    $('userChip').classList.add('hidden');
-  }
+  renderKickIntegration(data);
 
   const channels = data.channels || [];
   const switcher = $('channelSwitcher');
@@ -187,7 +181,7 @@ async function loadBootstrap() {
     if (fallbackName) fallbackName.classList.add('hidden');
     switcher.innerHTML = channels
       .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.username)}</option>`)
-      .join('') + `<option value="__add_friend__">+ Add Another Friend...</option>`;
+      .join('');
     switcher.value = st.id;
   } else {
     switcher.classList.add('hidden');
@@ -199,7 +193,6 @@ async function loadBootstrap() {
 
   // Overlay & Board URLs
   $('overlayUrlInput').value = st.overlay_url;
-  $('friendConnectUrlInput').value = st.friend_connect_url;
   $('boardUrlInput').value = st.board_url;
   $('btnOpenBoard').href = `/u/${encodeURIComponent(st.slug)}`;
   const desiredPreviewSrc = `/overlay/${st.overlay_key}?preview=1${state.previewSoundOn ? '&sound=1' : ''}`;
@@ -1103,10 +1096,6 @@ $('btnCopyOverlay').addEventListener('click', () => {
   navigator.clipboard.writeText($('overlayUrlInput').value);
   showNotice('Copied OBS Browser Source URL!');
 });
-$('btnCopyFriendConnect').addEventListener('click', () => {
-  navigator.clipboard.writeText($('friendConnectUrlInput').value);
-  showNotice('Copied Friend Kick Authorization Link!');
-});
 $('btnCopyBoard').addEventListener('click', () => {
   navigator.clipboard.writeText($('boardUrlInput').value);
   showNotice('Copied public viewer soundboard URL!');
@@ -1235,9 +1224,67 @@ $('btnSyncKick').addEventListener('click', async () => {
   }
 });
 
-$('btnLogout').addEventListener('click', async () => {
-  await api('/api/auth/logout', { method: 'POST' });
-  window.location.reload();
+function renderKickIntegration(data) {
+  const st = data.streamer;
+  $('kickIntegration').classList.toggle('hidden', !data.user);
+  $('linkGoogleAccount').classList.toggle('hidden', !data.googleLinkAvailable);
+  if (!data.user) return;
+  $('kickLinkStatus').textContent = st.kick_connected ? 'Connected' : st.kick_reconnect ? 'Reconnect required' : 'Not Connected';
+  $('kickProfileName').textContent = st.kick_user_id ? ' · ' + st.username : '';
+  const avatar = $('kickProfilePicture');
+  const hasAvatar = Boolean(st.kick_user_id && /^https:\/\//i.test(st.avatar_url));
+  avatar.classList.toggle('hidden', !hasAvatar);
+  $('kickBrand').classList.toggle('hidden', hasAvatar);
+  if (hasAvatar) avatar.src = st.avatar_url;
+  else avatar.removeAttribute('src');
+  const linked = st.kick_linked_at ? 'Linked ' + new Date(st.kick_linked_at).toLocaleDateString() + '.' : '';
+  const synced = st.kick_synced_at ? ' Last synced ' + new Date(st.kick_synced_at).toLocaleString() + '.' : '';
+  $('kickLinkDetails').textContent = st.kick_connected ? linked + synced :
+    st.kick_reconnect ? 'Authorize Kick again to resume reward sync and redemptions.' :
+    'Connect your Kick account to sync Channel Point rewards and receive redemptions.';
+  $('btnLinkKick').classList.toggle('hidden', st.kick_connected);
+  $('btnLinkKick').textContent = st.kick_user_id ? 'Reconnect Kick Account' : 'Link Kick Account';
+  $('btnLinkKick').disabled = state.kickBusy || !data.kickAppConfigured;
+  if (!data.kickAppConfigured && !st.kick_connected) $('kickLinkDetails').textContent = 'Kick account linking is currently unavailable.';
+  $('btnDisconnectKick').classList.toggle('hidden', !(st.kick_connected || st.kick_reconnect));
+  $('btnDisconnectKick').disabled = state.kickBusy;
+}
+
+$('btnLinkKick').addEventListener('click', async () => {
+  if (state.kickBusy) return;
+  state.kickBusy = true;
+  $('btnLinkKick').disabled = true;
+  $('btnLinkKick').textContent = 'Opening Kick…';
+  try {
+    const st = state.me.streamer;
+    const { authorizationUrl } = await api('/api/auth/kick/start', {
+      method: 'POST', body: JSON.stringify(st.kick_user_id ? { streamerId: st.id } : {}),
+    });
+    window.location.assign(authorizationUrl);
+  } catch (err) {
+    state.kickBusy = false;
+    renderKickIntegration(state.me);
+    showNotice(err.message, true);
+  }
+});
+
+$('btnDisconnectKick').addEventListener('click', async () => {
+  if (state.kickBusy || !window.confirm('Disconnect your Kick account? Kick reward sync and live redemptions will pause until you reconnect.')) return;
+  state.kickBusy = true;
+  $('btnDisconnectKick').disabled = true;
+  try {
+    const result = await api('/api/auth/kick/disconnect', {
+      method: 'POST', body: JSON.stringify({ confirm: true, streamerId: state.me.streamer.id }),
+    });
+    await loadBootstrap();
+    showNotice(result.providerRevoked ? 'Kick account disconnected.' :
+      'KickBlerp disconnected your account. To confirm provider access was removed, review authorized apps in Kick.', !result.providerRevoked);
+  } catch (error) {
+    showNotice(error.message, true);
+  } finally {
+    state.kickBusy = false;
+    renderKickIntegration(state.me);
+  }
 });
 
 if ($('btnUserSignOut')) {
@@ -1249,17 +1296,6 @@ if ($('btnUserSignOut')) {
 
 $('channelSwitcher').addEventListener('change', async () => {
   const val = $('channelSwitcher').value;
-  if (val === '__add_friend__') {
-    $('channelSwitcher').value = state.me.streamer.id;
-    const link = state.me?.streamer?.friend_connect_url || '';
-    if (link && navigator.clipboard) {
-      await navigator.clipboard.writeText(link).catch(() => {});
-      showNotice(`Copied Friend Kick Authorization Link! Send it to your next friend: ${link}`);
-    } else {
-      showNotice(`Send this link to your next friend: ${link}`);
-    }
-    return;
-  }
   await api('/api/moderator/switch-channel', {
     method: 'POST',
     body: JSON.stringify({ streamerId: val }),
@@ -1287,11 +1323,22 @@ function connectDashboardEvents() {
 
 (async function init() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('error') === 'configure_kick_app') {
-    showNotice('Enter your Kick Developer App Client ID & Secret first (or use Instant Local Studio right away!).', true);
-    $('kickConfigModal').showModal();
-  } else if (params.get('connected') === '1') {
-    showNotice('Successfully connected your Kick account!');
+  const messages = {
+    email_verified: 'Email verified. Your Studio is ready.',
+    kick_linked: 'Kick account connected.',
+    kick_failed: 'Kick authorization did not complete. Please try linking again.',
+    kick_in_use: 'This Kick account is already linked to another KickBlerp account.',
+    kick_wrong_account: 'Select the original Kick account to reconnect this channel.',
+    google_linked: 'Google account linked.',
+    google_in_use: 'This Google account is already linked to another KickBlerp account.',
+    google_email_mismatch: 'Select a Google account with the same verified email as your KickBlerp account.',
+    google_failed: 'Google linking did not complete. Please try again.',
+  };
+  const result = params.get('status');
+  if (Object.hasOwn(messages, result)) {
+    showNotice(messages[result], result !== 'email_verified' && !result.endsWith('_linked'));
+    params.delete('status');
+    history.replaceState(null, '', location.pathname + (params.size ? '?' + params : '') + location.hash);
   }
 
   await loadBootstrap();

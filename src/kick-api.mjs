@@ -47,6 +47,8 @@ async function postTokenForm(params, errorLabel) {
         'User-Agent': 'KickBlerp/1.0',
       },
       body,
+      signal: AbortSignal.timeout(10000),
+      redirect: 'error',
     });
     const text = await res.text();
     let data = {};
@@ -56,7 +58,7 @@ async function postTokenForm(params, errorLabel) {
       data = {};
     }
     if (res.ok) return data;
-    lastErr = new Error(data.error_description || data.message || `${errorLabel} (${res.status})`);
+    lastErr = Object.assign(new Error(errorLabel), { status: res.status });
     if (res.status >= 500 && attempt < 3) {
       await new Promise((r) => setTimeout(r, 600 * attempt));
       continue;
@@ -95,6 +97,8 @@ export async function refreshKickToken({ clientId, clientSecret, refreshToken })
 async function kickFetch(endpoint, accessToken, options = {}) {
   const res = await fetch(`${KICK_API_BASE}${endpoint}`, {
     ...options,
+    signal: AbortSignal.timeout(10000),
+    redirect: 'error',
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: 'application/json',
@@ -119,8 +123,22 @@ async function kickFetch(endpoint, accessToken, options = {}) {
   return json;
 }
 
+const tokenRefreshes = new WeakMap();
+
+export async function revokeKickToken(token, type) {
+  if (!token) return;
+  const url = new URL('https://id.kick.com/oauth/revoke');
+  url.searchParams.set('token', token);
+  url.searchParams.set('token_hint_type', type);
+  const result = await fetch(url, {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+  if (!result.ok) throw new Error('Kick did not confirm token revocation');
+}
+
 export async function getValidStreamerToken(db, streamer, { clientId, clientSecret }) {
-  if (!streamer || !streamer.access_token) {
+  if (!streamer?.access_token || streamer.kick_reconnect) {
     throw new Error('Streamer has no Kick access token');
   }
   const marginMs = 60 * 1000;
@@ -128,41 +146,58 @@ export async function getValidStreamerToken(db, streamer, { clientId, clientSecr
     return streamer.access_token;
   }
   if (!streamer.refresh_token || !clientId || !clientSecret) {
-    return streamer.access_token;
+    if (Date.now() < streamer.token_expires_at) return streamer.access_token;
+    await db.flagKickReconnect(streamer);
+    throw new Error('Reconnect your Kick account to continue.');
   }
-  const refreshed = await refreshKickToken({
-    clientId,
-    clientSecret,
-    refreshToken: streamer.refresh_token,
-  });
-  await db.updateStreamerTokens(streamer.id, {
-    accessToken: refreshed.access_token,
-    refreshToken: refreshed.refresh_token || '',
-    expiresIn: refreshed.expires_in || 3600,
-  });
-  return refreshed.access_token;
+  if (!tokenRefreshes.has(db)) tokenRefreshes.set(db, new Map());
+  const pending = tokenRefreshes.get(db);
+  if (pending.has(streamer.id)) return pending.get(streamer.id);
+  const refresh = (async () => {
+    try {
+      const current = await db.getStreamerById(streamer.id);
+      if (!current?.access_token || current.kick_reconnect) throw new Error('Reconnect your Kick account to continue.');
+      if (Date.now() + marginMs < current.token_expires_at) return current.access_token;
+      try {
+        const refreshed = await refreshKickToken({ clientId, clientSecret, refreshToken: current.refresh_token });
+        if (!refreshed.access_token) throw new Error('Kick did not return an access token');
+        const saved = await db.updateStreamerTokens(current, {
+          accessToken: refreshed.access_token,
+          refreshToken: refreshed.refresh_token || '',
+          expiresIn: refreshed.expires_in || 3600,
+          scopes: typeof refreshed.scope === 'string' ? refreshed.scope : null,
+        });
+        if (!saved) {
+          await revokeKickToken(refreshed.access_token, 'access_token').catch(() => {});
+          if (refreshed.refresh_token) await revokeKickToken(refreshed.refresh_token, 'refresh_token').catch(() => {});
+          throw new Error('Kick connection changed while refreshing.');
+        }
+        return saved;
+      } catch (error) {
+        if ([400, 401, 403].includes(error.status)) await db.flagKickReconnect(current);
+        throw error;
+      }
+    } finally {
+      pending.delete(streamer.id);
+    }
+  })();
+  pending.set(streamer.id, refresh);
+  return refresh;
 }
 
 export async function fetchKickUserAndChannel(accessToken) {
   const userResp = await kickFetch('/users', accessToken);
   const userObj = Array.isArray(userResp?.data) ? userResp.data[0] : (userResp?.data || userResp);
   const userId = userObj?.user_id ?? userObj?.id;
+  if (!/^\d+$/.test(String(userId))) throw new Error('Kick did not return the authorized user identity.');
   const username = userObj?.name || userObj?.username || `kickuser_${userId}`;
   let slug = userObj?.slug || username.toLowerCase();
-  let avatarUrl = userObj?.profile_picture || '';
+  const avatarUrl = /^https:\/\//i.test(userObj?.profile_picture || '') ? userObj.profile_picture : '';
 
   try {
     const chResp = await kickFetch('/channels', accessToken);
     const chObj = Array.isArray(chResp?.data) ? chResp.data[0] : (chResp?.data || chResp);
-    if (chObj?.slug) slug = chObj.slug;
-    if (chObj?.broadcaster_user_id && !userId) {
-      return {
-        kickUserId: String(chObj.broadcaster_user_id),
-        username,
-        slug,
-        avatarUrl,
-      };
-    }
+    if (String(chObj?.broadcaster_user_id) === String(userId) && chObj.slug) slug = chObj.slug;
   } catch {
     // Channel lookup is supplemental; user object already gives identity
   }

@@ -1077,3 +1077,10 @@ dialog.modal::backdrop {
   box-shadow: 0 0 14px rgba(139, 92, 246, 0.5);
   transition: width 0.14s ease-out;
 }
+.kick-integration { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+.kick-integration-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.kick-integration-main h2 { margin: 0; font-size: 1.05rem; }
+.kick-integration-main p { margin: 3px 0 0; overflow-wrap: anywhere; }
+.kick-integration-brand { color: #53fc18; font-weight: 900; letter-spacing: .04em; }
+.kick-profile { border-radius: 10px; object-fit: cover; }
+.kick-integration-actions { flex-wrap: wrap; }

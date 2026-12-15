@@ -6,12 +6,15 @@
   "main": "server.mjs",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/app.test.mjs"
+    "test": "node --test",
+    "migrate": "node server.mjs --migrate"
   },
   "engines": {
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "@libsql/client": "^0.18.0"
+    "@libsql/client": "^0.18.0",
+    "@node-rs/argon2": "^2.2.2",
+    "google-auth-library": "^11.4.1"
   }
 }

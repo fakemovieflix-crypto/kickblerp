@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { isIP } from 'node:net';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +9,9 @@ import { createDatabase } from './src/db.mjs';
 import { parseMultipart } from './src/multipart.mjs';
 import { createAlertHub } from './src/queue.mjs';
 import { createR2Client } from './src/r2.mjs';
+import { keyedDigest, randomToken, tokenVault } from './src/auth-crypto.mjs';
+import { createAccountRoutes, createGoogleAuth, createMailer } from './src/account-routes.mjs';
+import { renderAccountPage } from './src/account-page.mjs';
 import {
   acceptKickRedemption,
   buildKickAuthorizeUrl,
@@ -18,7 +22,9 @@ import {
   fetchKickUserAndChannel,
   getKickRewards,
   getValidStreamerToken,
+  KICK_DEFAULT_SCOPES,
   rejectKickRedemption,
+  revokeKickToken,
   subscribeKickEvents,
   updateKickReward,
   verifyKickWebhookSignature,
@@ -80,7 +86,7 @@ const ALLOWED_AUDIO_EXT = new Set([
 const ALLOWED_IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']);
 
 export async function createApp({
-  dataDir = path.join(__dirname, 'data'),
+  dataDir = process.env.DATA_DIR || path.join(__dirname, 'data'),
   publicDir = path.join(__dirname, 'public'),
   port = Number(process.env.PORT || 3456),
   enablePoller = true,
@@ -88,29 +94,61 @@ export async function createApp({
   modPasscode = process.env.MOD_PASSCODE || '',
   tursoUrl = undefined,
   tursoAuthToken = undefined,
+  accountConfig = {},
+  kickOAuth = { exchangeKickCode, fetchKickUserAndChannel, revokeKickToken, subscribeKickEvents },
 } = {}) {
   const audioDir = path.join(dataDir, 'builtin-audio');
   const uploadsDir = path.join(dataDir, 'uploads');
-  const db = await createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, tursoAuthToken });
-  const r2 = createR2Client(r2Config);
-
+  const production = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+  const trustProxy = process.env.TRUST_PROXY === '1' || process.env.RENDER === 'true';
+  const configuredBase = process.env.PUBLIC_BASE_URL ? new URL(process.env.PUBLIC_BASE_URL) : null;
   const resolvedPasscode = String(modPasscode || '').trim();
   const requireModLogin = process.env.REQUIRE_MOD_LOGIN === '1';
   const allowAccounts = process.env.ALLOW_ACCOUNTS !== '0';
   const allowRemoteDashboard = process.env.ALLOW_REMOTE_DASHBOARD === '1' || Boolean(resolvedPasscode) || allowAccounts;
-  const modCookieSecret = String(process.env.SESSION_SECRET || resolvedPasscode || 'kickblerp-local-secret');
+  const mailer = accountConfig.mailer ?? createMailer({ apiKey: process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM });
+  const sessionSecret = process.env.SESSION_SECRET;
+  const keyFromEnv = process.env.TOKEN_ENCRYPTION_KEY;
+  if (production && (configuredBase?.protocol !== 'https:' || !sessionSecret || sessionSecret.length < 32 ||
+      !keyFromEnv || (allowAccounts && (!process.env.OTP_SECRET || process.env.OTP_SECRET.length < 32 || !mailer)))) {
+    throw new Error('Production requires HTTPS PUBLIC_BASE_URL, SESSION_SECRET, TOKEN_ENCRYPTION_KEY, and email/OTP configuration for accounts.');
+  }
+  // Local installations need a stable key across restarts to read their existing Kick connections.
+  fs.mkdirSync(dataDir, { recursive: true });
+  const keyPath = path.join(dataDir, '.kick-token-key');
+  if (!keyFromEnv && !fs.existsSync(keyPath)) {
+    try { fs.writeFileSync(keyPath, crypto.randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }); }
+    catch (error) { if (error.code !== 'EEXIST') throw error; }
+  }
+  const vault = tokenVault(keyFromEnv || fs.readFileSync(keyPath, 'utf8').trim());
+  const modCookieSecret = sessionSecret || randomToken();
+  const db = await createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, tursoAuthToken, vault });
+  const r2 = createR2Client(r2Config);
+  const google = accountConfig.google ?? createGoogleAuth({
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    redirectUri: callbackUri(process.env.GOOGLE_REDIRECT_URI, configuredBase?.origin || `http://localhost:${port}`, '/api/auth/google/callback'),
+  });
 
-  // Ephemeral PKCE state store: Map<state, { verifier, ownerUserId, createdAt }>
-  const pkceStore = new Map();
+  function requestIsHttps(req) {
+    return Boolean(req?.socket?.encrypted || (trustProxy && req?.headers?.['x-forwarded-proto']?.split(',').at(-1).trim() === 'https'));
+  }
+
+  function callbackUri(override, base, route) {
+    const expected = new URL(route, base);
+    if (!override) return expected.href;
+    const candidate = new URL(override);
+    if (candidate.origin !== expected.origin || candidate.pathname !== route || candidate.search || candidate.hash ||
+        candidate.username || candidate.password) throw new Error('OAuth callback must be on the application origin and use the designated callback path.');
+    return candidate.href;
+  }
 
   async function getKickConfig(req) {
-    const hostHeader = req?.headers?.host || `localhost:${port}`;
-    const proto = req?.headers?.['x-forwarded-proto'] || 'http';
-    const inferredBase = `${proto}://${hostHeader}`;
-    const publicBaseUrl = (process.env.PUBLIC_BASE_URL || (await db.getSetting('publicBaseUrl')) || inferredBase).replace(/\/+$/, '');
-    const clientId = process.env.KICK_CLIENT_ID || (await db.getSetting('kickClientId')) || '';
-    const clientSecret = process.env.KICK_CLIENT_SECRET || (await db.getSetting('kickClientSecret')) || '';
-    const redirectUri = process.env.KICK_REDIRECT_URI || (await db.getSetting('kickRedirectUri')) || `${publicBaseUrl}/api/auth/kick/callback`;
+    const localBase = `${requestIsHttps(req) ? 'https' : 'http'}://${req?.headers?.host || `localhost:${port}`}`;
+    const publicBaseUrl = configuredBase?.origin || (!production && await db.getSetting('publicBaseUrl')) || localBase;
+    const clientId = process.env.KICK_CLIENT_ID || (!production && await db.getSetting('kickClientId')) || '';
+    const clientSecret = process.env.KICK_CLIENT_SECRET || (!production && await db.getKickClientSecret()) || '';
+    const redirectUri = callbackUri(process.env.KICK_REDIRECT_URI || (!production && await db.getSetting('kickRedirectUri')), publicBaseUrl, '/api/auth/kick/callback');
     return { clientId, clientSecret, redirectUri, publicBaseUrl };
   }
 
@@ -119,40 +157,26 @@ export async function createApp({
     hub.startBackgroundPoller(8000);
   }
 
-  // Short-lived caches to avoid repeated remote Turso round-trips per request
-  const userSessionCache = new Map();
-  let cachedHasUsers = null;
-
   async function getHasAnyUsers() {
-    if (cachedHasUsers === true) return true;
-    const cnt = await db.countUsers();
-    cachedHasUsers = cnt > 0;
-    return cachedHasUsers;
+    return (await db.countUsers()) > 0;
   }
-
-  function invalidateUserCache(userId) {
-    for (const [sid, entry] of userSessionCache.entries()) {
-      if (!userId || entry.user?.id === userId) {
-        userSessionCache.delete(sid);
-      }
-    }
-  }
-
   function parseCookies(req) {
     const raw = req.headers.cookie || '';
-    const out = {};
+    const out = Object.create(null);
     for (const pair of raw.split(';')) {
       const idx = pair.indexOf('=');
       if (idx === -1) continue;
-      const k = pair.slice(0, idx).trim();
+      const name = pair.slice(0, idx).trim();
+      if (production && !name.startsWith('__Host-')) continue;
+      const k = production ? name.slice('__Host-'.length) : name;
       const v = pair.slice(idx + 1).trim();
-      out[k] = decodeURIComponent(v);
+      try { out[k] = decodeURIComponent(v); } catch { /* ignore malformed cookies */ }
     }
     return out;
   }
 
-  function signModToken(pass) {
-    return crypto.createHmac('sha256', modCookieSecret).update('kb_mod:' + pass).digest('hex');
+  function moderatorSessionId(token) {
+    return keyedDigest(modCookieSecret, 'moderator', resolvedPasscode, token);
   }
 
   function safeEqualStrings(a, b) {
@@ -161,21 +185,10 @@ export async function createApp({
     return crypto.timingSafeEqual(ha, hb);
   }
 
-  function hasValidModCookie(req) {
-    if (!resolvedPasscode) return true;
-    const cookies = parseCookies(req);
-    const token = cookies.kb_mod || '';
-    if (!token) return false;
-    return safeEqualStrings(token, signModToken(resolvedPasscode));
-  }
-
-  async function getFriendInviteCode() {
-    let code = await db.getSetting('friendInviteCode');
-    if (!code) {
-      code = crypto.randomBytes(12).toString('hex');
-      await db.setSetting('friendInviteCode', code);
-    }
-    return code;
+  async function hasValidModCookie(req) {
+    const token = parseCookies(req).kb_mod || '';
+    if (!resolvedPasscode || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+    return Boolean(await db.auth.getModeratorSession(moderatorSessionId(token), Date.now()));
   }
 
   function isLocalRequest(req) {
@@ -200,38 +213,50 @@ export async function createApp({
   }
 
   async function getAuthenticatedUser(req) {
-    const cookies = parseCookies(req);
-    const sid = cookies.kb_user;
-    if (!sid) return null;
-    const cached = userSessionCache.get(sid);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.user;
-    }
-    const found = await db.getUserSession(sid);
-    if (!found) {
-      userSessionCache.delete(sid);
-      return null;
-    }
-    userSessionCache.set(sid, { user: found.user, expiresAt: Date.now() + 30000 });
-    if (userSessionCache.size > 500) {
-      const firstKey = userSessionCache.keys().next().value;
-      userSessionCache.delete(firstKey);
-    }
-    return found.user;
+    return (await db.getUserSession(parseCookies(req).kb_user))?.user || null;
   }
 
-  function buildUserSessionCookie(sessionId, req) {
-    const isHttps = (req.headers['x-forwarded-proto'] || '').includes('https');
-    return `kb_user=${encodeURIComponent(sessionId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isHttps ? '; Secure' : ''}`;
+  function authCookie(req, name, value, maxAge) {
+    const domainBoundName = production ? '__Host-' + name : name;
+    return `${domainBoundName}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${production || requestIsHttps(req) ? '; Secure' : ''}`;
   }
 
-  function isAuthorizedDashboard(req, reqUser, hasAnyUsers) {
+  function requestIp(req) {
+    const forwarded = trustProxy ? req.headers['x-forwarded-for']?.split(',').at(-1).trim() : '';
+    return isIP(forwarded) ? forwarded : req.socket.remoteAddress || 'unknown';
+  }
+
+  function redirect(res, location, cookies) {
+    res.writeHead(303, {
+      Location: location, 'Cache-Control': 'no-store', ...(cookies ? { 'Set-Cookie': cookies } : {}),
+    });
+    res.end();
+  }
+
+  function accountPage(res, route, googleEnabled = Boolean(google && allowAccounts), status) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(renderAccountPage(route, googleEnabled, status));
+  }
+
+  const accounts = createAccountRoutes({
+    db, secret: process.env.OTP_SECRET || keyedDigest(modCookieSecret, 'account-otp'), mailer, google, allowAccounts,
+    cookie: authCookie, parseCookies, reply: sendJson, redirect,
+    readJson: (req) => {
+      if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
+        throw Object.assign(new Error('Expected JSON'), { status: 415 });
+      }
+      return readJsonBody(req, 8192);
+    },
+    page: accountPage, ip: requestIp, audit: accountConfig.audit, clock: accountConfig.clock,
+  });
+  async function isAuthorizedDashboard(req, reqUser, hasAnyUsers) {
     if (reqUser) return true;
     if (resolvedPasscode) {
-      if (isLocalRequest(req) && !requireModLogin && !hasAnyUsers) return true;
-      return hasValidModCookie(req);
+      if (!production && isLocalRequest(req) && !requireModLogin && !hasAnyUsers) return true;
+      if (!production || !allowAccounts) return hasValidModCookie(req);
     }
-    if (!isLocalRequest(req)) return false;
+    if (production || !isLocalRequest(req)) return false;
     if (requireModLogin || hasAnyUsers) return false;
     return true;
   }
@@ -241,6 +266,7 @@ export async function createApp({
     if (ownerEmail) {
       return Boolean(reqUser && reqUser.email.toLowerCase() === ownerEmail);
     }
+    if (production) return false;
     if (!reqUser) return isLocalRequest(req);
     const first = await db.getFirstUser();
     return Boolean(first && first.id === reqUser.id);
@@ -254,13 +280,7 @@ export async function createApp({
       }
       const owned = await db.listStreamersForUser(reqUser.id);
       if (owned.length > 0) return owned[0];
-      return null;
-    }
-    const cookies = parseCookies(req);
-    const session = await db.getSession(cookies.kb_session);
-    if (session) {
-      const streamer = await db.getStreamerById(session.streamer_id);
-      if (streamer && !streamer.user_id) return streamer;
+      return db.ensureUserStudio(reqUser);
     }
     const activeId = await db.getSetting('activeChannelId');
     if (activeId) {
@@ -316,13 +336,15 @@ export async function createApp({
     });
   }
 
-  async function readJsonBody(req) {
-    const buf = await readBodyBuffer(req, 2 * 1024 * 1024);
+  async function readJsonBody(req, limit = 2 * 1024 * 1024) {
+    const buf = await readBodyBuffer(req, limit);
     if (!buf.length) return {};
     try {
-      return JSON.parse(buf.toString('utf8'));
+      const payload = JSON.parse(buf.toString('utf8'));
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Expected a JSON object');
+      return payload;
     } catch {
-      throw new Error('Invalid JSON body');
+      throw Object.assign(new Error('Invalid JSON body'), { status: 400 });
     }
   }
 
@@ -632,10 +654,13 @@ export async function createApp({
   }
 
   function safeResolve(baseDir, relPath) {
-    const cleanRel = decodeURIComponent(relPath).replace(/^\/+/, '');
-    const resolved = path.resolve(baseDir, cleanRel);
-    if (!resolved.startsWith(path.resolve(baseDir))) return null;
-    return resolved;
+    try {
+      const resolved = path.resolve(baseDir, decodeURIComponent(relPath).replace(/^\/+/, ''));
+      const relative = path.relative(baseDir, resolved);
+      return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative) ? resolved : null;
+    } catch {
+      return null;
+    }
   }
 
   function buildModLoginHtml() {
@@ -719,150 +744,9 @@ export async function createApp({
 </html>`;
   }
 
-  function buildAccountAuthHtml(defaultTab = 'login') {
-    const startRegister = defaultTab === 'register';
-    return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KickBlerp · Sign In or Create Account</title>
-  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-  <link rel="stylesheet" href="/styles.css" />
-  <style>
-    body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
-      background: radial-gradient(circle at 20% 15%, rgba(124, 58, 237, 0.24), transparent 45%),
-                  radial-gradient(circle at 80% 85%, rgba(0, 230, 118, 0.12), transparent 45%), #0b0c15;
-      color: #f8fafc; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-    .auth-card {
-      width: min(440px, 94vw); padding: 30px 28px; border-radius: 24px;
-      background: linear-gradient(145deg, #161826, #10121e);
-      border: 1px solid rgba(167, 139, 250, 0.24);
-      box-shadow: 0 26px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.06);
-    }
-    .auth-head { text-align: center; margin-bottom: 20px; }
-    .auth-logo { width: 58px; height: 58px; margin: 0 auto 10px; display: block; }
-    .auth-head h1 { margin: 0 0 6px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
-    .auth-head p { margin: 0; font-size: 13.5px; color: #94a3b8; line-height: 1.45; }
-    .auth-tabs {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px;
-      border-radius: 14px; background: #0c0e18; border: 1px solid rgba(148,163,184,0.14);
-      margin-bottom: 18px;
-    }
-    .auth-tab {
-      padding: 10px 12px; border-radius: 10px; border: 0; background: transparent;
-      color: #94a3b8; font-weight: 700; font-size: 13.5px; cursor: pointer;
-    }
-    .auth-tab.active {
-      background: linear-gradient(135deg, #7c3aed, #6366f1); color: #fff;
-      box-shadow: 0 4px 16px rgba(124, 58, 237, 0.35);
-    }
-    .auth-field { margin-bottom: 13px; }
-    .auth-field label { display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
-    .auth-input {
-      width: 100%; padding: 11px 14px; border-radius: 12px; font-size: 14.5px;
-      background: #0b0d17; color: #fff; border: 1px solid rgba(148, 163, 184, 0.22);
-      outline: none; box-sizing: border-box;
-    }
-    .auth-input:focus { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.22); }
-    .auth-btn {
-      width: 100%; margin-top: 4px; padding: 12px 16px; border-radius: 12px; border: 0; cursor: pointer;
-      background: linear-gradient(135deg, #7c3aed, #6366f1); color: #fff;
-      font-size: 15px; font-weight: 700; box-shadow: 0 8px 24px rgba(124, 58, 237, 0.4);
-    }
-    .auth-btn:disabled { opacity: 0.6; cursor: wait; }
-    .auth-err { margin-top: 12px; font-size: 13px; color: #fb7185; min-height: 18px; text-align: center; }
-    .hidden { display: none !important; }
-  </style>
-</head>
-<body>
-  <div class="auth-card">
-    <div class="auth-head">
-      <img src="/logo.svg" alt="KickBlerp" class="auth-logo" />
-      <h1>KickBlerp Studio</h1>
-      <p>Sign in or create an account to access your private soundboard, Kick rewards &amp; OBS alerts.</p>
-    </div>
-    <div class="auth-tabs">
-      <button type="button" id="tabLoginBtn" class="auth-tab ${startRegister ? '' : 'active'}">Sign In</button>
-      <button type="button" id="tabRegBtn" class="auth-tab ${startRegister ? 'active' : ''}">Create Account</button>
-    </div>
-
-    <form id="authForm">
-      <div id="nameWrap" class="auth-field ${startRegister ? '' : 'hidden'}">
-        <label for="authName">Creator / Channel Name</label>
-        <input id="authName" class="auth-input" type="text" maxlength="40" placeholder="e.g. AlexStreams" />
-      </div>
-      <div class="auth-field">
-        <label for="authEmail">Email Address</label>
-        <input id="authEmail" class="auth-input" type="email" placeholder="you@example.com" autocomplete="email" required />
-      </div>
-      <div class="auth-field">
-        <label for="authPass">Password (min 6 characters)</label>
-        <input id="authPass" class="auth-input" type="password" minlength="6" placeholder="••••••••" autocomplete="current-password" required />
-      </div>
-      <button id="authSubmitBtn" class="auth-btn" type="submit">${startRegister ? 'Create My Dashboard' : 'Sign In to Dashboard'}</button>
-      <div id="authErr" class="auth-err"></div>
-    </form>
-  </div>
-  <script>
-    let mode = ${startRegister ? "'register'" : "'login'"};
-    const tabLogin = document.getElementById('tabLoginBtn');
-    const tabReg = document.getElementById('tabRegBtn');
-    const nameWrap = document.getElementById('nameWrap');
-    const submitBtn = document.getElementById('authSubmitBtn');
-    const errBox = document.getElementById('authErr');
-    const form = document.getElementById('authForm');
-
-    function setMode(next) {
-      mode = next;
-      errBox.textContent = '';
-      tabLogin.classList.toggle('active', mode === 'login');
-      tabReg.classList.toggle('active', mode === 'register');
-      nameWrap.classList.toggle('hidden', mode === 'login');
-      submitBtn.textContent = mode === 'login' ? 'Sign In to Dashboard' : 'Create My Dashboard';
-      document.getElementById('authPass').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
-    }
-    tabLogin.addEventListener('click', () => setMode('login'));
-    tabReg.addEventListener('click', () => setMode('register'));
-
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      errBox.textContent = '';
-      submitBtn.disabled = true;
-      try {
-        const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
-        const payload = {
-          email: document.getElementById('authEmail').value.trim(),
-          password: document.getElementById('authPass').value,
-          ...(mode === 'register' ? { displayName: document.getElementById('authName').value.trim() } : {}),
-        };
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          errBox.textContent = data.error || 'Authentication failed';
-          submitBtn.disabled = false;
-          return;
-        }
-        window.location.href = '/';
-      } catch {
-        errBox.textContent = 'Connection error. Try again.';
-        submitBtn.disabled = false;
-      }
-    });
-  </script>
-</body>
-</html>`;
-  }
-
   async function sanitizeStreamer(streamer, req, reqUser = null) {
     const cfg = await getKickConfig(req);
-    const inviteCode = reqUser ? reqUser.invite_code : (await getFriendInviteCode());
+
     return {
       id: streamer.id,
       kick_user_id: streamer.kick_user_id,
@@ -872,7 +756,7 @@ export async function createApp({
       overlay_key: streamer.overlay_key,
       overlay_url: `${cfg.publicBaseUrl}/overlay/${streamer.overlay_key}`,
       board_url: `${cfg.publicBaseUrl}/u/${streamer.slug}`,
-      friend_connect_url: `${cfg.publicBaseUrl}/api/auth/kick/login?invite=${inviteCode}`,
+
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
       global_cooldown_sec: streamer.global_cooldown_sec,
@@ -885,7 +769,10 @@ export async function createApp({
       combo_enabled: streamer.combo_enabled !== 0,
       combo_window_sec: streamer.combo_window_sec ?? 20,
       is_demo: Boolean(streamer.is_demo),
-      kick_connected: Boolean(streamer.access_token && !streamer.is_demo),
+      kick_connected: Boolean(streamer.access_token && !streamer.is_demo && !streamer.kick_reconnect),
+      kick_reconnect: Boolean(streamer.kick_reconnect),
+      kick_linked_at: streamer.kick_linked_at,
+      kick_synced_at: streamer.kick_synced_at,
       overlay_clients: hub.getOverlayClientCount(streamer.id),
       queue_paused: hub.getQueueState(streamer.id).paused,
     };
@@ -893,9 +780,14 @@ export async function createApp({
 
   const server = http.createServer(async (req, res) => {
     try {
-      const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      const url = new URL(req.url, 'http://localhost');
       const pathname = url.pathname;
       const method = req.method.toUpperCase();
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+      if (production) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 
       // Healthcheck
       if (method === 'GET' && pathname === '/api/health') {
@@ -907,12 +799,27 @@ export async function createApp({
         });
       }
 
+      if (production && !requestIsHttps(req)) {
+        if (method !== 'GET' && method !== 'HEAD') return sendError(res, 400, 'HTTPS is required.');
+        return redirect(res, configuredBase.origin + pathname + url.search);
+      }
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && pathname !== '/api/webhooks/kick') {
+        const origin = req.headers.origin;
+        const expected = configuredBase?.origin || `${requestIsHttps(req) ? 'https' : 'http'}://${req.headers.host}`;
+        if (req.headers['sec-fetch-site'] === 'cross-site' || (origin && origin !== expected)) {
+          return sendError(res, 403, 'Cross-origin requests are not permitted.');
+        }
+      }
+      if (pathname.startsWith('/media/uploads/') || pathname.startsWith('/media/r2/')) {
+        res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+      }
+
       // Fast public routes that never need auth/user DB queries
       if (method === 'OPTIONS' && (pathname.startsWith('/media/') || (pathname.startsWith('/api/overlay/') && pathname.endsWith('/events')))) {
         res.writeHead(204, OVERLAY_CORS_HEADERS);
         return res.end();
       }
-      if (method === 'GET' && (pathname === '/logo.svg' || pathname === '/logo-red.svg' || pathname === '/styles.css')) {
+      if (method === 'GET' && ['/logo.svg', '/logo-red.svg', '/styles.css', '/auth.css', '/auth.js', '/overlay.js', '/board.js'].includes(pathname)) {
         const staticPath = safeResolve(publicDir, pathname.slice(1));
         if (staticPath && fs.existsSync(staticPath)) {
           return serveFile(req, res, staticPath, 'no-cache');
@@ -930,110 +837,34 @@ export async function createApp({
       }
 
       const reqUser = await getAuthenticatedUser(req);
-      const hasAnyUsers = await getHasAnyUsers();
-
-      // Multi-user Email + Password Registration & Login
-      if (method === 'GET' && (pathname === '/login' || pathname === '/register')) {
-        if (reqUser) {
-          res.writeHead(302, { Location: '/' });
-          return res.end();
-        }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-        return res.end(buildAccountAuthHtml(pathname === '/register' ? 'register' : 'login'));
-      }
-
-      if (method === 'POST' && pathname === '/api/auth/register') {
-        if (!allowAccounts) return sendError(res, 403, 'Account registration is disabled');
-        const body = await readJsonBody(req);
-        try {
-          const createdUser = await db.createUser({
-            email: body.email,
-            displayName: body.displayName,
-            password: body.password,
-          });
-          cachedHasUsers = true;
-          const userSessionId = await db.createUserSession(createdUser.id);
-          return sendJson(
-            res,
-            201,
-            {
-              ok: true,
-              user: {
-                id: createdUser.id,
-                email: createdUser.email,
-                displayName: createdUser.display_name,
-              },
-            },
-            { 'Set-Cookie': buildUserSessionCookie(userSessionId, req) }
-          );
-        } catch (err) {
-          return sendError(res, err.status || 400, err.message);
-        }
-      }
-
-      if (method === 'POST' && pathname === '/api/auth/login') {
-        const body = await readJsonBody(req);
-        const foundUser = await db.verifyUserCredentials(body.email, body.password);
-        if (!foundUser) {
-          return sendError(res, 401, 'Invalid email or password');
-        }
-        const userSessionId = await db.createUserSession(foundUser.id);
-        return sendJson(
-          res,
-          200,
-          {
-            ok: true,
-            user: {
-              id: foundUser.id,
-              email: foundUser.email,
-              displayName: foundUser.display_name,
-            },
-          },
-          { 'Set-Cookie': buildUserSessionCookie(userSessionId, req) }
-        );
-      }
-
-      if (method === 'POST' && pathname === '/api/auth/user/logout') {
-        const cookies = parseCookies(req);
-        if (cookies.kb_user) {
-          userSessionCache.delete(cookies.kb_user);
-          await db.deleteUserSession(cookies.kb_user);
-        }
-        return sendJson(
-          res,
-          200,
-          { ok: true },
-          { 'Set-Cookie': 'kb_user=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }
-        );
-      }
-
+      if ((await accounts.handle(req, res, url, reqUser)) !== false) return;
+      const hasAnyUsers = !production && !reqUser && await getHasAnyUsers();
       // Moderator passcode login / logout (when MOD_PASSCODE is configured)
       if (method === 'POST' && pathname === '/api/auth/moderator') {
-        if (!resolvedPasscode) {
-          return sendJson(res, 200, { ok: true });
-        }
+        if (!resolvedPasscode || (production && allowAccounts)) return sendError(res, 403, 'Moderator passcode sign-in is unavailable.');
+        const limited = await accounts.rate(req, 'moderator:' + requestIp(req), 10);
+        if (limited) return accounts.tooMany(res, limited);
         const body = await readJsonBody(req);
         const attempt = String(body.passcode || '');
         if (!attempt || !safeEqualStrings(attempt, resolvedPasscode)) {
           return sendError(res, 401, 'Incorrect moderator passcode');
         }
-        const isHttps = (req.headers['x-forwarded-proto'] || '').includes('https');
-        return sendJson(
-          res,
-          200,
-          { ok: true },
-          {
-            'Set-Cookie': `kb_mod=${encodeURIComponent(signModToken(resolvedPasscode))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${isHttps ? '; Secure' : ''}`,
-          }
-        );
+        const previous = parseCookies(req).kb_mod;
+        if (previous) await db.auth.deleteModeratorSession(moderatorSessionId(previous));
+        const token = randomToken();
+        await db.auth.createModeratorSession(moderatorSessionId(token), Date.now() + 8 * 3600000);
+        accounts.audit('login.moderator');
+        return sendJson(res, 200, { ok: true }, { 'Set-Cookie': authCookie(req, 'kb_mod', token, 8 * 3600) });
       }
 
       if (method === 'POST' && pathname === '/api/auth/moderator/logout') {
+        const previous = parseCookies(req).kb_mod;
+        if (previous) await db.auth.deleteModeratorSession(moderatorSessionId(previous));
         return sendJson(
           res,
           200,
           { ok: true },
-          { 'Set-Cookie': 'kb_mod=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }
+          { 'Set-Cookie': authCookie(req, 'kb_mod', '', 0) }
         );
       }
 
@@ -1051,7 +882,7 @@ export async function createApp({
         pathname === '/logo-red.svg' ||
         pathname === '/styles.css';
 
-      if (!isPublicRemoteRoute && !isAuthorizedDashboard(req, reqUser, hasAnyUsers)) {
+      if (!isPublicRemoteRoute && !(await isAuthorizedDashboard(req, reqUser, hasAnyUsers))) {
         if (!isLocalRequest(req) && !allowRemoteDashboard) {
           res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
           return res.end('KickBlerp Moderator Dashboard is local-only on the moderator PC.');
@@ -1060,8 +891,9 @@ export async function createApp({
           return sendJson(res, 401, { error: 'Account login required', authRequired: true });
         }
         if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+          if (!resolvedPasscode || (production && allowAccounts)) return accountPage(res, '/');
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-          return res.end(resolvedPasscode && !allowAccounts ? buildModLoginHtml() : (resolvedPasscode ? buildModLoginHtml() : buildAccountAuthHtml('login')));
+          return res.end(buildModLoginHtml());
         }
         return sendError(res, 401, 'Account login required');
       }
@@ -1149,6 +981,7 @@ export async function createApp({
         return serveFile(req, res, path.join(publicDir, 'overlay.html'), 'no-store');
       }
       if (method === 'GET' && pathname.startsWith('/u/')) {
+        res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
         return serveFile(req, res, path.join(publicDir, 'board.html'), 'no-store');
       }
 
@@ -1176,11 +1009,12 @@ export async function createApp({
               }
             : null,
           streamer: await sanitizeStreamer(streamer, req, reqUser),
+          googleLinkAvailable: Boolean(reqUser && google && !(await db.auth.hasGoogle(reqUser.id))),
           channels: channels.map((c) => ({
             id: c.id,
             username: c.username,
             slug: c.slug,
-            kick_connected: Boolean(c.access_token && !c.is_demo),
+            kick_connected: Boolean(c.access_token && !c.is_demo && !c.kick_reconnect),
           })),
           cloud: {
             db: db.isCloud ? 'turso' : 'sqlite',
@@ -1194,7 +1028,7 @@ export async function createApp({
             hasSecret: Boolean(cfg.clientSecret),
             redirectUri: cfg.redirectUri,
             publicBaseUrl: cfg.publicBaseUrl,
-            envLocked: Boolean(process.env.KICK_CLIENT_ID),
+            envLocked: production || Boolean(process.env.KICK_CLIENT_ID),
           },
         });
       }
@@ -1206,7 +1040,7 @@ export async function createApp({
           const target = await db.getStreamerByIdForUser(targetId, reqUser.id);
           if (!target) return sendError(res, 404, 'Channel not found');
           await db.setUserActiveStreamer(reqUser.id, target.id);
-          invalidateUserCache(reqUser.id);
+
           return sendJson(res, 200, { ok: true, streamer: await sanitizeStreamer(target, req, reqUser) });
         }
         const target = await db.getStreamerById(targetId);
@@ -1221,12 +1055,12 @@ export async function createApp({
           return sendError(res, 403, 'Kick App credentials are managed by the server owner.');
         }
         const body = await readJsonBody(req);
-        if (process.env.KICK_CLIENT_ID) {
+        if (production || process.env.KICK_CLIENT_ID) {
           return sendError(res, 400, 'Kick credentials are locked by environment variables (.env).');
         }
         if (body.clientId !== undefined) await db.setSetting('kickClientId', String(body.clientId).trim());
         if (body.clientSecret !== undefined && body.clientSecret !== '') {
-          await db.setSetting('kickClientSecret', String(body.clientSecret).trim());
+          await db.setKickClientSecret(String(body.clientSecret).trim());
         }
         if (body.redirectUri !== undefined) await db.setSetting('kickRedirectUri', String(body.redirectUri).trim());
         if (body.publicBaseUrl !== undefined) await db.setSetting('publicBaseUrl', String(body.publicBaseUrl).trim().replace(/\/+$/, ''));
@@ -1239,164 +1073,88 @@ export async function createApp({
         });
       }
 
-      // Kick OAuth 2.1 + PKCE start
+      // Kick authorization belongs to the verified dashboard session that initiated it.
       if (method === 'GET' && pathname === '/api/auth/kick/login') {
-        const inviteParam = url.searchParams.get('invite') || '';
-        let ownerUserId = reqUser ? reqUser.id : '';
-        if (inviteParam) {
-          const inviter = await db.getUserByInviteCode(inviteParam);
-          if (inviter) {
-            ownerUserId = inviter.id;
-          } else if (!isLocalRequest(req) && inviteParam !== (await getFriendInviteCode())) {
-            res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-            return res.end('Valid friend invite link required.');
-          }
-        } else if (!reqUser) {
-          if (!isLocalRequest(req) || hasAnyUsers) {
-            res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
-            return res.end('Valid friend invite link or login required.');
-          }
-        }
+        return sendError(res, 410, 'Open your dashboard and choose Link Kick Account.');
+      }
+
+      if (method === 'POST' && pathname === '/api/auth/kick/start') {
+        if (!reqUser) return sendError(res, 401, 'Sign in to link your Kick account.');
+        const limited = await accounts.rate(req, 'kick:start:' + reqUser.id, 10);
+        if (limited) return accounts.tooMany(res, limited);
         const cfg = await getKickConfig(req);
-        if (!cfg.clientId || !cfg.clientSecret) {
-          res.writeHead(302, { Location: '/?error=configure_kick_app' });
-          return res.end();
+        if (!cfg.clientId || !cfg.clientSecret) return sendError(res, 503, 'Kick integration is currently unavailable.');
+        const body = await readJsonBody(req, 8192);
+        let targetId = '';
+        if (body.streamerId) {
+          const target = await db.getStreamerByIdForUser(String(body.streamerId), reqUser.id);
+          if (!target?.kick_user_id) return sendError(res, 404, 'Kick connection not found.');
+          targetId = target.kick_user_id;
         }
         const { verifier, challenge, state } = createPkcePair();
-        pkceStore.set(state, { verifier, ownerUserId, createdAt: Date.now() });
-        // Prune stale states older than 15 minutes
-        for (const [k, v] of pkceStore.entries()) {
-          if (Date.now() - v.createdAt > 15 * 60 * 1000) pkceStore.delete(k);
-        }
-        const authUrl = buildKickAuthorizeUrl({
-          clientId: cfg.clientId,
-          redirectUri: cfg.redirectUri,
-          codeChallenge: challenge,
-          state,
-        });
-        res.writeHead(302, { Location: authUrl });
-        return res.end();
+        const browser = randomToken();
+        await db.auth.saveOAuth('kick', state, browser, parseCookies(req).kb_user, verifier, '', Date.now(), targetId);
+        const authUrl = buildKickAuthorizeUrl({ clientId: cfg.clientId, redirectUri: cfg.redirectUri, codeChallenge: challenge, state });
+        return sendJson(res, 200, { authorizationUrl: authUrl }, { 'Set-Cookie': authCookie(req, 'kb_kick', browser, 600) });
       }
 
-      // Kick OAuth 2.1 callback
       if (method === 'GET' && pathname === '/api/auth/kick/callback') {
+        const clear = authCookie(req, 'kb_kick', '', 0);
+        if (!reqUser) return redirect(res, '/login', clear);
+        const limited = await accounts.rate(req, 'kick:callback:' + reqUser.id, 20);
+        if (limited) return accounts.tooMany(res, limited);
+        const cookies = parseCookies(req);
+        const entry = await db.auth.takeOAuth('kick', url.searchParams.get('state'), cookies.kb_kick, cookies.kb_user, Date.now());
         const code = url.searchParams.get('code');
-        const state = url.searchParams.get('state');
-        const oauthError = url.searchParams.get('error');
-        if (oauthError) {
-          res.writeHead(302, { Location: `/?error=${encodeURIComponent(oauthError)}` });
-          return res.end();
+        if (!entry || !code || url.searchParams.has('error')) {
+          accounts.audit('kick.callback_rejected');
+          return redirect(res, '/?status=kick_failed', clear);
         }
-        const entry = state ? pkceStore.get(state) : null;
-        if (!code || !entry) {
-          res.writeHead(302, { Location: '/?error=invalid_oauth_state' });
-          return res.end();
-        }
-        pkceStore.delete(state);
-
-        const cfg = await getKickConfig(req);
-        const tokenData = await exchangeKickCode({
-          clientId: cfg.clientId,
-          clientSecret: cfg.clientSecret,
-          redirectUri: cfg.redirectUri,
-          code,
-          codeVerifier: entry.verifier,
-        });
-        const profile = await fetchKickUserAndChannel(tokenData.access_token);
-        const ownerUserId = entry.ownerUserId || '';
-        const streamer = await db.upsertKickStreamer({
-          kickUserId: profile.kickUserId,
-          username: profile.username,
-          slug: profile.slug,
-          avatarUrl: profile.avatarUrl,
-          accessToken: tokenData.access_token,
-          refreshToken: tokenData.refresh_token || '',
-          expiresIn: tokenData.expires_in || 3600,
-          userId: ownerUserId,
-        });
-
-        // First-time Kick connection: migrate custom sounds & rewards from starter studio
-        let starterSource = null;
-        if (ownerUserId) {
-          const userStreamers = await db.listStreamersForUser(ownerUserId);
-          starterSource = userStreamers.find((s) => s.is_demo === 1 && s.id !== streamer.id) || null;
-        } else {
-          starterSource = await db.getDemoStreamer();
-        }
-        if (starterSource && (await db.listRewards(streamer.id)).length === 0) {
-          const starterSounds = await db.listSoundsForStreamer(starterSource.id, { scope: 'mine' });
-          const soundIdMap = new Map();
-          for (const ds of starterSounds) {
-            const copied = await db.createSound({
-              streamer_id: streamer.id,
-              title: ds.title,
-              category: ds.category,
-              tags: ds.tags,
-              audio_url: ds.audio_url,
-              image_url: ds.image_url,
-              mime_type: ds.mime_type,
-              duration_ms: ds.duration_ms,
-              volume: ds.volume,
-              is_public: Boolean(ds.is_public),
-            });
-            soundIdMap.set(ds.id, copied.id);
+        try {
+          const cfg = await getKickConfig(req);
+          const token = await kickOAuth.exchangeKickCode({
+            clientId: cfg.clientId, clientSecret: cfg.clientSecret, redirectUri: cfg.redirectUri,
+            code, codeVerifier: entry.verifier,
+          });
+          if (!token?.access_token) throw new Error('Kick did not return an access token');
+          const profile = await kickOAuth.fetchKickUserAndChannel(token.access_token);
+          if (entry.target_id && entry.target_id !== String(profile.kickUserId)) {
+            return redirect(res, '/?status=kick_wrong_account', clear);
           }
-          for (const dr of await db.listRewards(starterSource.id)) {
-            await db.createReward({
-              streamer_id: streamer.id,
-              title: dr.title,
-              cost: dr.cost,
-              description: dr.description,
-              background_color: dr.background_color,
-              sound_id: soundIdMap.get(dr.sound_id) || dr.sound_id,
-              chat_command: dr.chat_command,
-              tts_enabled: Boolean(dr.tts_enabled),
-              tts_template: dr.tts_template,
-              is_user_input_required: Boolean(dr.is_user_input_required),
-              is_enabled: Boolean(dr.is_enabled),
-              cooldown_sec: dr.cooldown_sec,
-              max_duration_sec: dr.max_duration_sec,
-              alert_style: dr.alert_style,
-              image_url: dr.image_url,
-              is_mystery: Boolean(dr.is_mystery),
-              mystery_category: dr.mystery_category || 'All',
-            });
+          const current = await getAuthenticatedUser(req);
+          if (current?.id !== reqUser.id) return redirect(res, '/login', clear);
+          const streamer = await db.upsertKickStreamer({
+            ...profile, accessToken: token.access_token, refreshToken: token.refresh_token || '',
+            expiresIn: token.expires_in || 3600, scopes: typeof token.scope === 'string' ? token.scope : KICK_DEFAULT_SCOPES.join(' '),
+            userId: reqUser.id, sessionId: cookies.kb_user,
+          });
+          if (!streamer) return redirect(res, '/?status=kick_in_use', clear);
+          await db.setUserActiveStreamer(reqUser.id, streamer.id);
+          if (cfg.publicBaseUrl.startsWith('https:')) {
+            kickOAuth.subscribeKickEvents(token.access_token, profile.kickUserId).catch(() => accounts.audit('kick.subscription_failed'));
           }
+          accounts.audit('kick.linked');
+          return redirect(res, '/?status=kick_linked', clear);
+        } catch {
+          accounts.audit('kick.callback_failed');
+          return redirect(res, '/?status=kick_failed', clear);
         }
-
-        if (ownerUserId) {
-          await db.setUserActiveStreamer(ownerUserId, streamer.id);
-          invalidateUserCache(ownerUserId);
-        }
-
-        // Try subscribing to Kick webhooks if publicBaseUrl is HTTPS
-        if (cfg.publicBaseUrl.startsWith('https://')) {
-          subscribeKickEvents(tokenData.access_token, profile.kickUserId).catch(() => {});
-        }
-
-        const sessionId = await db.createSession(streamer.id);
-        if (!isLocalRequest(req) && !reqUser) {
-          const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-          const obsUrl = `${cfg.publicBaseUrl}/overlay/${streamer.overlay_key}`;
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-          return res.end(`<!doctype html><html><body style="font-family:sans-serif;background:#0b0e11;color:#f1f5f9;display:grid;place-items:center;min-height:100vh;margin:0;"><div style="max-width:540px;background:#14181e;border:1px solid #262e39;border-radius:16px;padding:28px;"><h2 style="color:#53fc18;margin-top:0;">Kick Channel Connected: ${esc(streamer.username)}</h2><p>Your moderator can now upload unlimited sounds and manage Channel Point Rewards from their dashboard.</p><p><strong>Paste this URL into your OBS Studio Browser Source (1920x1080):</strong></p><input readonly value="${esc(obsUrl)}" onclick="this.select()" style="width:100%;padding:10px;border-radius:8px;border:1px solid #262e39;background:#1b2129;color:#53fc18;font-weight:700;"/><p style="color:#94a3b8;font-size:13px;margin-top:14px;">Remember to check "Control audio via OBS" in OBS Browser Source properties. You can close this tab now.</p></div></body></html>`);
-        }
-        res.writeHead(302, {
-          Location: '/?connected=1',
-          'Set-Cookie': `kb_session=${encodeURIComponent(sessionId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`,
-        });
-        return res.end();
       }
 
-      if (method === 'POST' && pathname === '/api/auth/logout') {
-        const cookies = parseCookies(req);
-        await db.deleteSession(cookies.kb_session);
-        return sendJson(
-          res,
-          200,
-          { ok: true },
-          { 'Set-Cookie': 'kb_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }
-        );
+      if (method === 'POST' && pathname === '/api/auth/kick/disconnect') {
+        if (!reqUser) return sendError(res, 401, 'Sign in to disconnect a Kick account.');
+        const body = await readJsonBody(req);
+        if (body?.confirm !== true) return sendError(res, 400, 'Confirm that you want to disconnect your Kick account.');
+        const streamer = await db.getStreamerByIdForUser(String(body.streamerId || ''), reqUser.id);
+        if (!streamer?.kick_user_id) return sendError(res, 404, 'Kick connection not found.');
+        if (!(await db.disconnectKick(streamer, reqUser.id))) return sendError(res, 409, 'The connection changed. Refresh and try again.');
+        const results = await Promise.allSettled([
+          kickOAuth.revokeKickToken(streamer.access_token, 'access_token'),
+          kickOAuth.revokeKickToken(streamer.refresh_token, 'refresh_token'),
+        ]);
+        const providerRevoked = results.every((result) => result.status === 'fulfilled');
+        accounts.audit(providerRevoked ? 'kick.disconnected' : 'kick.disconnected_revocation_unconfirmed');
+        return sendJson(res, 200, { ok: true, providerRevoked });
       }
 
       // Streamer settings & overlay controls
@@ -1582,6 +1340,9 @@ export async function createApp({
         if (!body.title || !String(body.title).trim()) {
           return sendError(res, 400, 'Reward title is required');
         }
+        if (body.sound_id && !(await db.canUseSound(body.sound_id, streamer.id, reqUser?.id))) {
+          return sendError(res, 403, 'Sound does not belong to your account.');
+        }
         let kickRewardId = '';
         let kickSyncWarning = '';
         if (body.syncToKick && streamer.access_token && !streamer.is_demo) {
@@ -1591,7 +1352,7 @@ export async function createApp({
             const created = await createKickReward(token, body);
             kickRewardId = String(created?.id || '');
           } catch (err) {
-            kickSyncWarning = err.message;
+            kickSyncWarning = 'Kick could not sync the reward. Check the Kick connection and try again.';
           }
         }
         const reward = await db.createReward({
@@ -1621,6 +1382,10 @@ export async function createApp({
         const streamer = await getCurrentStreamer(req, reqUser);
         const rewardId = pathname.slice('/api/rewards/'.length);
         const body = await readJsonBody(req);
+        if (body.sound_id && !(await db.canUseSound(body.sound_id, streamer.id, reqUser?.id))) {
+          return sendError(res, 403, 'Sound does not belong to your account.');
+        }
+        delete body.kick_reward_id;
         const updated = await db.updateReward(rewardId, streamer.id, body);
         if (!updated) return sendError(res, 404, 'Reward not found');
 
@@ -1631,7 +1396,7 @@ export async function createApp({
             const token = await getValidStreamerToken(db, streamer, cfg);
             await updateKickReward(token, updated.kick_reward_id, updated);
           } catch (err) {
-            kickSyncWarning = err.message;
+            kickSyncWarning = 'Kick could not sync the reward. Check the Kick connection and try again.';
           }
         }
         return sendJson(res, 200, { reward: updated, kickSyncWarning });
@@ -1658,12 +1423,21 @@ export async function createApp({
       // Sync & import existing Kick Channel Rewards
       if (method === 'POST' && pathname === '/api/kick/sync-rewards') {
         const streamer = await getCurrentStreamer(req, reqUser);
-        if (!streamer.access_token || streamer.is_demo) {
+        if (!streamer.access_token || streamer.is_demo || streamer.kick_reconnect) {
           return sendError(res, 400, 'Connect your Kick account first to sync live Kick Channel Point rewards.');
         }
         const cfg = await getKickConfig(req);
-        const token = await getValidStreamerToken(db, streamer, cfg);
-        const remoteRewards = await getKickRewards(token);
+        let token, remoteRewards;
+        try {
+          token = await getValidStreamerToken(db, streamer, cfg);
+          remoteRewards = await getKickRewards(token);
+        } catch (error) {
+          if (error.status === 401) await db.flagKickReconnect(streamer);
+          if ((await db.getStreamerById(streamer.id))?.kick_reconnect) {
+            return sendError(res, 409, 'Reconnect your Kick account before syncing rewards.');
+          }
+          return sendError(res, 502, 'Kick could not sync rewards. Try again shortly.');
+        }
         let imported = 0;
         let pushed = 0;
 
@@ -1712,13 +1486,14 @@ export async function createApp({
         if (cfg.publicBaseUrl.startsWith('https://') && streamer.kick_user_id) {
           webhookStatus = await subscribeKickEvents(token, streamer.kick_user_id);
         }
+        await db.markKickSynced(streamer.id);
 
         return sendJson(res, 200, {
           ok: true,
           imported,
           pushed,
           rewards: await db.listRewards(streamer.id),
-          webhookStatus,
+          webhookStatus: webhookStatus.map(({ event, ok }) => ({ event, ok })),
         });
       }
 
@@ -1790,15 +1565,21 @@ export async function createApp({
         const streamer = await db.getStreamerBySlug(slug);
         if (!streamer) return sendError(res, 404, 'Channel soundboard not found');
         const rewards = (await db.listRewards(streamer.id)).filter((r) => r.is_enabled);
-        const sounds = await db.listSoundsForStreamer(streamer.id, { scope: 'mine' });
+        const allowed = await db.listPublicBoardSounds(streamer.id);
+        const audioById = new Map(allowed.map((sound) => [sound.id, sound]));
         return sendJson(res, 200, {
           channel: {
             username: streamer.username,
             slug: streamer.slug,
             avatar_url: streamer.avatar_url,
           },
-          rewards,
-          sounds,
+          rewards: rewards.map((r) => ({
+            id: r.id, title: r.title, description: r.description, cost: r.cost,
+            tts_enabled: r.tts_enabled, background_color: r.background_color, image_url: r.image_url,
+            sound_title: audioById.get(r.sound_id)?.title || '',
+            sound_audio_url: audioById.get(r.sound_id)?.audio_url || '',
+          })),
+          sounds: allowed.filter((s) => s.streamer_id === streamer.id).map(({ id, title, audio_url, image_url }) => ({ id, title, audio_url, image_url })),
         });
       }
 
@@ -1813,6 +1594,14 @@ export async function createApp({
           Connection: 'keep-alive',
         });
         hub.addDashboardClient(streamer.id, res);
+        const recheck = setInterval(async () => {
+          try {
+            if ((reqUser && !(await getAuthenticatedUser(req))) ||
+                (!reqUser && !(await isAuthorizedDashboard(req, null, !production && await getHasAnyUsers())))) res.end();
+          } catch { res.end(); }
+        }, 15000);
+        recheck.unref();
+        res.once('close', () => clearInterval(recheck));
         return;
       }
 
@@ -1837,11 +1626,11 @@ export async function createApp({
       // Official Kick Webhook Receiver
       if (method === 'POST' && pathname === '/api/webhooks/kick') {
         const rawBody = await readBodyBuffer(req, 2 * 1024 * 1024);
-        const skipVerify = process.env.KICK_SKIP_WEBHOOK_VERIFY === '1';
+        const skipVerify = !production && process.env.KICK_SKIP_WEBHOOK_VERIFY === '1';
         if (!skipVerify) {
           const check = await verifyKickWebhookSignature(req.headers, rawBody);
           if (!check.valid) {
-            return sendError(res, 401, `Invalid Kick webhook signature: ${check.reason}`);
+            return sendError(res, 401, 'Invalid Kick webhook signature.');
           }
         }
 
@@ -1851,7 +1640,7 @@ export async function createApp({
         if (eventType === 'channel.reward.redemption.updated') {
           const broadcasterId = payload?.broadcaster?.user_id || payload?.broadcaster_user_id;
           const streamer = broadcasterId ? await db.getStreamerByKickId(broadcasterId) : null;
-          if (!streamer) {
+          if (!streamer?.access_token || streamer.kick_reconnect) {
             return sendJson(res, 200, { ok: true, ignored: 'Unknown broadcaster' });
           }
           const result = await hub.processKickRedemptionEvent(streamer, payload, 'kick_webhook');
@@ -1861,7 +1650,7 @@ export async function createApp({
         if (eventType === 'chat.message.sent') {
           const broadcasterId = payload?.broadcaster?.user_id || payload?.broadcaster_user_id;
           const streamer = broadcasterId ? await db.getStreamerByKickId(broadcasterId) : null;
-          if (!streamer || !streamer.chat_commands_enabled) {
+          if (!streamer?.access_token || streamer.kick_reconnect || !streamer.chat_commands_enabled) {
             return sendJson(res, 200, { ok: true, ignored: true });
           }
           const content = String(payload?.content || '').trim();
@@ -1892,6 +1681,9 @@ export async function createApp({
       let staticRel = pathname === '/' ? 'index.html' : pathname.slice(1);
       const staticPath = safeResolve(publicDir, staticRel);
       if (staticPath && fs.existsSync(staticPath) && fs.statSync(staticPath).isFile()) {
+        if (staticRel === 'index.html') {
+          res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src 'self' https: http: blob:; frame-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+        }
         return serveFile(req, res, staticPath, 'no-cache');
       }
 
@@ -1901,7 +1693,9 @@ export async function createApp({
       if (err?.status === 413) {
         return sendJson(res, 413, { error: err.message }, { Connection: 'close' });
       }
-      return sendError(res, 500, err?.message || 'Internal Server Error');
+      if ([400, 415].includes(err?.status)) return sendError(res, err.status, err.message);
+      console.error('[server] request failed');
+      return sendError(res, 500, 'The request could not be completed.');
     }
   });
 
@@ -1927,10 +1721,16 @@ export async function createApp({
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isMain) {
   const port = Number(process.env.PORT || 3456);
-  const { server } = await createApp({ port });
-  server.listen(port, () => {
-    console.log(`\n  KickBlerp Studio is running!`);
-    console.log(`  Dashboard:       http://localhost:${port}`);
-    console.log(`  Kick Webhook:    http://localhost:${port}/api/webhooks/kick\n`);
-  });
+  const migrateOnly = process.argv.includes('--migrate');
+  const app = await createApp({ port, enablePoller: !migrateOnly });
+  if (migrateOnly) {
+    await app.close();
+    console.log('KickBlerp database migrations applied.');
+  } else {
+    app.server.listen(port, () => {
+      console.log(`\n  KickBlerp Studio is running!`);
+      console.log(`  Dashboard:       http://localhost:${port}`);
+      console.log(`  Kick Webhook:    http://localhost:${port}/api/webhooks/kick\n`);
+    });
+  }
 }

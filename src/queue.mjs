@@ -270,7 +270,8 @@ export function createAlertHub(db, getKickConfig) {
   let pollTimer = null;
   function startBackgroundPoller(intervalMs = 3000) {
     if (pollTimer) return;
-    pollTimer = setInterval(async () => {
+    let polling = false;
+    async function poll() {
       const cfg = await getKickConfig();
       const streamers = await db.listConnectedStreamers();
       for (const streamer of streamers) {
@@ -280,10 +281,17 @@ export function createAlertHub(db, getKickConfig) {
           for (const item of pending) {
             await processKickRedemptionEvent(streamer, item, 'kick_poll');
           }
-        } catch {
-          // Ignore transient network/token errors during background poll
+        } catch (error) {
+          if (error.status === 401) await db.flagKickReconnect(streamer);
         }
       }
+    }
+    pollTimer = setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try { await poll(); }
+      catch { console.warn('[kick] background poll could not complete'); }
+      finally { polling = false; }
     }, intervalMs);
     if (typeof pollTimer.unref === 'function') pollTimer.unref();
   }

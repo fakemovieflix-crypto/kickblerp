@@ -64,13 +64,6 @@
           <div class="account-info">
             <select id="channelSwitcher" class="account-select hidden" title="Switch connected Kick channel"></select>
             <div id="accountFallbackName" class="account-name">Local Studio</div>
-            <div class="account-sub">
-              <a id="btnKickConnect" href="/api/auth/kick/login" class="account-link">Connect with Kick</a>
-              <span id="userChip" class="account-connected hidden">
-                <span id="userChipName">Connected</span>
-                <button id="btnLogout" class="chip-logout" title="Disconnect session">×</button>
-              </span>
-            </div>
           </div>
         </div>
       </div>
@@ -93,11 +86,27 @@
         </div>
       </header>
 
-      <div id="bannerNotice" class="banner-notice hidden"></div>
+      <div id="bannerNotice" class="banner-notice hidden" role="status"></div>
 
       <main class="main-content">
         <!-- TAB 1: CHANNEL POINT REWARDS -->
         <section id="tab-rewards" class="tab-panel active">
+          <section id="kickIntegration" class="panel-card kick-integration hidden" aria-labelledby="kickIntegrationTitle">
+            <div class="kick-integration-main">
+              <img id="kickProfilePicture" class="kick-profile hidden" alt="" width="44" height="44" referrerpolicy="no-referrer">
+              <div id="kickBrand" class="kick-integration-brand" aria-label="Kick">KICK</div>
+              <div>
+                <h2 id="kickIntegrationTitle">Kick Account Integration</h2>
+                <p><strong id="kickLinkStatus">Not Connected</strong><span id="kickProfileName"></span></p>
+                <p id="kickLinkDetails" class="muted">Connect your Kick account to sync Channel Point rewards and receive redemptions.</p>
+              </div>
+            </div>
+            <div class="btn-group kick-integration-actions">
+              <button id="btnLinkKick" class="btn btn-kick" type="button">Link Kick Account</button>
+              <button id="btnDisconnectKick" class="btn btn-ghost hidden" type="button">Disconnect Kick Account</button>
+              <a id="linkGoogleAccount" href="/api/auth/google/link" class="btn btn-ghost hidden">Link Google</a>
+            </div>
+          </section>
           <div class="toolbar-row">
             <div class="toolbar-search">
               <input id="rewardSearch" type="search" placeholder="Search rewards..." />
@@ -187,15 +196,8 @@
               <a href="/api/assets/logo.html" download="kickblerp-logo-obs.html" class="btn btn-ghost btn-sm">Download OBS Logo Widget (.html)</a>
             </div>
 
-            <h3 style="margin-top:20px;">2. Friend (Streamer) Kick Authorization Link</h3>
-            <p class="muted">Send this one-time link to your streamer friend so they authorize Kick Channel Points (works once you set an HTTPS Public Base URL).</p>
-            <div class="copy-row">
-              <input id="friendConnectUrlInput" type="text" readonly />
-              <button id="btnCopyFriendConnect" class="btn btn-ghost">Copy</button>
-            </div>
-
-            <h3 style="margin-top:20px;">3. Shareable Viewer Soundboard</h3>
-            <p class="muted">Share this public page with your Kick viewers so they can browse & preview all your channel point sounds.</p>
+            <h3 style="margin-top:20px;">2. Shareable Viewer Soundboard</h3>
+            <p class="muted">Share this public page so viewers can browse rewards and preview shared sounds.</p>
             <div class="copy-row">
               <input id="boardUrlInput" type="text" readonly />
               <button id="btnCopyBoard" class="btn btn-ghost">Copy</button>
@@ -327,8 +329,8 @@
             <div class="guide-step">
               <div class="step-num">4</div>
               <div>
-                <h4>Moderator PC + Streamer Friend PC Setup</h4>
-                <p>Run <code>cloudflared tunnel --url http://localhost:3456</code> on your Moderator PC to get an HTTPS URL. Paste that URL as <strong>Public Base URL</strong> in <strong>Kick App Setup</strong>, send the <strong>Friend Kick Authorization Link</strong> to your streamer friend once, and send them their <strong>OBS Browser Source URL</strong>. Your moderator dashboard stays locked to your PC while OBS &amp; Kick connect over the tunnel.</p>
+                <h4>Connect Kick from your account</h4>
+                <p>Sign in to your Studio, select <strong>Link Kick Account</strong> in the dashboard, and approve access on Kick. Use your unique OBS Browser Source URL in OBS.</p>
               </div>
             </div>
           </div>
