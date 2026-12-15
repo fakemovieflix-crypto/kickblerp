@@ -323,6 +323,9 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     async getUserById(id) {
       return get('SELECT * FROM users WHERE id = ?', [id]);
     },
+    async getFirstUser() {
+      return get('SELECT * FROM users ORDER BY created_at ASC LIMIT 1');
+    },
     async getUserByInviteCode(inviteCode) {
       if (!inviteCode) return null;
       return get('SELECT * FROM users WHERE invite_code = ?', [inviteCode]);

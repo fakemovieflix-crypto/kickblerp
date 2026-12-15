@@ -124,6 +124,15 @@ async function loadBootstrap() {
   state.me = data;
   const st = data.streamer;
 
+  const isOwner = Boolean(data.isOwner);
+  const guideNavBtn = document.querySelector('.tab[data-tab="guide"]');
+  const guidePanel = $('tab-guide');
+  if (guideNavBtn) guideNavBtn.classList.toggle('hidden', !isOwner);
+  if (!isOwner && guidePanel && guidePanel.classList.contains('active')) {
+    document.querySelector('.tab[data-tab="rewards"]')?.click();
+  }
+  if ($('btnKickSettings')) $('btnKickSettings').classList.toggle('hidden', !isOwner);
+
   const user = data.user;
   if ($('signedUserInfo') && $('guestAccountCta')) {
     if (user) {

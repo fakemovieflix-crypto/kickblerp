@@ -193,6 +193,16 @@ export async function createApp({
     return true;
   }
 
+  async function isOwnerUser(req, reqUser) {
+    const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+    if (ownerEmail) {
+      return Boolean(reqUser && reqUser.email.toLowerCase() === ownerEmail);
+    }
+    if (!reqUser) return isLocalRequest(req);
+    const first = await db.getFirstUser();
+    return Boolean(first && first.id === reqUser.id);
+  }
+
   async function getCurrentStreamer(req, reqUser = null) {
     if (reqUser) {
       if (reqUser.active_streamer_id) {
@@ -1075,12 +1085,15 @@ export async function createApp({
           const demo = await db.getDemoStreamer();
           channels = connectedList.length > 0 ? connectedList : (demo ? [demo] : []);
         }
+        const ownerFlag = await isOwnerUser(req, reqUser);
         return sendJson(res, 200, {
+          isOwner: ownerFlag,
           user: reqUser
             ? {
                 id: reqUser.id,
                 email: reqUser.email,
                 displayName: reqUser.display_name,
+                isOwner: ownerFlag,
               }
             : null,
           streamer: await sanitizeStreamer(streamer, req, reqUser),
@@ -1124,8 +1137,8 @@ export async function createApp({
 
       // Save Kick Developer App credentials from UI
       if (method === 'POST' && pathname === '/api/settings/kick') {
-        if (!isLocalRequest(req) && totalUsers > 1) {
-          return sendError(res, 403, 'Kick App credentials are managed by the server administrator.');
+        if (!(await isOwnerUser(req, reqUser))) {
+          return sendError(res, 403, 'Kick App credentials are managed by the server owner.');
         }
         const body = await readJsonBody(req);
         if (process.env.KICK_CLIENT_ID) {

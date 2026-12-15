@@ -477,6 +477,7 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
     headers: { 'X-Forwarded-For': '198.51.100.20', Cookie: cookieA },
   })).json();
   assert.equal(meA.user.email, 'alice@example.com');
+  assert.equal(meA.isOwner, true);
 
   // Alice uploads a private sound & creates a reward
   const boundary = '----KickBlerpIsolationBoundary';
@@ -525,9 +526,17 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
     headers: { 'X-Forwarded-For': '198.51.100.30', Cookie: cookieB },
   })).json();
   assert.equal(meB.user.email, 'bob@example.com');
+  assert.equal(meB.isOwner, false);
   assert.notEqual(meB.streamer.id, meA.streamer.id);
   assert.notEqual(meB.streamer.overlay_key, meA.streamer.overlay_key);
   assert.notEqual(meB.streamer.friend_connect_url, meA.streamer.friend_connect_url);
+
+  const bobSettingsRes = await fetch(`${baseUrl}/api/settings/kick`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '198.51.100.30', Cookie: cookieB },
+    body: JSON.stringify({ clientId: 'hijack' }),
+  });
+  assert.equal(bobSettingsRes.status, 403);
 
   // 4. Verify strict isolation: Bob cannot see or touch Alice's private sound or rewards
   const rewardsB = await (await fetch(`${baseUrl}/api/rewards`, { headers: { Cookie: cookieB } })).json();
