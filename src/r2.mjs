@@ -106,6 +106,7 @@ export function createR2Client({
       method: 'PUT',
       headers,
       body: buffer,
+      signal: AbortSignal.timeout(45000),
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
@@ -121,7 +122,7 @@ export function createR2Client({
     if (!enabled) return;
     const cleanKey = key.replace(/^\/+/, '');
     const { url, headers } = signHeaders({ method: 'DELETE', key: cleanKey });
-    const res = await fetch(url, { method: 'DELETE', headers });
+    const res = await fetch(url, { method: 'DELETE', headers, signal: AbortSignal.timeout(20000) });
     if (!res.ok && res.status !== 404) {
       const txt = await res.text().catch(() => '');
       throw new Error(`R2 delete failed (${res.status}): ${txt.slice(0, 200)}`);
@@ -133,7 +134,7 @@ export function createR2Client({
     const cleanKey = key.replace(/^\/+/, '');
     const extraHeaders = rangeHeader ? { Range: rangeHeader } : {};
     const { url, headers } = signHeaders({ method: 'GET', key: cleanKey, extraHeaders });
-    return fetch(url, { method: 'GET', headers });
+    return fetch(url, { method: 'GET', headers, signal: AbortSignal.timeout(45000) });
   }
 
   function extractKeyFromUrl(urlStr) {

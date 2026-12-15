@@ -576,6 +576,27 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
   const aliceRewardsAgain = await (await fetch(`${baseUrl}/api/rewards`, { headers: { Cookie: loginCookieA } })).json();
   assert.equal(aliceRewardsAgain.rewards.some((r) => r.id === rewardA.id), true);
 
+  // User B can upload their own sound (including mobile/WhatsApp .opus format) isolated to Bob's dashboard
+  const bobUploadBody = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="title"\r\n\r\nBob Opus Clip\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="isPublic"\r\n\r\nfalse\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="audio"; filename="voice.opus"\r\nContent-Type: audio/opus\r\n\r\n`),
+    wavBytes,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const upBRes = await fetch(`${baseUrl}/api/sounds/upload`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, Cookie: cookieB },
+    body: bobUploadBody,
+  });
+  assert.equal(upBRes.status, 201);
+  const soundB = (await upBRes.json()).sound;
+  assert.equal(soundB.streamer_id, meB.streamer.id);
+
+  // Alice still cannot see Bob's private sound
+  const aliceSounds = await (await fetch(`${baseUrl}/api/sounds?scope=all`, { headers: { Cookie: loginCookieA } })).json();
+  assert.equal(aliceSounds.sounds.some((s) => s.id === soundB.id), false);
+
   const logoutRes = await fetch(`${baseUrl}/api/auth/user/logout`, {
     method: 'POST',
     headers: { Cookie: loginCookieA },

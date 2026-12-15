@@ -654,8 +654,9 @@ async function loadFileIntoTrimmer(file) {
 }
 
 function encodeTrimmedWav(audioBuffer, startSec, endSec) {
-  const sampleRate = Math.min(44100, audioBuffer.sampleRate);
-  const numChannels = Math.min(2, audioBuffer.numberOfChannels);
+  const clipDuration = Math.max(0.1, endSec - startSec);
+  const sampleRate = clipDuration > 45 ? 22050 : Math.min(44100, audioBuffer.sampleRate);
+  const numChannels = clipDuration > 45 ? 1 : Math.min(2, audioBuffer.numberOfChannels);
   const srcStart = Math.max(0, Math.floor(startSec * audioBuffer.sampleRate));
   const srcEnd = Math.min(audioBuffer.length, Math.floor(endSec * audioBuffer.sampleRate));
   const srcLen = Math.max(1, srcEnd - srcStart);
@@ -713,6 +714,7 @@ function uploadWithProgress(url, formData, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url, true);
+    xhr.timeout = 90000;
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && typeof onProgress === 'function') {
         const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
@@ -735,7 +737,8 @@ function uploadWithProgress(url, formData, onProgress) {
       }
       resolve(data);
     };
-    xhr.onerror = () => reject(new Error('Network error while uploading'));
+    xhr.onerror = () => reject(new Error('Upload connection failed or file exceeded 50 MB limit.'));
+    xhr.ontimeout = () => reject(new Error('Upload timed out (90s). Check your internet connection or try a smaller clip.'));
     xhr.send(formData);
   });
 }
@@ -753,10 +756,25 @@ function setProgressUi(boxId, labelId, pctId, fillId, visible, pct = 0, labelTex
   }
 }
 
+function showUploadError(msg) {
+  const errEl = $('uploadErrorBox');
+  if (errEl) {
+    if (msg) {
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    } else {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+  }
+  if (msg) showNotice(msg, true);
+}
+
 $('btnUploadSound').addEventListener('click', () => {
   $('uploadForm').reset();
   $('upAudioFile').setAttribute('required', '');
   resetTrimBox();
+  showUploadError('');
   setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
   if ($('btnUploadSubmit')) {
     $('btnUploadSubmit').disabled = false;
@@ -845,8 +863,9 @@ $('btnTrimPreview').addEventListener('click', async () => {
 
 $('uploadForm').addEventListener('submit', async (e) => {
   e.preventDefault();
+  showUploadError('');
   const rawFile = trimState.file || $('upAudioFile').files[0];
-  if (!rawFile) return showNotice('Please choose an audio file.', true);
+  if (!rawFile) return showUploadError('Please choose an audio file.');
 
   stopTrimPreview();
   const fd = new FormData();
@@ -855,14 +874,20 @@ $('uploadForm').addEventListener('submit', async (e) => {
     (trimState.start > 0.02 || trimState.end < trimState.duration - 0.05)
   );
 
+  let uploadSize = rawFile.size || 0;
   let durationMs = trimState.duration ? Math.round(trimState.duration * 1000) : 3000;
   if (isTrimmed) {
     const wavBlob = encodeTrimmedWav(trimState.audioBuffer, trimState.start, trimState.end);
+    uploadSize = wavBlob.size;
     const baseName = rawFile.name.replace(/\.[^/.]+$/, '') || 'trimmed';
     fd.append('audio', wavBlob, `${baseName}-trimmed.wav`);
     durationMs = Math.max(100, Math.round((trimState.end - trimState.start) * 1000));
   } else {
     fd.append('audio', rawFile);
+  }
+
+  if (uploadSize > 50 * 1024 * 1024) {
+    return showUploadError('File is too large (over 50 MB). Please trim a shorter clip before uploading.');
   }
 
   if ($('upImageFile').files[0]) fd.append('image', $('upImageFile').files[0]);
@@ -894,7 +919,7 @@ $('uploadForm').addEventListener('submit', async (e) => {
     loadSounds();
   } catch (err) {
     setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
-    showNotice(err.message, true);
+    showUploadError(err.message);
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
@@ -913,11 +938,12 @@ const dz = $('dropZone');
   dz.classList.remove('dragover');
 }));
 dz.addEventListener('drop', async (e) => {
-  const files = Array.from(e.dataTransfer.files || []).filter((f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|webm|m4a|flac|aac)$/i.test(f.name));
-  if (!files.length) return showNotice('Drop audio files (MP3, WAV, OGG, M4A, WebM, FLAC).', true);
+  const files = Array.from(e.dataTransfer.files || []).filter((f) => f.type.startsWith('audio/') || /\.(mp3|mpga|mpeg|wav|wave|ogg|oga|opus|webm|m4a|mp4|3gp|flac|aac)$/i.test(f.name));
+  if (!files.length) return showNotice('Drop audio files (MP3, WAV, OGG, OPUS, M4A, WebM, FLAC).', true);
   if (files.length === 1) {
     $('uploadForm').reset();
     resetTrimBox();
+    showUploadError('');
     setProgressUi('uploadProgressBox', 'uploadProgressLabel', 'uploadProgressPct', 'uploadProgressFill', false);
     $('upAudioFile').removeAttribute('required');
     $('uploadModal').showModal();

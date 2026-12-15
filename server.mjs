@@ -58,15 +58,25 @@ const MIME_TYPES = {
   '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.wav': 'audio/wav',
+  '.wave': 'audio/wav',
   '.mp3': 'audio/mpeg',
+  '.mpga': 'audio/mpeg',
+  '.mpeg': 'audio/mpeg',
   '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.opus': 'audio/opus',
   '.webm': 'audio/webm',
   '.m4a': 'audio/mp4',
+  '.mp4': 'audio/mp4',
+  '.3gp': 'audio/3gpp',
   '.aac': 'audio/aac',
   '.flac': 'audio/flac',
 };
 
-const ALLOWED_AUDIO_EXT = new Set(['.mp3', '.wav', '.ogg', '.webm', '.m4a', '.aac', '.flac']);
+const ALLOWED_AUDIO_EXT = new Set([
+  '.mp3', '.mpga', '.mpeg', '.wav', '.wave', '.ogg', '.oga', '.opus',
+  '.webm', '.m4a', '.mp4', '.3gp', '.aac', '.flac',
+]);
 const ALLOWED_IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']);
 
 export async function createApp({
@@ -1362,11 +1372,22 @@ export async function createApp({
 
       if (method === 'POST' && pathname === '/api/sounds/upload') {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if (!streamer) {
+          return sendError(res, 400, 'No active studio channel found. Please refresh and try again.');
+        }
         const contentType = req.headers['content-type'] || '';
         if (!contentType.includes('multipart/form-data')) {
           return sendError(res, 400, 'Expected multipart/form-data');
         }
-        const rawBuf = await readBodyBuffer(req, 30 * 1024 * 1024);
+        let rawBuf;
+        try {
+          rawBuf = await readBodyBuffer(req, 50 * 1024 * 1024);
+        } catch (err) {
+          if (err?.message === 'Payload too large') {
+            return sendError(res, 413, 'Audio file is too large (max 50 MB). Try trimming a shorter clip.');
+          }
+          throw err;
+        }
         const { fields, files } = parseMultipart(rawBuf, contentType);
         const audioFile = files.find((f) => f.fieldName === 'audio') || files[0];
         if (!audioFile || !audioFile.data.length) {
@@ -1374,7 +1395,7 @@ export async function createApp({
         }
         const ext = path.extname(audioFile.filename).toLowerCase() || '.mp3';
         if (!ALLOWED_AUDIO_EXT.has(ext)) {
-          return sendError(res, 400, `Unsupported audio format (${ext}). Supported: MP3, WAV, OGG, WebM, M4A, AAC, FLAC.`);
+          return sendError(res, 400, `Unsupported audio format (${ext}). Supported: MP3, WAV, OGG, OPUS, WebM, M4A, MP4, AAC, FLAC.`);
         }
         const audioMime = audioFile.contentType || MIME_TYPES[ext] || 'audio/mpeg';
         const audioFilename = `${crypto.randomUUID()}${ext}`;
