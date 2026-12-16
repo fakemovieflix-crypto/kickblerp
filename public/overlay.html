@@ -147,18 +147,38 @@
       margin-top: 2px;
     }
     .rd-tts {
-      margin-top: 6px;
-      font-size: 14.5px;
+      margin-top: 8px;
+      font-size: 14px;
       font-weight: 500;
       font-style: italic;
       color: #ffffff;
-      opacity: 0.92;
+      opacity: 0.95;
+      background: rgba(20, 22, 12, 0.45);
+      border-left: 3px solid var(--rd-accent);
+      padding: 5px 10px;
+      border-radius: 6px 12px 12px 6px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .rd-tts:empty {
       display: none;
+    }
+    .rd-card.rd-speaking .rd-tts::before {
+      content: "";
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--rd-accent);
+      animation: rdTtsPulse 0.75s ease-in-out infinite alternate;
+    }
+    @keyframes rdTtsPulse {
+      from { transform: scale(0.75); opacity: 0.5; }
+      to { transform: scale(1.18); opacity: 1; }
     }
     .rd-chips {
       display: flex;
@@ -264,15 +284,19 @@
     .rd-slot[data-pos$="right"] .rd-sound.rd-in { animation-name: rdSlideInR; }
     .rd-slot[data-pos$="right"] .rd-sound.rd-out { animation-name: rdSlideOutR; }
     .rd-slot[data-pos="top-center"] .rd-sound.rd-in,
+    .rd-slot[data-pos="top-center"] .rd-gif.rd-in { animation-name: rdDropIn; }
+    .rd-slot[data-pos="top-center"] .rd-sound.rd-out,
+    .rd-slot[data-pos="top-center"] .rd-gif.rd-out { animation-name: rdDropOut; }
     .rd-slot[data-pos="bottom-center"] .rd-sound.rd-in,
     .rd-slot[data-pos="center"] .rd-sound.rd-in { animation-name: rdPopIn; }
-    .rd-slot[data-pos="top-center"] .rd-sound.rd-out,
     .rd-slot[data-pos="bottom-center"] .rd-sound.rd-out,
     .rd-slot[data-pos="center"] .rd-sound.rd-out { animation-name: rdPopOut; }
     @keyframes rdSlideIn { from { transform: translateX(-115%); opacity: 0; } to { transform: none; opacity: 1; } }
     @keyframes rdSlideOut { from { transform: none; opacity: 1; } to { transform: translateX(-110%); opacity: 0; } }
     @keyframes rdSlideInR { from { transform: translateX(115%); opacity: 0; } to { transform: none; opacity: 1; } }
     @keyframes rdSlideOutR { from { transform: none; opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
+    @keyframes rdDropIn { from { transform: translateY(-48px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes rdDropOut { from { transform: none; opacity: 1; } to { transform: translateY(-36px) scale(0.95); opacity: 0; } }
 
     .rd-sound.rd-in .rd-badge { animation: rdPop 0.6s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) forwards; }
     @keyframes rdPop { to { transform: rotate(-4deg) scale(1); } }
@@ -288,6 +312,10 @@
       border-radius: 28px;
       transform-origin: bottom left;
     }
+    .rd-slot[data-pos$="right"] .rd-gif { transform-origin: bottom right; }
+    .rd-slot[data-pos^="top"] .rd-gif { transform-origin: top left; }
+    .rd-slot[data-pos="top-right"] .rd-gif { transform-origin: top right; }
+    .rd-slot[data-pos="center"] .rd-gif { transform-origin: center center; }
     .rd-media {
       position: relative;
       aspect-ratio: 16 / 9;
@@ -296,19 +324,44 @@
       background: #14160c;
       box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rd-accent) 55%, transparent);
     }
-    .rd-media img {
+    .rd-media img.rd-media-bg {
+      position: absolute;
+      inset: -14px;
+      width: calc(100% + 28px);
+      height: calc(100% + 28px);
+      object-fit: cover;
+      filter: blur(18px) brightness(0.55);
+      transform: scale(1.08);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .rd-media img.rd-media-fg {
+      position: relative;
+      z-index: 1;
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
       display: block;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .rd-media.rd-media-loaded img.rd-media-bg,
+    .rd-media.rd-media-loaded img.rd-media-fg {
+      opacity: 1;
     }
     .rd-ph {
       position: absolute;
       inset: 0;
+      z-index: 2;
       display: grid;
       place-items: center;
       background: linear-gradient(120deg, #53fc18, #c9f05a, #ffc247, #ff8a6b, #53fc18);
       background-size: 300% 300%;
+      transition: opacity 0.2s ease;
+    }
+    .rd-media.rd-media-loaded .rd-ph {
+      opacity: 0;
+      pointer-events: none;
     }
     .rd-ph svg {
       width: 72px;
@@ -325,6 +378,7 @@
       position: absolute;
       top: 10px;
       left: 10px;
+      z-index: 3;
       font-weight: 800;
       font-size: 13px;
       padding: 4px 10px;

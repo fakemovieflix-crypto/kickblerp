@@ -818,10 +818,16 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
     try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   });
 
-  // UI exposes per-user cooldown controls
+  // UI exposes per-user cooldown controls and per-reward overlay position selector
   const indexHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/index.html'), 'utf8');
   assert.match(indexHtml, /id="rwUserCooldown"/);
   assert.match(indexHtml, /id="setGlobalUserCooldown"/);
+  assert.match(indexHtml, /id="rwOverlayPos"/);
+
+  const overlayHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/overlay.html'), 'utf8');
+  assert.match(overlayHtml, /rd-media-bg/);
+  assert.match(overlayHtml, /rd-media-fg/);
+  assert.match(overlayHtml, /rd-speaking/);
 
   const sounds = await (await fetch(`${baseUrl}/api/sounds`)).json();
   const soundA = sounds.sounds[0];
@@ -830,11 +836,18 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
   const rw1Res = await fetch(`${baseUrl}/api/rewards`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'Spam Sound A', cost: 100, sound_id: soundA.id, cooldown_sec: 0, user_cooldown_sec: 60 }),
+    body: JSON.stringify({ title: 'Spam Sound A', cost: 100, sound_id: soundA.id, cooldown_sec: 0, user_cooldown_sec: 60, overlay_position: 'center' }),
   });
   assert.equal(rw1Res.status, 201);
   const rw1 = (await rw1Res.json()).reward;
   assert.equal(rw1.user_cooldown_sec, 60);
+  assert.equal(rw1.overlay_position, 'center');
+  const rw1Alert = await (await fetch(`${baseUrl}/api/alerts/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rewardId: rw1.id }),
+  })).json();
+  assert.equal(rw1Alert.alert.overlayPosition, 'center');
 
   // Second reward mapped to the SAME sound A
   const rw1AliasRes = await fetch(`${baseUrl}/api/rewards`, {

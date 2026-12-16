@@ -296,6 +296,12 @@ export async function createApp({
     return db.getDemoStreamer();
   }
 
+  const VALID_OVERLAY_POSITIONS = new Set([
+    'inherit', 'bottom-left', 'bottom-right', 'bottom-center',
+    'top-left', 'top-right', 'top-center', 'center',
+  ]);
+  const cleanOverlayPos = (val) => (VALID_OVERLAY_POSITIONS.has(String(val || '').trim()) ? String(val).trim() : 'inherit');
+
   function sendJson(res, status, data, extraHeaders = {}) {
     const body = JSON.stringify(data);
     res.writeHead(status, {
@@ -1256,6 +1262,7 @@ export async function createApp({
           user_cooldown_sec: Math.max(0, Number(body.user_cooldown_sec ?? 0)),
           max_duration_sec: Number(body.max_duration_sec ?? 15),
           alert_style: body.alert_style || 'inherit',
+          overlay_position: cleanOverlayPos(body.overlay_position),
           image_url: body.image_url || '',
           is_mystery: Boolean(body.is_mystery),
           mystery_category: String(body.mystery_category || 'All'),
@@ -1271,6 +1278,7 @@ export async function createApp({
           return sendError(res, 403, 'Sound does not belong to your account.');
         }
         delete body.kick_reward_id;
+        if (body.overlay_position !== undefined) body.overlay_position = cleanOverlayPos(body.overlay_position);
         const updated = await db.updateReward(rewardId, streamer.id, body);
         if (!updated) return sendError(res, 404, 'Reward not found');
 

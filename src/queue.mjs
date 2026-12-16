@@ -203,6 +203,7 @@ export function createAlertHub(db, getKickConfig) {
       cost: finalCost,
       accentColor: reward?.background_color || '#53FC18',
       alertStyle: reward?.alert_style && reward.alert_style !== 'inherit' ? reward.alert_style : (streamer.alert_style || 'neon-card'),
+      overlayPosition: reward?.overlay_position || 'inherit',
       queueMode: streamer.queue_mode || 'queue',
       isMystery,
       comboCount,

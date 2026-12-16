@@ -308,6 +308,7 @@ function renderRewards() {
         <span class="tag ${r.is_enabled ? 'synced' : ''}">${r.is_enabled ? '● Enabled' : 'Paused'}</span>
         <span class="tag">CD: ${r.cooldown_sec}s</span>
         ${Number(r.user_cooldown_sec || 0) > 0 ? `<span class="tag">User CD: ${r.user_cooldown_sec}s</span>` : ''}
+        ${r.overlay_position && r.overlay_position !== 'inherit' ? `<span class="tag">Pos: ${escapeHtml(r.overlay_position)}</span>` : ''}
         ${r.is_mystery ? '<span class="tag">🎲 Roulette</span>' : ''}
         ${r.tts_enabled ? '<span class="tag">TTS</span>' : ''}
         ${r.chat_command ? `<span class="tag">${escapeHtml(r.chat_command)}</span>` : ''}
@@ -440,6 +441,7 @@ async function openRewardModal(reward = null, presetFile = null) {
   if ($('rwUserCooldown')) $('rwUserCooldown').value = reward?.user_cooldown_sec ?? 0;
   $('rwMaxDur').value = reward?.max_duration_sec ?? 15;
   $('rwCommand').value = reward?.chat_command || '';
+  if ($('rwOverlayPos')) $('rwOverlayPos').value = reward?.overlay_position || 'inherit';
   $('rwImageUrl').value = reward?.image_url || '';
   $('rwTtsEnabled').checked = Boolean(reward?.tts_enabled);
   $('rwUserInput').checked = Boolean(reward?.is_user_input_required);
@@ -563,6 +565,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
       user_cooldown_sec: Math.max(0, Number($('rwUserCooldown')?.value || 0)),
       max_duration_sec: Number($('rwMaxDur').value),
       chat_command: $('rwCommand').value.trim(),
+      overlay_position: $('rwOverlayPos')?.value || 'inherit',
       image_url: $('rwImageUrl').value.trim() || uploadedImageUrl,
       tts_enabled: $('rwTtsEnabled').checked,
       is_user_input_required: $('rwUserInput').checked,

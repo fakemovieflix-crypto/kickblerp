@@ -142,6 +142,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       user_cooldown_sec INTEGER DEFAULT 0,
       max_duration_sec INTEGER DEFAULT 15,
       alert_style TEXT DEFAULT 'inherit',
+      overlay_position TEXT DEFAULT 'inherit',
       image_url TEXT DEFAULT '',
       is_mystery INTEGER DEFAULT 0,
       mystery_category TEXT DEFAULT 'All',
@@ -189,6 +190,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await addColumnIfMissing('streamers', 'combo_window_sec', 'INTEGER DEFAULT 20');
   await addColumnIfMissing('streamers', 'global_user_cooldown_sec', 'INTEGER DEFAULT 0');
   await addColumnIfMissing('rewards', 'user_cooldown_sec', 'INTEGER DEFAULT 0');
+  await addColumnIfMissing('rewards', 'overlay_position', "TEXT DEFAULT 'inherit'");
   await addColumnIfMissing('rewards', 'is_mystery', 'INTEGER DEFAULT 0');
   await addColumnIfMissing('rewards', 'mystery_category', "TEXT DEFAULT 'All'");
   await addColumnIfMissing('rewards', 'tts_voice', "TEXT DEFAULT 'hi-IN-SwaraNeural'");
@@ -722,8 +724,8 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           background_color, sound_id, chat_command, tts_enabled, tts_template,
           tts_voice, tts_emotion,
           is_user_input_required, is_enabled, cooldown_sec, user_cooldown_sec, max_duration_sec,
-          alert_style, image_url, is_mystery, mystery_category, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          alert_style, overlay_position, image_url, is_mystery, mystery_category, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           reward.streamer_id,
@@ -744,6 +746,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           Math.max(0, Number(reward.user_cooldown_sec ?? 0)),
           Math.max(1, Number(reward.max_duration_sec ?? 15)),
           reward.alert_style || 'inherit',
+          reward.overlay_position || 'inherit',
           reward.image_url || '',
           reward.is_mystery ? 1 : 0,
           reward.mystery_category || 'All',
@@ -760,7 +763,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
         'sound_id', 'chat_command', 'tts_enabled', 'tts_template',
         'tts_voice', 'tts_emotion',
         'is_user_input_required', 'is_enabled', 'cooldown_sec', 'user_cooldown_sec', 'max_duration_sec',
-        'alert_style', 'image_url', 'is_mystery', 'mystery_category',
+        'alert_style', 'overlay_position', 'image_url', 'is_mystery', 'mystery_category',
       ];
       const sets = [];
       const vals = [];

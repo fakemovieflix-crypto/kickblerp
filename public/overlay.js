@@ -286,21 +286,24 @@
     return mins + ':' + (secs < 10 ? '0' : '') + secs;
   }
 
-  function resolveSlotPosition(alertStyle) {
+  function resolveSlotPosition(alert) {
     if (posOverride) return posOverride;
-    if (alertStyle === 'meme-banner') return 'top-center';
+    if (alert?.overlayPosition && alert.overlayPosition !== 'inherit') return alert.overlayPosition;
+    if (alert?.alertStyle === 'meme-banner') return 'top-center';
     return 'bottom-left';
   }
 
   function showCard(alert, durSec) {
     clearTimeout(outroTimer);
+    cardS.classList.remove('rd-speaking');
+    cardG.classList.remove('rd-speaking');
     if (alert.alertStyle === 'audio-only') {
       cardS.classList.remove('rd-in', 'rd-out', 'rd-show');
       cardG.classList.remove('rd-in', 'rd-out', 'rd-show');
       return;
     }
 
-    slot.setAttribute('data-pos', resolveSlotPosition(alert.alertStyle));
+    slot.setAttribute('data-pos', resolveSlotPosition(alert));
     root.style.setProperty('--rd-accent', alert.accentColor || '#53FC18');
 
     const isGif = Boolean(alert.imageUrl);
@@ -321,21 +324,33 @@
     card.classList.toggle('rd-minimal', isMinimal);
 
     if (isGif) {
-      const oldImg = media.querySelector('img');
-      if (oldImg) oldImg.remove();
+      media.querySelectorAll('img').forEach((node) => node.remove());
+      media.classList.remove('rd-media-loaded');
       ph.style.display = '';
       const tagEl = document.getElementById('rd-g-tag');
       if (tagEl) tagEl.textContent = /\.gif(?:$|\?)/i.test(alert.imageUrl) ? 'GIF' : 'ALERT';
 
-      const img = new Image();
-      img.alt = alert.rewardTitle || 'Alert';
+      const imgBg = new Image();
+      imgBg.className = 'rd-media-bg';
+      imgBg.alt = '';
+      const imgFg = new Image();
+      imgFg.className = 'rd-media-fg';
+      imgFg.alt = alert.rewardTitle || 'Alert';
       loadImageWithCache(
         alert.imageUrl,
-        img,
-        () => { ph.style.display = 'none'; },
-        () => { img.remove(); ph.style.display = ''; }
+        imgFg,
+        () => {
+          imgBg.src = imgFg.src;
+          media.classList.add('rd-media-loaded');
+        },
+        () => {
+          imgBg.remove();
+          imgFg.remove();
+          media.classList.remove('rd-media-loaded');
+        }
       );
-      media.insertBefore(img, media.firstChild);
+      media.insertBefore(imgFg, media.firstChild);
+      media.insertBefore(imgBg, media.firstChild);
 
       document.getElementById('rd-g-who').textContent = who;
       document.getElementById('rd-g-name').textContent = alert.rewardTitle || alert.soundTitle || 'Alert';
@@ -370,6 +385,7 @@
   function hideCards() {
     clearTimeout(outroTimer);
     [cardS, cardG].forEach((card) => {
+      card.classList.remove('rd-speaking');
       if (!card.classList.contains('rd-show')) return;
       card.classList.remove('rd-in');
       card.classList.add('rd-out');
@@ -387,6 +403,8 @@
         if (done) return;
         done = true;
         clearTimeout(safety);
+        cardS.classList.remove('rd-speaking');
+        cardG.classList.remove('rd-speaking');
         resolve();
       };
       const safety = setTimeout(finish, 15000);
@@ -396,6 +414,9 @@
         utt.rate = Math.min(2, Math.max(0.6, Number(rate || 1.0)));
         utt.onend = finish;
         utt.onerror = finish;
+        [cardS, cardG].forEach((card) => {
+          if (card.classList.contains('rd-show')) card.classList.add('rd-speaking');
+        });
         window.speechSynthesis.speak(utt);
       } catch {
         finish();
