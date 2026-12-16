@@ -197,6 +197,7 @@ async function loadBootstrap() {
   $('setAlertStyle').value = st.alert_style || 'neon-card';
   $('setQueueMode').value = st.queue_mode || 'queue';
   $('setGlobalCooldown').value = st.global_cooldown_sec ?? 2;
+  if ($('setGlobalUserCooldown')) $('setGlobalUserCooldown').value = st.global_user_cooldown_sec ?? 0;
   $('setTtsRate').value = st.tts_rate ?? 1.0;
   $('setComboEnabled').checked = st.combo_enabled !== false;
   $('setComboWindow').value = st.combo_window_sec ?? 20;
@@ -306,6 +307,7 @@ function renderRewards() {
       <div class="meta-row">
         <span class="tag ${r.is_enabled ? 'synced' : ''}">${r.is_enabled ? '● Enabled' : 'Paused'}</span>
         <span class="tag">CD: ${r.cooldown_sec}s</span>
+        ${Number(r.user_cooldown_sec || 0) > 0 ? `<span class="tag">User CD: ${r.user_cooldown_sec}s</span>` : ''}
         ${r.is_mystery ? '<span class="tag">🎲 Roulette</span>' : ''}
         ${r.tts_enabled ? '<span class="tag">TTS</span>' : ''}
         ${r.chat_command ? `<span class="tag">${escapeHtml(r.chat_command)}</span>` : ''}
@@ -435,6 +437,7 @@ async function openRewardModal(reward = null, presetFile = null) {
   $('rwDesc').value = reward?.description || '';
   $('rwColor').value = reward?.background_color || '#53FC18';
   $('rwCooldown').value = reward?.cooldown_sec ?? 5;
+  if ($('rwUserCooldown')) $('rwUserCooldown').value = reward?.user_cooldown_sec ?? 0;
   $('rwMaxDur').value = reward?.max_duration_sec ?? 15;
   $('rwCommand').value = reward?.chat_command || '';
   $('rwImageUrl').value = reward?.image_url || '';
@@ -557,6 +560,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
       description: $('rwDesc').value.trim(),
       background_color: $('rwColor').value,
       cooldown_sec: Number($('rwCooldown').value),
+      user_cooldown_sec: Math.max(0, Number($('rwUserCooldown')?.value || 0)),
       max_duration_sec: Number($('rwMaxDur').value),
       chat_command: $('rwCommand').value.trim(),
       image_url: $('rwImageUrl').value.trim() || uploadedImageUrl,
@@ -1233,6 +1237,7 @@ $('overlaySettingsForm').addEventListener('submit', async (e) => {
       alert_style: $('setAlertStyle').value,
       queue_mode: $('setQueueMode').value,
       global_cooldown_sec: Number($('setGlobalCooldown').value),
+      global_user_cooldown_sec: Math.max(0, Number($('setGlobalUserCooldown')?.value || 0)),
       tts_rate: Number($('setTtsRate').value),
       combo_enabled: $('setComboEnabled').checked ? 1 : 0,
       combo_window_sec: Number($('setComboWindow').value),

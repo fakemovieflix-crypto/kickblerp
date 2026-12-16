@@ -667,6 +667,7 @@ export async function createApp({
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
       global_cooldown_sec: streamer.global_cooldown_sec,
+      global_user_cooldown_sec: streamer.global_user_cooldown_sec ?? 0,
       queue_mode: streamer.queue_mode,
       alert_style: streamer.alert_style,
       tts_voice: streamer.tts_voice,
@@ -1252,6 +1253,7 @@ export async function createApp({
           is_user_input_required: Boolean(body.is_user_input_required),
           is_enabled: body.is_enabled !== false,
           cooldown_sec: Number(body.cooldown_sec ?? 5),
+          user_cooldown_sec: Math.max(0, Number(body.user_cooldown_sec ?? 0)),
           max_duration_sec: Number(body.max_duration_sec ?? 15),
           alert_style: body.alert_style || 'inherit',
           image_url: body.image_url || '',
@@ -1399,6 +1401,7 @@ export async function createApp({
           streamer,
           reward,
           sound,
+          redeemerId: body.userId ? String(body.userId) : '',
           redeemerUsername: body.username || streamer.username || 'KickViewer',
           userInput: body.userInput || '',
           cost: reward?.cost || 0,
@@ -1494,9 +1497,11 @@ export async function createApp({
             const reward = await db.findRewardByChatCommand(streamer.id, firstWord);
             if (reward) {
               const sender = payload?.sender?.username || 'KickChatter';
+              const senderId = payload?.sender?.user_id ? String(payload.sender.user_id) : '';
               const result = await hub.dispatchSoundAlert({
                 streamer,
                 reward,
+                redeemerId: senderId,
                 redeemerUsername: sender,
                 userInput: rest,
                 cost: 0,

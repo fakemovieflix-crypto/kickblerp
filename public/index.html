@@ -203,6 +203,10 @@
                   <input id="setGlobalCooldown" type="number" min="0" max="300" />
                 </label>
                 <label>
+                  <span>Per-User Sound Cooldown (sec)</span>
+                  <input id="setGlobalUserCooldown" type="number" min="0" max="86400" value="0" title="Minimum seconds the same viewer must wait to redeem the same sound again across all rewards" />
+                </label>
+                <label>
                   <span>TTS Speed (0.7 - 1.6)</span>
                   <input id="setTtsRate" type="number" min="0.6" max="2" step="0.1" />
                 </label>
@@ -427,6 +431,10 @@
         <label>
           <span>Cooldown (seconds)</span>
           <input id="rwCooldown" type="number" min="0" value="5" />
+        </label>
+        <label>
+          <span>Per-User Cooldown (sec)</span>
+          <input id="rwUserCooldown" type="number" min="0" max="86400" value="0" title="Seconds the same user must wait before redeeming this same sound again (0 = off)" />
         </label>
         <label>
           <span>Max Clip Length (sec)</span>

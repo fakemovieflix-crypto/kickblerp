@@ -785,3 +785,175 @@ test('R2 media proxy caches hot sounds, serves 206 ranges, and sustains burst so
   const goneRes = await fetch(`${baseUrl}${sound.audio_url}`);
   assert.equal(goneRes.status, 404);
 });
+
+test('Per-user sound cooldown prevents repeat spam by the same viewer while allowing others', async (t) => {
+  const tmpDir = makeTempDir();
+  const prevSkip = process.env.KICK_SKIP_WEBHOOK_VERIFY;
+  process.env.KICK_SKIP_WEBHOOK_VERIFY = '1';
+
+  const rejectedKickRedemptions = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.startsWith('https://api.kick.com/public/v1/channels/rewards/redemptions/reject')) {
+      rejectedKickRedemptions.push(JSON.parse(init.body || '{}'));
+      return Response.json({ ok: true });
+    }
+    if (target.startsWith('https://api.kick.com/public/v1/channels/rewards/redemptions/accept')) {
+      return Response.json({ ok: true });
+    }
+    return origFetch(url, init);
+  };
+
+  const app = await createApp({ dataDir: tmpDir, enablePoller: false, port: 0 });
+  await listenTestServer(app.server);
+  const addr = app.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  t.after(async () => {
+    globalThis.fetch = origFetch;
+    if (prevSkip === undefined) delete process.env.KICK_SKIP_WEBHOOK_VERIFY;
+    else process.env.KICK_SKIP_WEBHOOK_VERIFY = prevSkip;
+    await app.close();
+    try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+  });
+
+  // UI exposes per-user cooldown controls
+  const indexHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/index.html'), 'utf8');
+  assert.match(indexHtml, /id="rwUserCooldown"/);
+  assert.match(indexHtml, /id="setGlobalUserCooldown"/);
+
+  const sounds = await (await fetch(`${baseUrl}/api/sounds`)).json();
+  const soundA = sounds.sounds[0];
+  const soundB = sounds.sounds[1];
+
+  const rw1Res = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Spam Sound A', cost: 100, sound_id: soundA.id, cooldown_sec: 0, user_cooldown_sec: 60 }),
+  });
+  assert.equal(rw1Res.status, 201);
+  const rw1 = (await rw1Res.json()).reward;
+  assert.equal(rw1.user_cooldown_sec, 60);
+
+  // Second reward mapped to the SAME sound A
+  const rw1AliasRes = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Alias Sound A', cost: 100, sound_id: soundA.id, cooldown_sec: 0, user_cooldown_sec: 60 }),
+  });
+  const rw1Alias = (await rw1AliasRes.json()).reward;
+
+  // Reward mapped to a DIFFERENT sound B
+  const rw2Res = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Different Sound B', cost: 100, sound_id: soundB.id, cooldown_sec: 0, user_cooldown_sec: 60 }),
+  });
+  const rw2 = (await rw2Res.json()).reward;
+
+  const kickStreamer = await app.db.upsertKickStreamer({
+    kickUserId: '555666',
+    username: 'CooldownStreamer',
+    slug: 'cooldownstreamer',
+    avatarUrl: '',
+    accessToken: 'fake-access',
+    refreshToken: '',
+    expiresIn: 3600,
+  });
+  await app.db.updateStreamerSettings(kickStreamer.id, { global_cooldown_sec: 0, auto_accept_redemptions: 1 });
+  const kickRw1 = await app.db.createReward({
+    streamer_id: kickStreamer.id,
+    kick_reward_id: 'kr-spam-1',
+    title: 'Kick Spam A',
+    cost: 100,
+    sound_id: soundA.id,
+    cooldown_sec: 0,
+    user_cooldown_sec: 60,
+  });
+  const kickRw1Alias = await app.db.createReward({
+    streamer_id: kickStreamer.id,
+    kick_reward_id: 'kr-spam-alias',
+    title: 'Kick Alias A',
+    cost: 100,
+    sound_id: soundA.id,
+    cooldown_sec: 0,
+    user_cooldown_sec: 60,
+  });
+  const kickRw2 = await app.db.createReward({
+    streamer_id: kickStreamer.id,
+    kick_reward_id: 'kr-spam-2',
+    title: 'Kick Sound B',
+    cost: 100,
+    sound_id: soundB.id,
+    cooldown_sec: 0,
+    user_cooldown_sec: 60,
+  });
+
+  // 1. Pranit27 redeems Sound A -> succeeds
+  const first = await app.hub.processKickRedemptionEvent(kickStreamer, {
+    id: 'red-spam-1',
+    status: 'pending',
+    reward: { id: kickRw1.kick_reward_id, title: kickRw1.title, cost: 100 },
+    redeemer: { user_id: 101, username: 'Pranit27' },
+  }, 'kick_webhook');
+  assert.equal(first.triggered, true);
+
+  // 2. Pranit27 immediately spams Sound A again -> blocked AND rejected on Kick + marked processed
+  const repeat = await app.hub.processKickRedemptionEvent(kickStreamer, {
+    id: 'red-spam-2',
+    status: 'pending',
+    reward: { id: kickRw1.kick_reward_id, title: kickRw1.title, cost: 100 },
+    redeemer: { user_id: 101, username: 'Pranit27' },
+  }, 'kick_webhook');
+  assert.equal(repeat.triggered, false);
+  assert.match(repeat.reason, /Per-user cooldown active/);
+  assert.equal(rejectedKickRedemptions.length, 1);
+  assert.deepEqual(rejectedKickRedemptions[0], { ids: ['red-spam-2'] });
+
+  // Polling the same blocked redemption later skips cleanly instead of replaying
+  const repoll = await app.hub.processKickRedemptionEvent(kickStreamer, {
+    id: 'red-spam-2',
+    status: 'pending',
+    reward: { id: kickRw1.kick_reward_id, title: kickRw1.title, cost: 100 },
+    redeemer: { user_id: 101, username: 'Pranit27' },
+  }, 'kick_poll');
+  assert.equal(repoll.skipped, true);
+
+  // 3. Pranit27 tries another reward sharing the SAME sound A -> also blocked!
+  const aliasRepeat = await app.hub.processKickRedemptionEvent(kickStreamer, {
+    id: 'red-spam-3',
+    status: 'pending',
+    reward: { id: kickRw1Alias.kick_reward_id, title: kickRw1Alias.title, cost: 100 },
+    redeemer: { user_id: 101, username: 'Pranit27' },
+  }, 'kick_webhook');
+  assert.equal(aliasRepeat.triggered, false);
+
+  // 4. Another viewer (OtherViewer) CAN redeem Sound A immediately!
+  const otherViewer = await app.hub.processKickRedemptionEvent(kickStreamer, {
+    id: 'red-other-1',
+    status: 'pending',
+    reward: { id: kickRw1.kick_reward_id, title: kickRw1.title, cost: 100 },
+    redeemer: { user_id: 202, username: 'OtherViewer' },
+  }, 'kick_webhook');
+  assert.equal(otherViewer.triggered, true);
+
+  // 5. Pranit27 CAN redeem a DIFFERENT sound B immediately!
+  const diffSound = await app.hub.processKickRedemptionEvent(kickStreamer, {
+    id: 'red-diff-1',
+    status: 'pending',
+    reward: { id: kickRw2.kick_reward_id, title: kickRw2.title, cost: 100 },
+    redeemer: { user_id: 101, username: 'Pranit27' },
+  }, 'kick_webhook');
+  assert.equal(diffSound.triggered, true);
+  assert.ok(rw1Alias.id && rw2.id);
+
+  // 6. Global per-user sound cooldown applies across rewards even when reward.user_cooldown_sec is 0
+  await fetch(`${baseUrl}/api/streamer/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ global_user_cooldown_sec: 45 }),
+  });
+  const meAfter = await (await fetch(`${baseUrl}/api/me`)).json();
+  assert.equal(meAfter.streamer.global_user_cooldown_sec, 45);
+});
