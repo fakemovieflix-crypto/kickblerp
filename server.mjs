@@ -1808,33 +1808,6 @@ export async function createApp({
         return sendJson(res, 200, { ok: true, ...state });
       }
 
-      // Redemptions history & manual accept/reject
-      if (method === 'GET' && pathname === '/api/redemptions') {
-        const streamer = await getCurrentStreamer(req, reqUser);
-        return sendJson(res, 200, { redemptions: await db.listRedemptions(streamer.id, 60) });
-      }
-
-      if (method === 'POST' && pathname.startsWith('/api/redemptions/') && pathname.endsWith('/action')) {
-        const streamer = await getCurrentStreamer(req, reqUser);
-        const id = pathname.slice('/api/redemptions/'.length, -'/action'.length);
-        const body = await readJsonBody(req);
-        const action = body.action === 'reject' ? 'rejected' : 'accepted';
-        const row = await db.updateRedemptionStatus(id, streamer.id, action);
-        if (!row) return sendError(res, 404, 'Redemption not found');
-
-        if (row.kick_redemption_id && streamer.access_token && !streamer.is_demo) {
-          try {
-            const cfg = await getKickConfig(req);
-            const token = await getValidStreamerToken(db, streamer, cfg);
-            if (action === 'accepted') await acceptKickRedemption(token, row.kick_redemption_id);
-            else await rejectKickRedemption(token, row.kick_redemption_id);
-          } catch {
-            // Non-fatal if already resolved on Kick
-          }
-        }
-        return sendJson(res, 200, { redemption: row });
-      }
-
       // Public Viewer Soundboard API
       if (method === 'GET' && pathname.startsWith('/api/public/board/')) {
         const slug = decodeURIComponent(pathname.slice('/api/public/board/'.length));
@@ -1857,28 +1830,6 @@ export async function createApp({
           })),
           sounds: allowed.filter((s) => s.streamer_id === streamer.id).map(({ id, title, audio_url, image_url }) => ({ id, title, audio_url, image_url })),
         });
-      }
-
-      // SSE Stream for Dashboard
-      if (method === 'GET' && pathname === '/api/dashboard/events') {
-        const streamer = await getCurrentStreamer(req, reqUser);
-        req.setTimeout(0);
-        res.setTimeout(0);
-        res.writeHead(200, {
-          'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache, no-transform',
-          Connection: 'keep-alive',
-        });
-        hub.addDashboardClient(streamer.id, res);
-        const recheck = setInterval(async () => {
-          try {
-            if ((reqUser && !(await getAuthenticatedUser(req))) ||
-                (!reqUser && !(await isAuthorizedDashboard(req, null, !production && await getHasAnyUsers())))) res.end();
-          } catch { res.end(); }
-        }, 15000);
-        recheck.unref();
-        res.once('close', () => clearInterval(recheck));
-        return;
       }
 
       // SSE Stream for OBS Browser Source Overlay

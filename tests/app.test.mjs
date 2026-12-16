@@ -733,13 +733,15 @@ test('R2 media proxy caches hot sounds, serves 206 ranges, and sustains burst so
   }
   assert.equal(r2GetCalls, 1);
 
-  // Trim number inputs must use step="any" and sound upload/drop must live inside Rewards (Unlimited Sound tab removed)
+  // Trim number inputs must use step="any" and sound upload/drop must live inside Rewards (Unlimited Sound & Live Redemption tabs removed)
   const indexHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/index.html'), 'utf8');
   assert.match(indexHtml, /id="trimStartNum"[^>]*step="any"/);
   assert.match(indexHtml, /id="trimEndNum"[^>]*step="any"/);
-  assert.equal(/id="tab-sounds"|data-tab="sounds"|id="uploadModal"|id="urlModal"/.test(indexHtml), false);
+  assert.equal(/id="tab-sounds"|data-tab="sounds"|id="uploadModal"|id="urlModal"|id="tab-activity"|data-tab="activity"|id="activityList"|id="btnSimulateRedeem"/.test(indexHtml), false);
   assert.match(indexHtml, /id="tab-rewards"[\s\S]*id="dropZone"/);
   assert.match(indexHtml, /id="rewardModal"[\s\S]*id="rwSoundDropZone"[\s\S]*id="rwAudioFile"[\s\S]*id="trimBox"/);
+  assert.equal((await fetch(`${baseUrl}/api/redemptions`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/dashboard/events`)).status, 404);
 
   // Burst dispatch 10 concurrent sound alerts with overlap queue mode
   const me = await (await fetch(`${baseUrl}/api/me`)).json();

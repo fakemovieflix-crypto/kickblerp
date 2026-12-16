@@ -2,7 +2,6 @@ const state = {
   me: null,
   rewards: [],
   sounds: [],
-  redemptions: [],
   previewAudio: null,
   previewSoundOn: false,
   rewardView: 'grid',
@@ -62,10 +61,6 @@ const TAB_META = {
   overlay: {
     title: 'OBS Browser Source & Alert Style',
     sub: 'Download your local OBS file (no ngrok warning), manage the live alert queue, and customize Combo & Alert styles.',
-  },
-  activity: {
-    title: 'Live Redemption Feed',
-    sub: 'Every Kick channel point redemption, Mystery Box roll, and test alert appears here in real time.',
   },
   guide: {
     title: 'Kick & Hosting Guide',
@@ -338,7 +333,6 @@ function renderRewards() {
         }),
       });
       showNotice(`Fired "${r.title}" to OBS (${res.overlayClients} overlay connected).`);
-      loadActivity();
     });
   });
 
@@ -1280,7 +1274,6 @@ async function fireQuickTest() {
     body: JSON.stringify(r ? { rewardId: r.id, userInput: r.tts_enabled ? 'Testing KickBlerp live!' : '' } : { soundId: s?.id }),
   });
   showNotice(`Test alert fired! (${res.overlayClients} OBS overlay connected)`);
-  loadActivity();
 }
 $('btnQuickTest').addEventListener('click', fireQuickTest);
 $('btnPreviewAlert').addEventListener('click', fireQuickTest);
@@ -1292,62 +1285,6 @@ $('btnTogglePreviewSound').addEventListener('click', () => {
     $('overlayPreviewFrame').src = `/overlay/${state.me.streamer.overlay_key}?preview=1${state.previewSoundOn ? '&sound=1' : ''}`;
   }
 });
-
-$('btnSimulateRedeem').addEventListener('click', async () => {
-  const r = state.rewards[0];
-  if (!r) return showNotice('Create a reward first to simulate a viewer redemption.', true);
-  await api('/api/alerts/test', {
-    method: 'POST',
-    body: JSON.stringify({
-      rewardId: r.id,
-      username: 'KickViewer99',
-      userInput: r.tts_enabled ? 'W stream!! Shoutout from Kick chat!' : '',
-      source: 'kick_webhook',
-    }),
-  });
-  loadActivity();
-});
-
-// Activity Feed
-async function loadActivity() {
-  const data = await api('/api/redemptions');
-  state.redemptions = data.redemptions || [];
-  const list = $('activityList');
-  if (!state.redemptions.length) {
-    list.innerHTML = `<div class="panel-card">No redemptions yet. Click <strong>Test OBS</strong> or <strong>Simulate Viewer Redeem</strong>!</div>`;
-    return;
-  }
-  list.innerHTML = state.redemptions.map((item) => `
-    <div class="activity-item">
-      <div>
-        <strong>${escapeHtml(item.redeemer_username)}</strong> redeemed
-        <strong>${escapeHtml(item.reward_title)}</strong>
-        ${item.cost ? `<span class="cost-pill">${item.cost} pts</span>` : ''}
-        <div class="card-sub">${new Date(item.created_at).toLocaleTimeString()} · ${escapeHtml(item.source)} · Status: ${escapeHtml(item.status)}${item.user_input ? ` · "${escapeHtml(item.user_input)}"` : ''}</div>
-      </div>
-      <div class="btn-group">
-        <button class="btn btn-ghost btn-sm" data-replay="${escapeHtml(item.id)}">Replay in OBS</button>
-      </div>
-    </div>
-  `).join('');
-
-  list.querySelectorAll('[data-replay]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const item = state.redemptions.find((x) => x.id === btn.dataset.replay);
-      if (!item) return;
-      await api('/api/alerts/test', {
-        method: 'POST',
-        body: JSON.stringify({
-          rewardId: item.reward_id || undefined,
-          soundId: item.sound_id || undefined,
-          username: item.redeemer_username,
-          userInput: item.user_input,
-        }),
-      });
-      showNotice('Replayed alert in OBS!');
-    });
-  });
-}
 
 // Kick App Settings & Sync
 $('btnKickSettings').addEventListener('click', () => $('kickConfigModal').showModal());
@@ -1458,45 +1395,9 @@ $('channelSwitcher').addEventListener('change', async () => {
     body: JSON.stringify({ streamerId: val }),
   });
   await loadBootstrap();
-  await Promise.all([loadSounds(), loadRewards(), loadActivity()]);
+  await Promise.all([loadSounds(), loadRewards()]);
   showNotice(`Switched to channel: ${state.me.streamer.username}`);
 });
-
-// Live SSE updates for Dashboard
-function connectDashboardEvents() {
-  const es = new EventSource('/api/dashboard/events');
-  let syncTimer = null;
-  let syncBusy = false;
-  let syncPending = false;
-  async function flushDashboardSync() {
-    if (syncBusy) {
-      syncPending = true;
-      return;
-    }
-    syncBusy = true;
-    try {
-      await Promise.all([loadActivity(), loadBootstrap()]);
-    } finally {
-      syncBusy = false;
-      if (syncPending) {
-        syncPending = false;
-        syncTimer = setTimeout(flushDashboardSync, 350);
-      }
-    }
-  }
-  function scheduleDashboardSync() {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(flushDashboardSync, 350);
-  }
-  es.addEventListener('hello', () => {
-    if (state.me?.streamer) updateConnectionLogo(Boolean(state.me.streamer.kick_connected));
-  });
-  es.addEventListener('error', () => {
-    updateConnectionLogo(false);
-  });
-  es.addEventListener('redemption', scheduleDashboardSync);
-  es.addEventListener('control', () => loadBootstrap());
-}
 
 (async function init() {
   const params = new URLSearchParams(window.location.search);
@@ -1519,7 +1420,8 @@ function connectDashboardEvents() {
   }
 
   await loadBootstrap();
-  await Promise.all([loadSounds(), loadRewards(), loadActivity()]);
-  connectDashboardEvents();
-  setInterval(loadBootstrap, 15000);
+  await Promise.all([loadSounds(), loadRewards()]);
+  setInterval(() => {
+    if (!document.hidden) loadBootstrap();
+  }, 30000);
 })();

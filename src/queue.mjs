@@ -9,7 +9,6 @@ import {
 export function createAlertHub(db, getKickConfig) {
   // Map<streamerId, Set<http.ServerResponse>>
   const overlayClients = new Map();
-  const dashboardClients = new Map();
   // Map<key, lastTriggeredMs>
   const cooldowns = new Map();
   // Map<streamerId, { paused: boolean }>
@@ -168,26 +167,26 @@ export function createAlertHub(db, getKickConfig) {
       emitSse(overlayClients, streamer.id, 'alert', alertPayload);
     }
 
+    const redemptionEntry = {
+      id: redemptionId,
+      streamer_id: streamer.id,
+      kick_redemption_id: kickRedemptionId,
+      reward_id: reward?.id || null,
+      reward_title: rewardTitle,
+      sound_id: resolvedSound?.id || null,
+      sound_title: soundTitle,
+      redeemer_username: redeemerUsername,
+      user_input: userInput,
+      cost: finalCost,
+      status: 'accepted',
+      source,
+      created_at: createdAt,
+    };
+
     const [redemption] = await Promise.all([
-      db.recordRedemption({
-        id: redemptionId,
-        streamer_id: streamer.id,
-        kick_redemption_id: kickRedemptionId,
-        reward_id: reward?.id || null,
-        reward_title: rewardTitle,
-        sound_id: resolvedSound?.id || null,
-        sound_title: soundTitle,
-        redeemer_username: redeemerUsername,
-        user_input: userInput,
-        cost: finalCost,
-        status: 'accepted',
-        source,
-        created_at: createdAt,
-      }),
+      kickRedemptionId ? db.recordRedemption(redemptionEntry) : Promise.resolve(redemptionEntry),
       resolvedSound?.id ? db.incrementSoundPlay(resolvedSound.id) : Promise.resolve(),
     ]);
-
-    emitSse(dashboardClients, streamer.id, 'redemption', { redemption, alert: alertPayload });
 
     return {
       triggered: true,
@@ -202,7 +201,6 @@ export function createAlertHub(db, getKickConfig) {
     if (action === 'pause') state.paused = true;
     if (action === 'resume') state.paused = false;
     emitSse(overlayClients, streamerId, 'control', { action, paused: state.paused });
-    emitSse(dashboardClients, streamerId, 'control', { action, paused: state.paused });
     return { paused: state.paused };
   }
 
@@ -305,14 +303,12 @@ export function createAlertHub(db, getKickConfig) {
   }
 
   let heartbeatTimer = setInterval(() => {
-    for (const map of [overlayClients, dashboardClients]) {
-      for (const set of map.values()) {
-        for (const res of set) {
-          try {
-            res.write(': ping\n\n');
-          } catch {
-            set.delete(res);
-          }
+    for (const set of overlayClients.values()) {
+      for (const res of set) {
+        try {
+          res.write(': ping\n\n');
+        } catch {
+          set.delete(res);
         }
       }
     }
@@ -333,11 +329,6 @@ export function createAlertHub(db, getKickConfig) {
   return {
     addOverlayClient: (streamerId, res, isPreview = false) => {
       addSseClient(overlayClients, streamerId, res, { isPreview });
-      const st = getState(streamerId);
-      res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused })}\n\n`);
-    },
-    addDashboardClient: (streamerId, res) => {
-      addSseClient(dashboardClients, streamerId, res);
       const st = getState(streamerId);
       res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused })}\n\n`);
     },
