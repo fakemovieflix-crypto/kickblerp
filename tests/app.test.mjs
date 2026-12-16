@@ -743,8 +743,18 @@ test('R2 media proxy caches hot sounds, serves 206 ranges, and sustains burst so
   assert.equal((await fetch(`${baseUrl}/api/redemptions`)).status, 404);
   assert.equal((await fetch(`${baseUrl}/api/dashboard/events`)).status, 404);
 
-  // Burst dispatch 10 concurrent sound alerts with overlap queue mode
+  // Live overlay & downloaded OBS HTML serve the optimized Sound + GIF Redemption Overlay
   const me = await (await fetch(`${baseUrl}/api/me`)).json();
+  const overlayHtml = await (await fetch(`${baseUrl}/overlay/${me.streamer.overlay_key}`)).text();
+  assert.match(overlayHtml, /id="rd-sound"/);
+  assert.match(overlayHtml, /id="rd-gif"/);
+  assert.match(overlayHtml, /id="rd-wave"/);
+  const localObsHtml = await (await fetch(`${baseUrl}/api/streamer/obs-local-file`)).text();
+  assert.match(localObsHtml, /__KB_OBS_CONFIG/);
+  assert.match(localObsHtml, /id="rd-sound"/);
+  assert.match(localObsHtml, /id="rd-gif"/);
+
+  // Burst dispatch 10 concurrent sound alerts with overlap queue mode
   await app.db.updateStreamerSettings(me.streamer.id, { queue_mode: 'overlap', global_cooldown_sec: 0 });
   const rwRes = await fetch(`${baseUrl}/api/rewards`, {
     method: 'POST',

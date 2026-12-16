@@ -1,17 +1,46 @@
 (function () {
+  const localCfg = window.__KB_OBS_CONFIG || null;
+  const BASE_URL = localCfg?.baseUrl || '';
+  const NGROK_HEADERS = localCfg?.ngrokHeaders || null;
   const parts = window.location.pathname.split('/').filter(Boolean);
-  const overlayKey = parts[1] || '';
+  const overlayKey = localCfg?.overlayKey || parts[1] || '';
   const searchParams = new URLSearchParams(window.location.search);
   const isPreview = searchParams.get('preview') === '1';
   const isMutedPreview = isPreview && searchParams.get('sound') !== '1';
+  const posOverride = searchParams.get('pos') || '';
 
-  const stage = document.getElementById('stage');
-  const card = document.getElementById('alertCard');
-  const thumb = document.getElementById('alertThumb');
-  const headline = document.getElementById('alertHeadline');
-  const sub = document.getElementById('alertSub');
-  const ttsEl = document.getElementById('alertTts');
+  function resolveMediaUrl(urlPath) {
+    if (!urlPath) return '';
+    return urlPath.startsWith('http') ? urlPath : (BASE_URL + urlPath);
+  }
+
+  const root = document.getElementById('rd-root');
+  const slot = document.getElementById('rd-slot');
+  const cardS = document.getElementById('rd-sound');
+  const cardG = document.getElementById('rd-gif');
+  const media = document.getElementById('rd-media');
+  const ph = document.getElementById('rd-ph');
+  const wave = document.getElementById('rd-wave');
   const unlockBtn = document.getElementById('unlockBtn');
+
+  if (isPreview && window.location.hash !== '#obs') {
+    root.classList.add('rd-preview');
+  }
+  if (posOverride) {
+    slot.setAttribute('data-pos', posOverride);
+  }
+
+  // Build GPU-friendly waveform bars once
+  const WAVE_BAR_COUNT = 36;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < WAVE_BAR_COUNT; i++) {
+    const b = document.createElement('b');
+    b.style.setProperty('--h', (0.25 + Math.random() * 0.75).toFixed(2));
+    b.style.setProperty('--s', (0.28 + Math.random() * 0.4).toFixed(2) + 's');
+    b.style.setProperty('--d', (-Math.random()).toFixed(2) + 's');
+    frag.appendChild(b);
+  }
+  wave.appendChild(frag);
 
   const MAX_CACHED_MEDIA = 48;
   const MAX_OVERLAP_VOICES = 12;
@@ -26,6 +55,8 @@
   let paused = false;
   let activeQueueStop = null;
   let currentTimer = null;
+  let outroTimer = null;
+  let overlapHideTimer = null;
 
   function getAudioContext() {
     if (sharedAudioCtx) return sharedAudioCtx;
@@ -72,7 +103,8 @@
     return entry;
   }
 
-  async function loadAudioEntry(url) {
+  async function loadAudioEntry(urlPath) {
+    const url = resolveMediaUrl(urlPath);
     if (!url) return null;
     const cached = getCachedMedia(url);
     if (cached) return cached;
@@ -80,7 +112,10 @@
 
     const pending = (async () => {
       try {
-        const res = await fetch(url, { cache: 'force-cache' });
+        const fetchOpts = NGROK_HEADERS && (!BASE_URL || url.startsWith(BASE_URL))
+          ? { headers: NGROK_HEADERS, cache: 'force-cache' }
+          : { cache: 'force-cache' };
+        const res = await fetch(url, fetchOpts);
         if (!res.ok) return null;
         const blob = await res.blob();
         const blobUrl = URL.createObjectURL(blob);
@@ -103,13 +138,44 @@
     return pending;
   }
 
+  function loadImageWithCache(urlPath, imgEl, onReady, onFail) {
+    const url = resolveMediaUrl(urlPath);
+    if (!url) return;
+    if (NGROK_HEADERS && (!BASE_URL || url.startsWith(BASE_URL))) {
+      const cached = getCachedMedia('img:' + url);
+      if (cached?.blobUrl) {
+        imgEl.onload = onReady;
+        imgEl.onerror = onFail;
+        imgEl.src = cached.blobUrl;
+        return;
+      }
+      fetch(url, { headers: NGROK_HEADERS, cache: 'force-cache' })
+        .then((res) => (res.ok ? res.blob() : Promise.reject()))
+        .then((blob) => {
+          const entry = setCachedMedia('img:' + url, { blobUrl: URL.createObjectURL(blob) });
+          imgEl.onload = onReady;
+          imgEl.onerror = onFail;
+          imgEl.src = entry.blobUrl;
+        })
+        .catch(() => {
+          imgEl.onload = onReady;
+          imgEl.onerror = onFail;
+          imgEl.src = url;
+        });
+      return;
+    }
+    imgEl.onload = onReady;
+    imgEl.onerror = onFail;
+    imgEl.src = url;
+  }
+
   function warmAlertMedia(alert) {
     if (alert?.audioUrl && !isMutedPreview) {
       loadAudioEntry(alert.audioUrl);
     }
-    if (alert?.imageUrl) {
+    if (alert?.imageUrl && !(NGROK_HEADERS && (!BASE_URL || resolveMediaUrl(alert.imageUrl).startsWith(BASE_URL)))) {
       const img = new Image();
-      img.src = alert.imageUrl;
+      img.src = resolveMediaUrl(alert.imageUrl);
     }
   }
 
@@ -125,7 +191,7 @@
     }
   }
 
-  function startSoundPlayback(audioUrl, volume, onEnded) {
+  function startSoundPlayback(audioUrl, volume, onEnded, onDuration) {
     let stopped = false;
     const finishOnce = () => {
       if (stopped) return;
@@ -152,6 +218,9 @@
     (async () => {
       const entry = await loadAudioEntry(audioUrl);
       if (stopped) return;
+      if (entry?.audioBuffer?.duration && onDuration) {
+        onDuration(entry.audioBuffer.duration);
+      }
       const ctx = await ensureAudioUnlocked();
       if (stopped) return;
 
@@ -182,6 +251,11 @@
 
       const audio = new Audio(entry?.blobUrl || audioUrl);
       audio.volume = Math.min(1, Math.max(0, Number(volume ?? 0.85)));
+      if (onDuration) {
+        audio.addEventListener('loadedmetadata', () => {
+          if (Number.isFinite(audio.duration) && audio.duration > 0) onDuration(audio.duration);
+        }, { once: true });
+      }
       voiceStop = () => {
         audio.pause();
         audio.removeAttribute('src');
@@ -205,32 +279,104 @@
     return voice.stop;
   }
 
-  function showCard(alert) {
-    const isHot = Number(alert.comboCount || 1) >= 3;
-    stage.className = `stage style-${alert.alertStyle || 'neon-card'}`;
-    card.className = `alert-card style-${alert.alertStyle || 'neon-card'}${isHot ? ' hot-combo' : ''} visible`;
-    card.style.setProperty('--accent', alert.accentColor || '#53FC18');
+  function fmtSeconds(s) {
+    const rounded = Math.max(1, Math.round(Number(s || 0)));
+    const mins = Math.floor(rounded / 60);
+    const secs = rounded % 60;
+    return mins + ':' + (secs < 10 ? '0' : '') + secs;
+  }
 
-    if (alert.imageUrl) {
-      thumb.innerHTML = `<img src="${escapeHtml(alert.imageUrl)}" alt="" style="width:100%;height:100%;border-radius:12px;object-fit:cover;" />`;
-    } else {
-      thumb.textContent = alert.isMystery ? '🎲' : '🔊';
+  function resolveSlotPosition(alertStyle) {
+    if (posOverride) return posOverride;
+    if (alertStyle === 'meme-banner') return 'top-center';
+    return 'bottom-left';
+  }
+
+  function showCard(alert, durSec) {
+    clearTimeout(outroTimer);
+    if (alert.alertStyle === 'audio-only') {
+      cardS.classList.remove('rd-in', 'rd-out', 'rd-show');
+      cardG.classList.remove('rd-in', 'rd-out', 'rd-show');
+      return;
     }
 
-    const comboHtml = Number(alert.comboCount || 1) >= 2
-      ? `<span class="combo-pill">🔥 ${Number(alert.comboCount)}x COMBO!</span>`
-      : '';
-    headline.innerHTML = `<span class="user">${escapeHtml(alert.redeemerUsername || 'Viewer')}</span> redeemed ${escapeHtml(alert.rewardTitle || 'Sound')}${comboHtml}`;
-    sub.textContent = `${alert.isMystery ? '🎲 Mystery: ' : ''}${alert.soundTitle || 'Alert'}${alert.cost ? ` · ${alert.cost} Kick pts` : ''}`;
-    ttsEl.textContent = alert.ttsText ? `"${alert.ttsText}"` : (alert.userInput ? `"${alert.userInput}"` : '');
+    slot.setAttribute('data-pos', resolveSlotPosition(alert.alertStyle));
+    root.style.setProperty('--rd-accent', alert.accentColor || '#53FC18');
+
+    const isGif = Boolean(alert.imageUrl);
+    const isMinimal = alert.alertStyle === 'minimal-toast';
+    const card = isGif ? cardG : cardS;
+    const other = isGif ? cardS : cardG;
+
+    other.classList.remove('rd-in', 'rd-out', 'rd-show');
+
+    const isHot = Number(alert.comboCount || 1) >= 3;
+    const who = (alert.redeemerUsername || 'Viewer') + ' redeemed';
+    const costLabel = alert.cost ? Number(alert.cost).toLocaleString() + ' pts' : '';
+    const comboLabel = Number(alert.comboCount || 1) >= 2 ? '🔥 ' + Number(alert.comboCount) + 'x COMBO' : '';
+    const quote = alert.ttsText ? '"' + alert.ttsText + '"' : (alert.userInput ? '"' + alert.userInput + '"' : '');
+    const secs = Math.max(1.5, Number(durSec || 4));
+
+    card.classList.toggle('rd-hot', isHot);
+    card.classList.toggle('rd-minimal', isMinimal);
+
+    if (isGif) {
+      const oldImg = media.querySelector('img');
+      if (oldImg) oldImg.remove();
+      ph.style.display = '';
+      const tagEl = document.getElementById('rd-g-tag');
+      if (tagEl) tagEl.textContent = /\.gif(?:$|\?)/i.test(alert.imageUrl) ? 'GIF' : 'ALERT';
+
+      const img = new Image();
+      img.alt = alert.rewardTitle || 'Alert';
+      loadImageWithCache(
+        alert.imageUrl,
+        img,
+        () => { ph.style.display = 'none'; },
+        () => { img.remove(); ph.style.display = ''; }
+      );
+      media.insertBefore(img, media.firstChild);
+
+      document.getElementById('rd-g-who').textContent = who;
+      document.getElementById('rd-g-name').textContent = alert.rewardTitle || alert.soundTitle || 'Alert';
+      document.getElementById('rd-g-tts').textContent = quote;
+      document.getElementById('rd-g-chip').textContent = costLabel;
+      document.getElementById('rd-g-combo').textContent = comboLabel;
+    } else {
+      document.getElementById('rd-s-who').textContent = who;
+      document.getElementById('rd-s-name').textContent = alert.soundTitle || alert.rewardTitle || 'Sound Alert';
+      document.getElementById('rd-s-tts').textContent = quote;
+      document.getElementById('rd-s-chip').textContent = costLabel;
+      document.getElementById('rd-s-combo').textContent = comboLabel;
+      document.getElementById('rd-s-status').textContent = alert.isMystery ? '🎲 Mystery Roll · Playing now' : 'Playing now';
+      document.getElementById('rd-s-len').textContent = fmtSeconds(secs);
+    }
+
+    card.style.setProperty('--dur', secs.toFixed(2) + 's');
+    card.classList.remove('rd-out', 'rd-in');
+    card.classList.add('rd-show');
+    void card.offsetWidth;
+    card.classList.add('rd-in');
   }
 
-  function hideCard() {
-    card.classList.remove('visible');
+  function updateCardDuration(durSec, maxSec) {
+    const secs = Math.min(maxSec, Math.max(1.5, Number(durSec || 4)));
+    cardS.style.setProperty('--dur', secs.toFixed(2) + 's');
+    cardG.style.setProperty('--dur', secs.toFixed(2) + 's');
+    const lenEl = document.getElementById('rd-s-len');
+    if (lenEl) lenEl.textContent = fmtSeconds(secs);
   }
 
-  function escapeHtml(s) {
-    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function hideCards() {
+    clearTimeout(outroTimer);
+    [cardS, cardG].forEach((card) => {
+      if (!card.classList.contains('rd-show')) return;
+      card.classList.remove('rd-in');
+      card.classList.add('rd-out');
+    });
+    outroTimer = setTimeout(() => {
+      [cardS, cardG].forEach((card) => card.classList.remove('rd-out', 'rd-show'));
+    }, 450);
   }
 
   function speakTts(text, rate = 1.0) {
@@ -259,8 +405,10 @@
 
   function playSingleAlert(alert) {
     return new Promise((resolve) => {
-      showCard(alert);
-      const maxMs = Math.max(1500, Number(alert.maxDurationSec || 15) * 1000);
+      const maxSec = Math.max(2, Number(alert.maxDurationSec || 15));
+      const maxMs = maxSec * 1000;
+      const shownAt = Date.now();
+      showCard(alert, Math.min(maxSec, 4));
       let settled = false;
 
       const finish = async () => {
@@ -275,20 +423,28 @@
         if (alert.ttsText && !isMutedPreview) {
           await speakTts(alert.ttsText, alert.ttsRate);
         }
+        const elapsed = Date.now() - shownAt;
+        const minReadMs = queue.length === 0 ? 1800 : 400;
+        const holdMore = Math.max(0, minReadMs - elapsed);
         setTimeout(() => {
-          hideCard();
-          resolve();
-        }, 450);
+          hideCards();
+          setTimeout(resolve, queue.length === 0 ? 350 : 220);
+        }, holdMore);
       };
 
       currentTimer = setTimeout(finish, maxMs);
 
       if (!alert.audioUrl || isMutedPreview) {
-        setTimeout(finish, alert.ttsText && !isMutedPreview ? 300 : 2200);
+        setTimeout(finish, alert.ttsText && !isMutedPreview ? 300 : 2400);
         return;
       }
 
-      activeQueueStop = startSoundPlayback(alert.audioUrl, alert.volume, finish);
+      activeQueueStop = startSoundPlayback(
+        alert.audioUrl,
+        alert.volume,
+        finish,
+        (realSec) => updateCardDuration(realSec, maxSec)
+      );
     });
   }
 
@@ -303,16 +459,21 @@
   }
 
   function handleAlert(alert) {
-    if (paused) return;
+    if (!alert || typeof alert !== 'object' || paused) return;
     warmAlertMedia(alert);
     if (alert.queueMode === 'overlap' && alert.audioUrl) {
-      // Overlap mode: mix immediately via cached Web Audio / Blob without queuing lag
+      const maxSec = Math.max(2, Number(alert.maxDurationSec || 15));
       if (!isMutedPreview) {
-        startSoundPlayback(alert.audioUrl, alert.volume);
+        startSoundPlayback(
+          alert.audioUrl,
+          alert.volume,
+          null,
+          (realSec) => updateCardDuration(realSec, maxSec)
+        );
       }
-      showCard(alert);
-      clearTimeout(handleAlert._hideTimer);
-      handleAlert._hideTimer = setTimeout(hideCard, 3500);
+      showCard(alert, Math.min(maxSec, 3.5));
+      clearTimeout(overlapHideTimer);
+      overlapHideTimer = setTimeout(hideCards, 3600);
       if (alert.ttsText && !isMutedPreview) speakTts(alert.ttsText, alert.ttsRate);
       return;
     }
@@ -323,33 +484,96 @@
     pumpQueue();
   }
 
-  const es = new EventSource(`/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : ''}`);
-  es.addEventListener('hello', (e) => {
-    const data = JSON.parse(e.data || '{}');
-    paused = Boolean(data.paused);
+  // Optional custom compatibility adapters (postMessage / CustomEvent / window.showRedemption)
+  function normalizeExternalRedemption(d) {
+    return {
+      redeemerUsername: d.user || d.redeemerUsername || 'Viewer',
+      rewardTitle: d.title || d.rewardTitle || d.sound || 'Redemption',
+      soundTitle: d.sound || d.soundTitle || '',
+      imageUrl: d.gif || d.imageUrl || '',
+      audioUrl: d.audio || d.audioUrl || '',
+      cost: Number(d.cost || 0),
+      maxDurationSec: Number(d.seconds || d.maxDurationSec || 5),
+      alertStyle: d.alertStyle || 'neon-card',
+      queueMode: d.queueMode || 'queue',
+    };
+  }
+  window.showRedemption = (d) => handleAlert(normalizeExternalRedemption(d));
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.redemption) window.showRedemption(e.data.redemption);
   });
-  es.addEventListener('alert', (e) => {
-    const alert = JSON.parse(e.data);
-    handleAlert(alert);
+  window.addEventListener('redemption', (e) => {
+    if (e.detail) window.showRedemption(e.detail);
   });
-  es.addEventListener('control', (e) => {
-    const data = JSON.parse(e.data || '{}');
-    if (data.action === 'pause') paused = true;
-    if (data.action === 'resume') {
-      paused = false;
-      pumpQueue();
-    }
-    if (data.action === 'clear') {
-      queue.length = 0;
-      stopAllVoices();
-    }
-    if (data.action === 'skip' || data.action === 'clear') {
-      if (activeQueueStop) {
-        const stop = activeQueueStop;
-        activeQueueStop = null;
-        stop();
+
+  if (!overlayKey) return;
+
+  function onSseEvent(eventName, rawData) {
+    let data = {};
+    try { data = JSON.parse(rawData || '{}'); } catch { return; }
+    if (eventName === 'hello') {
+      paused = Boolean(data.paused);
+    } else if (eventName === 'alert') {
+      handleAlert(data);
+    } else if (eventName === 'control') {
+      if (data.action === 'pause') paused = true;
+      if (data.action === 'resume') {
+        paused = false;
+        pumpQueue();
       }
-      if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+      if (data.action === 'clear') {
+        queue.length = 0;
+        stopAllVoices();
+        hideCards();
+      }
+      if (data.action === 'skip' || data.action === 'clear') {
+        if (activeQueueStop) {
+          const stop = activeQueueStop;
+          activeQueueStop = null;
+          stop();
+        }
+        if (typeof window.speechSynthesis !== 'undefined') window.speechSynthesis.cancel();
+      }
     }
-  });
+  }
+
+  async function connectFetchStream(streamUrl) {
+    while (true) {
+      try {
+        const res = await fetch(streamUrl, { headers: NGROK_HEADERS, cache: 'no-store' });
+        if (!res.ok || !res.body) throw new Error('Stream error');
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let sep;
+          while ((sep = buf.indexOf('\n\n')) !== -1) {
+            const block = buf.slice(0, sep);
+            buf = buf.slice(sep + 2);
+            let ev = 'message';
+            const dataLines = [];
+            for (const line of block.split(/\r?\n/)) {
+              if (line.startsWith('event:')) ev = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+            }
+            if (dataLines.length) onSseEvent(ev, dataLines.join('\n'));
+          }
+        }
+      } catch {}
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : ''}`;
+  if (NGROK_HEADERS) {
+    connectFetchStream(streamUrl);
+  } else {
+    const es = new EventSource(streamUrl);
+    es.addEventListener('hello', (e) => onSseEvent('hello', e.data));
+    es.addEventListener('alert', (e) => onSseEvent('alert', e.data));
+    es.addEventListener('control', (e) => onSseEvent('control', e.data));
+  }
 })();

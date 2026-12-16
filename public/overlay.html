@@ -2,136 +2,432 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>KickBlerp OBS Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet" />
   <style>
-    * { box-sizing: border-box; }
     html, body {
+      height: 100%;
       margin: 0;
       padding: 0;
-      width: 100%;
-      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+    #rd-root {
+      --rd-lime: #53fc18;
+      --rd-accent: #53fc18;
+      --rd-cream: #f4f2de;
+      --rd-moss: #43491f;
+      --rd-moss2: #2f3318;
+      --rd-stage: #14160c;
+      --rd-ink: #e9e8d4;
+      position: fixed;
+      inset: 0;
       overflow: hidden;
       background: transparent;
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    .stage {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: flex-end;
-      justify-content: center;
-      padding: 28px;
+      color: var(--rd-ink);
+      font-family: "Bricolage Grotesque", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
       pointer-events: none;
     }
-    .stage.style-meme-banner {
-      align-items: flex-start;
+    #rd-root * {
+      box-sizing: border-box;
+      margin: 0;
     }
-    .alert-card {
+    #rd-root.rd-preview {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(83, 252, 24, 0.08), transparent 50%),
+        repeating-conic-gradient(rgba(255, 255, 255, 0.03) 0 25%, transparent 0 50%) 0 0 / 28px 28px,
+        var(--rd-stage);
+    }
+
+    /* Slot positions (default bottom-left, top-center for meme-banner, ?pos=... override) */
+    .rd-slot {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      padding: max(16px, 4vh) max(16px, 3vw);
+      pointer-events: none;
+      align-items: flex-end;
+      justify-content: flex-start;
+    }
+    .rd-slot[data-pos="bottom-left"] { align-items: flex-end; justify-content: flex-start; }
+    .rd-slot[data-pos="bottom-right"] { align-items: flex-end; justify-content: flex-end; }
+    .rd-slot[data-pos="bottom-center"] { align-items: flex-end; justify-content: center; }
+    .rd-slot[data-pos="top-left"] { align-items: flex-start; justify-content: flex-start; }
+    .rd-slot[data-pos="top-right"] { align-items: flex-start; justify-content: flex-end; }
+    .rd-slot[data-pos="top-center"] { align-items: flex-start; justify-content: center; }
+    .rd-slot[data-pos="center"] { align-items: center; justify-content: center; }
+
+    .rd-card {
+      position: relative;
+      color: var(--rd-cream);
+      isolation: isolate;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(67, 73, 31, 0.95), rgba(47, 51, 24, 0.95));
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(244, 242, 222, 0.14);
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+      will-change: transform, opacity;
+      display: none;
+    }
+    .rd-card.rd-show {
+      display: block;
+      visibility: visible;
+    }
+    .rd-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      opacity: 0.32;
+      background-image: radial-gradient(rgba(244, 242, 222, 0.55) 0.7px, transparent 1px);
+      background-size: 6px 6px;
+    }
+    .rd-card.rd-hot {
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6), 0 0 32px rgba(255, 184, 0, 0.35), inset 0 0 0 1.5px rgba(255, 184, 0, 0.6);
+    }
+
+    /* Sound card */
+    .rd-sound {
+      width: min(620px, calc(100vw - 32px));
+      padding: 18px 22px 24px 18px;
+      border-radius: 26px;
+    }
+    .rd-sound::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--rd-accent) 28%, transparent), transparent 60%);
+    }
+    .rd-top {
       display: flex;
       align-items: center;
-      gap: 14px;
-      min-width: 320px;
-      max-width: 560px;
-      padding: 14px 20px;
-      border-radius: 16px;
-      background: rgba(11, 14, 17, 0.92);
-      border: 2px solid var(--accent, #53fc18);
-      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.55), 0 0 28px rgba(83, 252, 24, 0.28);
-      color: #f8fafc;
-      transform: translateY(28px) scale(0.95);
-      opacity: 0;
-      transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.1), opacity 0.22s ease;
+      gap: 16px;
     }
-    .alert-card.visible {
-      transform: translateY(0) scale(1);
-      opacity: 1;
-    }
-    .alert-card.style-minimal-toast {
-      padding: 10px 16px;
-      border-radius: 999px;
-      min-width: 240px;
-    }
-    .alert-card.style-audio-only {
-      display: none !important;
-    }
-    .alert-thumb {
-      width: 54px;
-      height: 54px;
-      border-radius: 12px;
-      object-fit: cover;
-      background: rgba(83, 252, 24, 0.14);
+    .rd-badge {
+      flex: none;
+      width: 68px;
+      height: 68px;
+      border-radius: 20px;
       display: grid;
       place-items: center;
-      font-size: 24px;
-      flex-shrink: 0;
+      background: var(--rd-accent);
+      color: #14160c;
+      transform: rotate(-8deg) scale(0.4);
     }
-    .alert-meta {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
+    .rd-badge svg {
+      width: 36px;
+      height: 36px;
     }
-    .alert-headline {
+    .rd-text {
+      min-width: 0;
+      flex: 1;
+    }
+    .rd-who {
       font-size: 16px;
+      font-weight: 500;
+      opacity: 0.88;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .rd-name {
+      font-size: 32px;
+      line-height: 1.08;
       font-weight: 800;
-      line-height: 1.25;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
     }
-    .alert-headline span.user {
-      color: var(--accent, #53fc18);
-    }
-    .alert-sub {
-      font-size: 13px;
-      color: #cbd5e1;
-    }
-    .alert-tts {
-      margin-top: 4px;
-      font-size: 13.5px;
+    .rd-tts {
+      margin-top: 6px;
+      font-size: 14.5px;
+      font-weight: 500;
       font-style: italic;
       color: #ffffff;
+      opacity: 0.92;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .combo-pill {
-      display: inline-block;
-      margin-left: 8px;
-      padding: 2px 9px;
+    .rd-tts:empty {
+      display: none;
+    }
+    .rd-chips {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      flex: none;
+    }
+    .rd-chip {
+      font-weight: 800;
+      font-size: 18px;
+      padding: 6px 14px;
       border-radius: 999px;
-      font-size: 12px;
-      font-weight: 900;
-      letter-spacing: 0.04em;
+      background: var(--rd-accent);
+      color: #14160c;
+      white-space: nowrap;
+    }
+    .rd-chip:empty {
+      display: none;
+    }
+    .rd-combo {
+      font-weight: 800;
+      font-size: 13px;
+      padding: 3px 10px;
+      border-radius: 999px;
       background: linear-gradient(135deg, #ffb800, #ff4757);
-      color: #090b0e;
-      box-shadow: 0 0 14px rgba(255, 184, 0, 0.55);
-      vertical-align: middle;
+      color: #0b0e11;
+      white-space: nowrap;
     }
-    .alert-card.hot-combo {
-      border-color: #ffb800;
-      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.6), 0 0 34px rgba(255, 184, 0, 0.45);
+    .rd-combo:empty {
+      display: none;
     }
+
+    .rd-wave {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 32px;
+      margin-top: 12px;
+    }
+    .rd-wave b {
+      flex: 1;
+      max-width: 8px;
+      min-width: 2px;
+      height: 100%;
+      border-radius: 4px;
+      background: var(--rd-cream);
+      opacity: 0.85;
+      transform: scaleY(0.14);
+      will-change: transform;
+    }
+    .rd-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13.5px;
+      opacity: 0.78;
+      margin-top: 6px;
+    }
+    .rd-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 6px;
+      background: rgba(244, 242, 222, 0.12);
+    }
+    .rd-bar i {
+      display: block;
+      height: 100%;
+      background: var(--rd-accent);
+      transform-origin: left;
+      will-change: transform;
+    }
+    .rd-sound .rd-bar i {
+      transform: scaleX(0);
+    }
+
+    /* Minimal Toast variant */
+    .rd-card.rd-minimal {
+      width: min(500px, calc(100vw - 32px));
+      padding: 12px 18px 18px;
+      border-radius: 999px;
+    }
+    .rd-sound.rd-minimal .rd-badge {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+    }
+    .rd-sound.rd-minimal .rd-badge svg {
+      width: 24px;
+      height: 24px;
+    }
+    .rd-sound.rd-minimal .rd-name {
+      font-size: 22px;
+    }
+    .rd-sound.rd-minimal .rd-wave,
+    .rd-sound.rd-minimal .rd-meta {
+      display: none;
+    }
+
+    .rd-sound.rd-in { animation: rdSlideIn 0.55s cubic-bezier(0.2, 1.1, 0.3, 1) forwards; }
+    .rd-sound.rd-out { animation: rdSlideOut 0.42s cubic-bezier(0.6, 0, 0.8, 0.4) forwards; }
+    .rd-slot[data-pos$="right"] .rd-sound.rd-in { animation-name: rdSlideInR; }
+    .rd-slot[data-pos$="right"] .rd-sound.rd-out { animation-name: rdSlideOutR; }
+    .rd-slot[data-pos="top-center"] .rd-sound.rd-in,
+    .rd-slot[data-pos="bottom-center"] .rd-sound.rd-in,
+    .rd-slot[data-pos="center"] .rd-sound.rd-in { animation-name: rdPopIn; }
+    .rd-slot[data-pos="top-center"] .rd-sound.rd-out,
+    .rd-slot[data-pos="bottom-center"] .rd-sound.rd-out,
+    .rd-slot[data-pos="center"] .rd-sound.rd-out { animation-name: rdPopOut; }
+    @keyframes rdSlideIn { from { transform: translateX(-115%); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes rdSlideOut { from { transform: none; opacity: 1; } to { transform: translateX(-110%); opacity: 0; } }
+    @keyframes rdSlideInR { from { transform: translateX(115%); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes rdSlideOutR { from { transform: none; opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
+
+    .rd-sound.rd-in .rd-badge { animation: rdPop 0.6s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) forwards; }
+    @keyframes rdPop { to { transform: rotate(-4deg) scale(1); } }
+    .rd-sound.rd-in .rd-wave b { animation: rdEq var(--s) ease-in-out var(--d) infinite alternate; }
+    @keyframes rdEq { to { transform: scaleY(var(--h)); } }
+    .rd-sound.rd-in .rd-bar i { animation: rdFill var(--dur) linear forwards; }
+    @keyframes rdFill { to { transform: scaleX(1); } }
+
+    /* GIF / Image card */
+    .rd-gif {
+      width: min(440px, calc(100vw - 32px));
+      padding: 14px 14px 22px;
+      border-radius: 28px;
+      transform-origin: bottom left;
+    }
+    .rd-media {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #14160c;
+      box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rd-accent) 55%, transparent);
+    }
+    .rd-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .rd-ph {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(120deg, #53fc18, #c9f05a, #ffc247, #ff8a6b, #53fc18);
+      background-size: 300% 300%;
+    }
+    .rd-ph svg {
+      width: 72px;
+      height: 72px;
+      color: #14160c;
+    }
+    /* Animate placeholder gradient only while the GIF card is actively visible */
+    .rd-gif.rd-in .rd-ph { animation: rdShift 3s linear infinite; }
+    .rd-gif.rd-in .rd-ph svg { animation: rdBounce 0.8s ease-in-out infinite alternate; }
+    @keyframes rdShift { to { background-position: 100% 50%; } }
+    @keyframes rdBounce { from { transform: translateY(12px) rotate(-8deg); } to { transform: translateY(-12px) rotate(8deg); } }
+
+    .rd-tag {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--rd-accent);
+      color: #14160c;
+    }
+    .rd-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 6px 0;
+    }
+    .rd-gif .rd-name {
+      font-size: 26px;
+      line-height: 1.1;
+    }
+    .rd-gif .rd-chip {
+      font-size: 17px;
+    }
+    .rd-gif.rd-in { animation: rdPopIn 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
+    .rd-gif.rd-out { animation: rdPopOut 0.38s cubic-bezier(0.6, 0, 0.8, 0.4) forwards; }
+    @keyframes rdPopIn { from { transform: scale(0.65) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes rdPopOut { from { transform: none; opacity: 1; } to { transform: scale(0.75) translateY(24px); opacity: 0; } }
+    .rd-gif.rd-in .rd-bar i { animation: rdDrain var(--dur) linear forwards; }
+    @keyframes rdDrain { to { transform: scaleX(0); } }
+
     .unlock-pill {
       position: fixed;
       top: 12px;
       right: 12px;
-      background: rgba(11, 14, 17, 0.88);
-      border: 1px solid #53fc18;
+      z-index: 10;
+      background: rgba(20, 22, 12, 0.92);
+      border: 1.5px solid #53fc18;
       color: #53fc18;
-      padding: 8px 12px;
+      padding: 8px 14px;
       border-radius: 999px;
-      font-size: 12px;
+      font-family: inherit;
+      font-size: 12.5px;
       font-weight: 700;
       cursor: pointer;
       pointer-events: auto;
       display: none;
     }
+
+    @media (max-width: 520px) {
+      .rd-name { font-size: 22px; }
+      .rd-gif .rd-name { font-size: 20px; }
+      .rd-badge { width: 52px; height: 52px; }
+      .rd-badge svg { width: 26px; height: 26px; }
+      .rd-top { gap: 12px; }
+      .rd-chip { font-size: 15px; padding: 5px 11px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .rd-card.rd-in, .rd-card.rd-out { animation-duration: 0.01s; }
+      .rd-gif.rd-in .rd-ph, .rd-gif.rd-in .rd-ph svg { animation: none; }
+      .rd-sound.rd-in .rd-badge { animation: none; transform: none; }
+      .rd-sound.rd-in .rd-wave b { animation: none; transform: scaleY(0.5); }
+    }
   </style>
 </head>
 <body>
-  <div id="stage" class="stage">
-    <div id="alertCard" class="alert-card">
-      <div id="alertThumb" class="alert-thumb">🔊</div>
-      <div class="alert-meta">
-        <div id="alertHeadline" class="alert-headline"></div>
-        <div id="alertSub" class="alert-sub"></div>
-        <div id="alertTts" class="alert-tts"></div>
+  <div id="rd-root">
+    <div class="rd-slot" id="rd-slot" data-pos="bottom-left">
+      <!-- Sound card -->
+      <div class="rd-card rd-sound" id="rd-sound" role="status" aria-live="polite">
+        <div class="rd-top">
+          <div class="rd-badge">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3A4.5 4.5 0 0014 8v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z"/></svg>
+          </div>
+          <div class="rd-text">
+            <div class="rd-who" id="rd-s-who"></div>
+            <div class="rd-name" id="rd-s-name"></div>
+            <div class="rd-tts" id="rd-s-tts"></div>
+          </div>
+          <div class="rd-chips">
+            <div class="rd-chip" id="rd-s-chip"></div>
+            <div class="rd-combo" id="rd-s-combo"></div>
+          </div>
+        </div>
+        <div class="rd-wave" id="rd-wave" aria-hidden="true"></div>
+        <div class="rd-meta"><span id="rd-s-status">Playing now</span><span id="rd-s-len"></span></div>
+        <div class="rd-bar"><i></i></div>
+      </div>
+
+      <!-- GIF / Image card -->
+      <div class="rd-card rd-gif" id="rd-gif" role="status" aria-live="polite">
+        <div class="rd-media" id="rd-media">
+          <div class="rd-ph" id="rd-ph"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2zm5 3v8l7-4-7-4z"/></svg></div>
+          <span class="rd-tag" id="rd-g-tag">GIF</span>
+        </div>
+        <div class="rd-info">
+          <div class="rd-text">
+            <div class="rd-who" id="rd-g-who"></div>
+            <div class="rd-name" id="rd-g-name"></div>
+            <div class="rd-tts" id="rd-g-tts"></div>
+          </div>
+          <div class="rd-chips">
+            <div class="rd-chip" id="rd-g-chip"></div>
+            <div class="rd-combo" id="rd-g-combo"></div>
+          </div>
+        </div>
+        <div class="rd-bar"><i></i></div>
       </div>
     </div>
   </div>
