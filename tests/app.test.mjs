@@ -818,16 +818,62 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
     try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   });
 
-  // UI exposes per-user cooldown controls and per-reward overlay position selector
+  // UI exposes per-user cooldown controls, overlay position selector, and fullscreen GIF jumpscare option
   const indexHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/index.html'), 'utf8');
   assert.match(indexHtml, /id="rwUserCooldown"/);
   assert.match(indexHtml, /id="setGlobalUserCooldown"/);
   assert.match(indexHtml, /id="rwOverlayPos"/);
+  assert.match(indexHtml, /id="rwFullscreenRow"/);
+  assert.match(indexHtml, /id="rwFullscreenMedia"/);
+  assert.match(indexHtml, /id="rwImageFile"/);
 
   const overlayHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/overlay.html'), 'utf8');
   assert.match(overlayHtml, /rd-media-bg/);
   assert.match(overlayHtml, /rd-media-fg/);
   assert.match(overlayHtml, /rd-speaking/);
+  assert.match(overlayHtml, /id="rd-fs"/);
+
+  // Upload standalone GIF image and create a GIF-only fullscreen jumpscare reward
+  const imgBoundary = '----KickBlerpGifUploadBoundary';
+  const tinyGif = Buffer.from('GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;', 'latin1');
+  const imgBody = Buffer.concat([
+    Buffer.from(`--${imgBoundary}\r\nContent-Disposition: form-data; name="image"; filename="scare.gif"\r\nContent-Type: image/gif\r\n\r\n`),
+    tinyGif,
+    Buffer.from(`\r\n--${imgBoundary}--\r\n`),
+  ]);
+  const gifUpRes = await fetch(`${baseUrl}/api/media/upload-image`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${imgBoundary}` },
+    body: imgBody,
+  });
+  assert.equal(gifUpRes.status, 201);
+  const gifUp = await gifUpRes.json();
+  assert.ok(gifUp.imageUrl.startsWith('/media/uploads/'));
+
+  const gifRwRes = await fetch(`${baseUrl}/api/rewards`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Jumpscare GIF Only',
+      cost: 200,
+      sound_id: null,
+      image_url: gifUp.imageUrl,
+      overlay_position: 'fullscreen',
+      cooldown_sec: 0,
+    }),
+  });
+  assert.equal(gifRwRes.status, 201);
+  const gifRw = (await gifRwRes.json()).reward;
+  assert.equal(gifRw.overlay_position, 'fullscreen');
+  const gifAlert = await (await fetch(`${baseUrl}/api/alerts/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rewardId: gifRw.id }),
+  })).json();
+  assert.equal(gifAlert.triggered, true);
+  assert.equal(gifAlert.alert.imageUrl, gifUp.imageUrl);
+  assert.equal(gifAlert.alert.audioUrl, '');
+  assert.equal(gifAlert.alert.overlayPosition, 'fullscreen');
 
   const sounds = await (await fetch(`${baseUrl}/api/sounds`)).json();
   const soundA = sounds.sounds[0];

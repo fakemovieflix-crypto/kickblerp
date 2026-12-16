@@ -390,16 +390,10 @@
         </div>
 
         <div id="rwUploadExtras" class="hidden">
-          <div class="form-row">
-            <label>
-              <span>Tags (comma-separated)</span>
-              <input id="rwSoundTags" type="text" placeholder="funny, meme, bass" />
-            </label>
-            <label>
-              <span>Optional Alert Image / GIF File</span>
-              <input id="rwImageFile" type="file" accept="image/*" />
-            </label>
-          </div>
+          <label>
+            <span>Tags (comma-separated)</span>
+            <input id="rwSoundTags" type="text" placeholder="funny, meme, bass" />
+          </label>
           <label class="checkbox-row">
             <input id="rwSoundPublic" type="checkbox" />
             <span>Share sound in community library (visible to other accounts)</span>
@@ -457,13 +451,24 @@
             <option value="top-right">Top Right</option>
             <option value="top-center">Top Center (Banner)</option>
             <option value="center">Screen Center (Pop)</option>
+            <option value="fullscreen">Full Screen (No UI — Jumpscare GIF)</option>
           </select>
         </label>
+      </div>
+      <div class="form-row">
         <label>
-          <span>Custom Alert GIF/Image URL</span>
-          <input id="rwImageUrl" type="url" placeholder="https://.../alert.gif" />
+          <span>Alert GIF / Image URL</span>
+          <input id="rwImageUrl" type="url" placeholder="https://.../scary.gif" />
+        </label>
+        <label>
+          <span>Or Upload Alert GIF / Image File</span>
+          <input id="rwImageFile" type="file" accept="image/*" />
         </label>
       </div>
+      <label id="rwFullscreenRow" class="checkbox-row hidden">
+        <input id="rwFullscreenMedia" type="checkbox" />
+        <span>👻 Full-Screen Jumpscare Mode (display GIF/Image full screen without card UI)</span>
+      </label>
       <label class="checkbox-row">
         <input id="rwTtsEnabled" type="checkbox" />
         <span>Enable Text-to-Speech (TTS) when viewer enters a message</span>

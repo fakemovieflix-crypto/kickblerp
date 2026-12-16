@@ -406,6 +406,38 @@
     .rd-gif.rd-in .rd-bar i { animation: rdDrain var(--dur) linear forwards; }
     @keyframes rdDrain { to { transform: scaleX(0); } }
 
+    /* Full-screen borderless jumpscare GIF / image */
+    .rd-fs {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      display: none;
+      background: transparent;
+      overflow: hidden;
+    }
+    .rd-fs.rd-show {
+      display: block;
+      visibility: visible;
+    }
+    .rd-fs img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      opacity: 0;
+      transition: opacity 0.08s ease-out;
+    }
+    .rd-fs.rd-fs-loaded img {
+      opacity: 1;
+    }
+    .rd-fs.rd-in { animation: rdFsIn 0.16s cubic-bezier(0.2, 1.35, 0.3, 1) forwards; }
+    .rd-fs.rd-out { animation: rdFsOut 0.24s ease-in forwards; }
+    @keyframes rdFsIn { from { transform: scale(1.12); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @keyframes rdFsOut { from { transform: scale(1); opacity: 1; } to { transform: scale(0.98); opacity: 0; } }
+
     .unlock-pill {
       position: fixed;
       top: 12px;
@@ -433,7 +465,7 @@
       .rd-chip { font-size: 15px; padding: 5px 11px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .rd-card.rd-in, .rd-card.rd-out { animation-duration: 0.01s; }
+      .rd-card.rd-in, .rd-card.rd-out, .rd-fs.rd-in, .rd-fs.rd-out { animation-duration: 0.01s; }
       .rd-gif.rd-in .rd-ph, .rd-gif.rd-in .rd-ph svg { animation: none; }
       .rd-sound.rd-in .rd-badge { animation: none; transform: none; }
       .rd-sound.rd-in .rd-wave b { animation: none; transform: scaleY(0.5); }
@@ -484,6 +516,7 @@
         <div class="rd-bar"><i></i></div>
       </div>
     </div>
+    <div class="rd-fs" id="rd-fs" aria-hidden="true"></div>
   </div>
   <button id="unlockBtn" class="unlock-pill">Click to Enable Browser Audio</button>
   <script src="/overlay.js"></script>

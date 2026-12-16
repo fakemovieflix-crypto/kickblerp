@@ -298,9 +298,27 @@ export async function createApp({
 
   const VALID_OVERLAY_POSITIONS = new Set([
     'inherit', 'bottom-left', 'bottom-right', 'bottom-center',
-    'top-left', 'top-right', 'top-center', 'center',
+    'top-left', 'top-right', 'top-center', 'center', 'fullscreen',
   ]);
   const cleanOverlayPos = (val) => (VALID_OVERLAY_POSITIONS.has(String(val || '').trim()) ? String(val).trim() : 'inherit');
+
+  async function persistUploadedImage(imageFile) {
+    if (!imageFile || !imageFile.data?.length) return '';
+    const imgExt = path.extname(imageFile.filename || '').toLowerCase();
+    if (!ALLOWED_IMAGE_EXT.has(imgExt)) return '';
+    const imgFilename = `${crypto.randomUUID()}${imgExt}`;
+    const imgMime = imageFile.contentType || MIME_TYPES[imgExt] || 'application/octet-stream';
+    if (r2.enabled) {
+      const r2ImgKey = `uploads/${imgFilename}`;
+      const imgUp = await r2.putObject(r2ImgKey, imageFile.data, imgMime);
+      if (imageFile.data.length <= MAX_MEDIA_CACHE_ITEM_BYTES) {
+        setCachedMedia(r2ImgKey, Buffer.from(imageFile.data), imgMime);
+      }
+      return imgUp.url;
+    }
+    fs.writeFileSync(path.join(uploadsDir, imgFilename), imageFile.data);
+    return `/media/uploads/${imgFilename}`;
+  }
 
   function sendJson(res, status, data, extraHeaders = {}) {
     const body = JSON.stringify(data);
@@ -1121,26 +1139,9 @@ export async function createApp({
           fs.writeFileSync(path.join(uploadsDir, audioFilename), audioFile.data);
         }
 
-        let imageUrl = (fields.imageUrl || '').trim();
         const imageFile = files.find((f) => f.fieldName === 'image');
-        if (imageFile && imageFile.data.length) {
-          const imgExt = path.extname(imageFile.filename).toLowerCase();
-          if (ALLOWED_IMAGE_EXT.has(imgExt)) {
-            const imgFilename = `${crypto.randomUUID()}${imgExt}`;
-            const imgMime = imageFile.contentType || MIME_TYPES[imgExt] || 'application/octet-stream';
-            if (r2.enabled) {
-              const r2ImgKey = `uploads/${imgFilename}`;
-              const imgUp = await r2.putObject(r2ImgKey, imageFile.data, imgMime);
-              imageUrl = imgUp.url;
-              if (imageFile.data.length <= MAX_MEDIA_CACHE_ITEM_BYTES) {
-                setCachedMedia(r2ImgKey, Buffer.from(imageFile.data), imgMime);
-              }
-            } else {
-              fs.writeFileSync(path.join(uploadsDir, imgFilename), imageFile.data);
-              imageUrl = `/media/uploads/${imgFilename}`;
-            }
-          }
-        }
+        const uploadedImgUrl = await persistUploadedImage(imageFile);
+        const imageUrl = uploadedImgUrl || (fields.imageUrl || '').trim();
         rawBuf = null;
 
         const title = (fields.title || path.basename(audioFile.filename, ext) || 'Untitled Sound').trim().slice(0, 80);
@@ -1158,6 +1159,38 @@ export async function createApp({
         });
 
         return sendJson(res, 201, { sound });
+      }
+
+      if (method === 'POST' && pathname === '/api/media/upload-image') {
+        const streamer = await getCurrentStreamer(req, reqUser);
+        if (!streamer) {
+          return sendError(res, 400, 'No active studio channel found. Please refresh and try again.');
+        }
+        const contentType = req.headers['content-type'] || '';
+        if (!contentType.includes('multipart/form-data')) {
+          return sendError(res, 400, 'Expected multipart/form-data');
+        }
+        let rawBuf;
+        try {
+          rawBuf = await readBodyBuffer(req, 15 * 1024 * 1024);
+        } catch (err) {
+          if (err?.status === 413) {
+            return sendJson(res, 413, { error: 'Image or GIF exceeds 15 MB.' }, { Connection: 'close' });
+          }
+          throw err;
+        }
+        const { files } = parseMultipart(rawBuf, contentType);
+        const imageFile = files.find((f) => f.fieldName === 'image') || files[0];
+        if (!imageFile || !imageFile.data.length) {
+          return sendError(res, 400, 'No image or GIF file provided');
+        }
+        const ext = path.extname(imageFile.filename).toLowerCase();
+        if (!ALLOWED_IMAGE_EXT.has(ext)) {
+          return sendError(res, 400, `Unsupported image format (${ext || 'unknown'}). Use GIF, PNG, JPG, WebP, or SVG.`);
+        }
+        const imageUrl = await persistUploadedImage(imageFile);
+        rawBuf = null;
+        return sendJson(res, 201, { imageUrl });
       }
 
       if (method === 'POST' && pathname === '/api/sounds/from-url') {

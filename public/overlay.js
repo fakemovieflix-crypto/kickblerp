@@ -18,6 +18,7 @@
   const slot = document.getElementById('rd-slot');
   const cardS = document.getElementById('rd-sound');
   const cardG = document.getElementById('rd-gif');
+  const fsBox = document.getElementById('rd-fs');
   const media = document.getElementById('rd-media');
   const ph = document.getElementById('rd-ph');
   const wave = document.getElementById('rd-wave');
@@ -300,7 +301,33 @@
     if (alert.alertStyle === 'audio-only') {
       cardS.classList.remove('rd-in', 'rd-out', 'rd-show');
       cardG.classList.remove('rd-in', 'rd-out', 'rd-show');
+      if (fsBox) fsBox.classList.remove('rd-in', 'rd-out', 'rd-show', 'rd-fs-loaded');
       return;
+    }
+
+    if (fsBox && alert.imageUrl && alert.overlayPosition === 'fullscreen') {
+      cardS.classList.remove('rd-in', 'rd-out', 'rd-show');
+      cardG.classList.remove('rd-in', 'rd-out', 'rd-show');
+      fsBox.innerHTML = '';
+      fsBox.classList.remove('rd-out', 'rd-in', 'rd-fs-loaded');
+      const fsImg = new Image();
+      fsImg.alt = '';
+      loadImageWithCache(
+        alert.imageUrl,
+        fsImg,
+        () => { fsBox.classList.add('rd-fs-loaded'); },
+        () => { fsImg.remove(); fsBox.classList.remove('rd-show', 'rd-fs-loaded'); }
+      );
+      fsBox.appendChild(fsImg);
+      fsBox.classList.add('rd-show');
+      void fsBox.offsetWidth;
+      fsBox.classList.add('rd-in');
+      return;
+    }
+
+    if (fsBox) {
+      fsBox.classList.remove('rd-in', 'rd-out', 'rd-show', 'rd-fs-loaded');
+      fsBox.innerHTML = '';
     }
 
     slot.setAttribute('data-pos', resolveSlotPosition(alert));
@@ -384,14 +411,18 @@
 
   function hideCards() {
     clearTimeout(outroTimer);
-    [cardS, cardG].forEach((card) => {
-      card.classList.remove('rd-speaking');
-      if (!card.classList.contains('rd-show')) return;
-      card.classList.remove('rd-in');
-      card.classList.add('rd-out');
+    [cardS, cardG, fsBox].forEach((el) => {
+      if (!el) return;
+      el.classList.remove('rd-speaking');
+      if (!el.classList.contains('rd-show')) return;
+      el.classList.remove('rd-in');
+      el.classList.add('rd-out');
     });
     outroTimer = setTimeout(() => {
-      [cardS, cardG].forEach((card) => card.classList.remove('rd-out', 'rd-show'));
+      [cardS, cardG, fsBox].forEach((el) => {
+        if (el) el.classList.remove('rd-out', 'rd-show', 'rd-fs-loaded');
+      });
+      if (fsBox) fsBox.innerHTML = '';
     }, 450);
   }
 
@@ -456,7 +487,8 @@
       currentTimer = setTimeout(finish, maxMs);
 
       if (!alert.audioUrl || isMutedPreview) {
-        setTimeout(finish, alert.ttsText && !isMutedPreview ? 300 : 2400);
+        const noAudioMs = maxSec < 15 ? maxMs : 3500;
+        setTimeout(finish, alert.ttsText && !isMutedPreview ? 300 : noAudioMs);
         return;
       }
 

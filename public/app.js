@@ -308,7 +308,9 @@ function renderRewards() {
         <span class="tag ${r.is_enabled ? 'synced' : ''}">${r.is_enabled ? '● Enabled' : 'Paused'}</span>
         <span class="tag">CD: ${r.cooldown_sec}s</span>
         ${Number(r.user_cooldown_sec || 0) > 0 ? `<span class="tag">User CD: ${r.user_cooldown_sec}s</span>` : ''}
-        ${r.overlay_position && r.overlay_position !== 'inherit' ? `<span class="tag">Pos: ${escapeHtml(r.overlay_position)}</span>` : ''}
+        ${r.overlay_position === 'fullscreen'
+          ? '<span class="tag synced">👻 Full Screen</span>'
+          : (r.overlay_position && r.overlay_position !== 'inherit' ? `<span class="tag">Pos: ${escapeHtml(r.overlay_position)}</span>` : '')}
         ${r.is_mystery ? '<span class="tag">🎲 Roulette</span>' : ''}
         ${r.tts_enabled ? '<span class="tag">TTS</span>' : ''}
         ${r.chat_command ? `<span class="tag">${escapeHtml(r.chat_command)}</span>` : ''}
@@ -379,7 +381,26 @@ function syncMysteryToggleUi() {
   $('rwMysteryRow').classList.toggle('hidden', !isM);
 }
 
+function syncFullscreenMediaUi() {
+  const hasMedia = Boolean($('rwImageUrl')?.value.trim() || $('rwImageFile')?.files?.[0]);
+  const pos = $('rwOverlayPos')?.value || 'inherit';
+  if ($('rwFullscreenRow')) {
+    $('rwFullscreenRow').classList.toggle('hidden', !(hasMedia || pos === 'fullscreen'));
+  }
+  if ($('rwFullscreenMedia')) {
+    $('rwFullscreenMedia').checked = pos === 'fullscreen';
+  }
+}
+
 $('rwIsMystery').addEventListener('change', syncMysteryToggleUi);
+$('rwImageUrl')?.addEventListener('input', syncFullscreenMediaUi);
+$('rwImageFile')?.addEventListener('change', syncFullscreenMediaUi);
+$('rwOverlayPos')?.addEventListener('change', syncFullscreenMediaUi);
+$('rwFullscreenMedia')?.addEventListener('change', () => {
+  if (!$('rwOverlayPos')) return;
+  $('rwOverlayPos').value = $('rwFullscreenMedia').checked ? 'fullscreen' : 'inherit';
+  syncFullscreenMediaUi();
+});
 
 function clearModalAudioSelection() {
   resetTrimBox();
@@ -443,6 +464,7 @@ async function openRewardModal(reward = null, presetFile = null) {
   $('rwCommand').value = reward?.chat_command || '';
   if ($('rwOverlayPos')) $('rwOverlayPos').value = reward?.overlay_position || 'inherit';
   $('rwImageUrl').value = reward?.image_url || '';
+  syncFullscreenMediaUi();
   $('rwTtsEnabled').checked = Boolean(reward?.tts_enabled);
   $('rwUserInput').checked = Boolean(reward?.is_user_input_required);
   $('rwSyncKick').checked = true;
@@ -553,6 +575,19 @@ $('rewardForm').addEventListener('submit', async (e) => {
       }
     }
 
+    const standaloneImageFile = !trimState.file ? $('rwImageFile')?.files?.[0] : null;
+    if (standaloneImageFile) {
+      if (standaloneImageFile.size > 15 * 1024 * 1024) {
+        throw new Error('Image or GIF exceeds 15 MB. Please choose a smaller file.');
+      }
+      const imgFd = new FormData();
+      imgFd.append('image', standaloneImageFile);
+      const imgRes = await api('/api/media/upload-image', { method: 'POST', body: imgFd });
+      uploadedImageUrl = imgRes.imageUrl || '';
+    }
+
+    const finalImageUrl = $('rwImageUrl').value.trim() || uploadedImageUrl;
+    const rawOverlayPos = $('rwOverlayPos')?.value || 'inherit';
     const payload = {
       title,
       cost: Number($('rwCost').value),
@@ -565,8 +600,8 @@ $('rewardForm').addEventListener('submit', async (e) => {
       user_cooldown_sec: Math.max(0, Number($('rwUserCooldown')?.value || 0)),
       max_duration_sec: Number($('rwMaxDur').value),
       chat_command: $('rwCommand').value.trim(),
-      overlay_position: $('rwOverlayPos')?.value || 'inherit',
-      image_url: $('rwImageUrl').value.trim() || uploadedImageUrl,
+      overlay_position: (rawOverlayPos === 'fullscreen' && !finalImageUrl) ? 'inherit' : rawOverlayPos,
+      image_url: finalImageUrl,
       tts_enabled: $('rwTtsEnabled').checked,
       is_user_input_required: $('rwUserInput').checked,
       syncToKick: $('rwSyncKick').checked,
