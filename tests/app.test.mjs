@@ -828,8 +828,9 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
   assert.match(indexHtml, /id="rwImageFile"/);
 
   const overlayHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/overlay.html'), 'utf8');
-  assert.match(overlayHtml, /rd-media-bg/);
   assert.match(overlayHtml, /rd-media-fg/);
+  assert.doesNotMatch(overlayHtml, /rd-media-bg/);
+  assert.match(overlayHtml, /\.rd-fs img[\s\S]*object-fit:\s*contain/);
   assert.match(overlayHtml, /rd-speaking/);
   assert.match(overlayHtml, /id="rd-fs"/);
 

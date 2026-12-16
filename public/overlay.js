@@ -353,13 +353,12 @@
     if (isGif) {
       media.querySelectorAll('img').forEach((node) => node.remove());
       media.classList.remove('rd-media-loaded');
+      media.style.aspectRatio = '';
+      media.style.maxWidth = '';
       ph.style.display = '';
       const tagEl = document.getElementById('rd-g-tag');
       if (tagEl) tagEl.textContent = /\.gif(?:$|\?)/i.test(alert.imageUrl) ? 'GIF' : 'ALERT';
 
-      const imgBg = new Image();
-      imgBg.className = 'rd-media-bg';
-      imgBg.alt = '';
       const imgFg = new Image();
       imgFg.className = 'rd-media-fg';
       imgFg.alt = alert.rewardTitle || 'Alert';
@@ -367,17 +366,23 @@
         alert.imageUrl,
         imgFg,
         () => {
-          imgBg.src = imgFg.src;
+          const nw = imgFg.naturalWidth;
+          const nh = imgFg.naturalHeight;
+          if (nw > 0 && nh > 0) {
+            const ar = nw / nh;
+            media.style.aspectRatio = nw + ' / ' + nh;
+            media.style.maxWidth = 'min(100%, calc(min(412px, 55vh) * ' + ar.toFixed(4) + '))';
+          }
           media.classList.add('rd-media-loaded');
         },
         () => {
-          imgBg.remove();
           imgFg.remove();
+          media.style.aspectRatio = '';
+          media.style.maxWidth = '';
           media.classList.remove('rd-media-loaded');
         }
       );
       media.insertBefore(imgFg, media.firstChild);
-      media.insertBefore(imgBg, media.firstChild);
 
       document.getElementById('rd-g-who').textContent = who;
       document.getElementById('rd-g-name').textContent = alert.rewardTitle || alert.soundTitle || 'Alert';
