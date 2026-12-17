@@ -222,8 +222,7 @@ async function loadBootstrap() {
   $('setAlertStyle').value = st.alert_style || 'neon-card';
   if ($('setDefaultOverlayPos')) $('setDefaultOverlayPos').value = st.default_overlay_position || 'top-center';
   $('setQueueMode').value = st.queue_mode || 'queue';
-  $('setGlobalCooldown').value = st.global_cooldown_sec ?? 2;
-  if ($('setGlobalUserCooldown')) $('setGlobalUserCooldown').value = st.global_user_cooldown_sec ?? 0;
+  $('setGlobalCooldown').value = st.global_cooldown_sec ?? 0;
   $('setComboEnabled').checked = st.combo_enabled !== false;
   $('setComboWindow').value = st.combo_window_sec ?? 20;
   $('setAutoAccept').checked = Boolean(st.auto_accept_redemptions);
@@ -337,8 +336,6 @@ function renderRewards() {
       </div>
       <div class="meta-row">
         <span class="tag ${r.is_enabled ? 'synced' : ''}">${r.is_enabled ? '● Enabled' : 'Paused'}</span>
-        <span class="tag">CD: ${r.cooldown_sec}s</span>
-        ${Number(r.user_cooldown_sec || 0) > 0 ? `<span class="tag">User CD: ${r.user_cooldown_sec}s</span>` : ''}
         ${r.overlay_position === 'fullscreen'
           ? '<span class="tag synced">👻 Full Screen</span>'
           : (r.overlay_position && r.overlay_position !== 'inherit' ? `<span class="tag">Pos: ${escapeHtml(r.overlay_position)}</span>` : '')}
@@ -674,8 +671,6 @@ async function openRewardModal(reward = null, presetFile = null) {
 
   $('rwDesc').value = reward?.description || '';
   $('rwColor').value = reward?.background_color || '#53FC18';
-  $('rwCooldown').value = reward?.cooldown_sec ?? 5;
-  if ($('rwUserCooldown')) $('rwUserCooldown').value = reward?.user_cooldown_sec ?? 0;
   $('rwMaxDur').value = reward?.max_duration_sec ?? 15;
   $('rwCommand').value = reward?.chat_command || '';
   if ($('rwOverlayPos')) $('rwOverlayPos').value = reward?.overlay_position || 'inherit';
@@ -820,8 +815,6 @@ $('rewardForm').addEventListener('submit', async (e) => {
       sound_id: isMystery ? null : soundId,
       description: $('rwDesc').value.trim(),
       background_color: $('rwColor').value,
-      cooldown_sec: Number($('rwCooldown').value),
-      user_cooldown_sec: Math.max(0, Number($('rwUserCooldown')?.value || 0)),
       max_duration_sec: Number($('rwMaxDur').value),
       chat_command: $('rwCommand').value.trim(),
       overlay_position: (rawOverlayPos === 'fullscreen' && !finalImageUrl) ? 'inherit' : rawOverlayPos,
@@ -1532,7 +1525,6 @@ $('overlaySettingsForm').addEventListener('submit', async (e) => {
       default_overlay_position: $('setDefaultOverlayPos')?.value || 'top-center',
       queue_mode: $('setQueueMode').value,
       global_cooldown_sec: Number($('setGlobalCooldown').value),
-      global_user_cooldown_sec: Math.max(0, Number($('setGlobalUserCooldown')?.value || 0)),
       combo_enabled: $('setComboEnabled').checked ? 1 : 0,
       combo_window_sec: Number($('setComboWindow').value),
       auto_accept_redemptions: $('setAutoAccept').checked ? 1 : 0,

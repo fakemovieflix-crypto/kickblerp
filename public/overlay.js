@@ -57,6 +57,7 @@
   let activeQueueStop = null;
   let currentTimer = null;
   let outroTimer = null;
+  let holdTimer = null;
   let overlapHideTimer = null;
 
   function getAudioContext() {
@@ -170,8 +171,13 @@
     imgEl.src = url;
   }
 
+  function needsBuffer(url, volume) {
+    return Boolean(NGROK_HEADERS || Number(volume) > 1 || /\.ogg(?:$|[?#])/i.test(url));
+  }
+
   function warmAlertMedia(alert) {
-    if (alert?.audioUrl && !isMutedPreview) {
+    if (alert?.audioUrl && !isMutedPreview &&
+        (needsBuffer(alert.audioUrl, alert.volume) || (isPlaying && alert.queueMode !== 'overlap'))) {
       loadAudioEntry(alert.audioUrl);
     }
     if (alert?.imageUrl && !isVideoMediaUrl(alert.imageUrl) && !(NGROK_HEADERS && (!BASE_URL || resolveMediaUrl(alert.imageUrl).startsWith(BASE_URL)))) {
@@ -217,12 +223,15 @@
     activeVoices.push(voice);
 
     (async () => {
-      const entry = await loadAudioEntry(audioUrl);
+      const url = resolveMediaUrl(audioUrl);
+      // Stream a cold sound immediately. Reuse decoded audio for prefetched queue entries.
+      const entry = needsBuffer(url, volume) || mediaInFlight.has(url)
+        ? await loadAudioEntry(audioUrl) : getCachedMedia(url);
       if (stopped) return;
       if (entry?.audioBuffer?.duration && onDuration) {
         onDuration(entry.audioBuffer.duration);
       }
-      const ctx = await ensureAudioUnlocked();
+      const ctx = entry?.audioBuffer ? await ensureAudioUnlocked() : null;
       if (stopped) return;
 
       if (ctx && ctx.state === 'running' && entry?.audioBuffer) {
@@ -250,7 +259,7 @@
         }
       }
 
-      const audio = new Audio(entry?.blobUrl || audioUrl);
+      const audio = new Audio(entry?.blobUrl || url);
       audio.volume = Math.min(1, Math.max(0, Number(volume ?? 0.85)));
       if (onDuration) {
         audio.addEventListener('loadedmetadata', () => {
@@ -345,6 +354,7 @@
   }
 
   function showCard(alert, durSec, hooks = {}) {
+    clearTimeout(holdTimer);
     clearTimeout(outroTimer);
     if (alert.alertStyle === 'audio-only') {
       cardS.classList.remove('rd-in', 'rd-out', 'rd-show');
@@ -532,12 +542,10 @@
           stop();
         }
         const elapsed = Date.now() - shownAt;
-        const minReadMs = queue.length === 0 ? 1800 : 400;
-        const holdMore = Math.max(0, minReadMs - elapsed);
-        setTimeout(() => {
-          hideCards();
-          setTimeout(resolve, queue.length === 0 ? 350 : 220);
-        }, holdMore);
+        // Only the visual stays on screen. A new sound can start as soon as this one ends.
+        if (!queue.length) holdTimer = setTimeout(hideCards, Math.max(0, 1800 - elapsed));
+        else hideCards();
+        resolve();
       };
 
       const hasVideoNoAudio = isVideoMediaUrl(alert.imageUrl) && !alert.audioUrl && !isMutedPreview;
@@ -641,6 +649,7 @@
       }
       if (data.action === 'clear') {
         queue.length = 0;
+        clearTimeout(holdTimer);
         stopAllVoices();
         hideCards();
       }

@@ -68,21 +68,7 @@ export function createAlertHub(db, getKickConfig) {
     return typeof val === 'object' ? val : (val ? { at: val, expiresAt: 0 } : null);
   }
 
-  function resolveUserTargetKey(reward, sound) {
-    if (sound?.id) return `sound:${sound.id}`;
-    if (reward?.sound_id) return `sound:${reward.sound_id}`;
-    if (reward?.id) return `reward:${reward.id}`;
-    return 'alert';
-  }
-
-  function resolveViewerKey(redeemerId, redeemerUsername) {
-    if (redeemerId !== undefined && redeemerId !== null && String(redeemerId).trim() !== '') {
-      return `id:${String(redeemerId).trim()}`;
-    }
-    return `name:${String(redeemerUsername || 'viewer').trim().toLowerCase()}`;
-  }
-
-  function checkCooldown({ streamer, reward = null, sound = null, redeemerId = '', redeemerUsername = '', bypassCooldown = false }) {
+  function checkCooldown({ streamer, bypassCooldown = false }) {
     if (bypassCooldown) return { allowed: true };
     const now = Date.now();
     pruneExpiredCooldowns(now);
@@ -95,32 +81,7 @@ export function createAlertHub(db, getKickConfig) {
       }
     }
 
-    const rewardSec = reward ? Math.max(0, Number(reward.cooldown_sec || 0)) : 0;
-    if (reward && rewardSec > 0) {
-      const lastReward = getCooldownEntry(`reward:${reward.id}`)?.at || 0;
-      if (now - lastReward < rewardSec * 1000) {
-        return { allowed: false, reason: 'Reward cooldown active' };
-      }
-    }
-
-    const userSec = Math.max(
-      reward ? Math.max(0, Number(reward.user_cooldown_sec || 0)) : 0,
-      Math.max(0, Number(streamer.global_user_cooldown_sec || 0))
-    );
-    const userKey = userSec > 0
-      ? `user:${streamer.id}:${resolveUserTargetKey(reward, sound)}:${resolveViewerKey(redeemerId, redeemerUsername)}`
-      : '';
-    if (userSec > 0 && userKey) {
-      const lastUser = getCooldownEntry(userKey)?.at || 0;
-      if (now - lastUser < userSec * 1000) {
-        const remainingSec = Math.max(1, Math.ceil((userSec * 1000 - (now - lastUser)) / 1000));
-        return { allowed: false, reason: `Per-user cooldown active (${remainingSec}s left)` };
-      }
-    }
-
     if (globalSec > 0) cooldowns.set(`global:${streamer.id}`, { at: now, expiresAt: now + globalSec * 1000 });
-    if (reward && rewardSec > 0) cooldowns.set(`reward:${reward.id}`, { at: now, expiresAt: now + rewardSec * 1000 });
-    if (userKey) cooldowns.set(userKey, { at: now, expiresAt: now + userSec * 1000 });
     return { allowed: true };
   }
 
@@ -160,7 +121,7 @@ export function createAlertHub(db, getKickConfig) {
     bypassCooldown = false,
   }) {
     const isMystery = Boolean(reward?.is_mystery && !sound);
-    const cd = checkCooldown({ streamer, reward, sound, redeemerId, redeemerUsername, bypassCooldown });
+    const cd = checkCooldown({ streamer, bypassCooldown });
     if (!cd.allowed) {
       return { triggered: false, reason: cd.reason };
     }
@@ -270,9 +231,17 @@ export function createAlertHub(db, getKickConfig) {
     let redeemerUsername = eventData?.redeemer?.username || eventData?.user?.username || '';
     if (!redeemerUsername && redeemerId && streamer.access_token && !streamer.is_demo) {
       try {
-        const cfg = await getKickConfig();
-        const token = await getValidStreamerToken(db, streamer, cfg);
-        redeemerUsername = await getKickUsernameById(token, redeemerId);
+        let timer;
+        try {
+          const lookup = async () => {
+            const cfg = await getKickConfig();
+            const token = await getValidStreamerToken(db, streamer, cfg);
+            return getKickUsernameById(token, redeemerId);
+          };
+          redeemerUsername = await Promise.race([lookup(), new Promise(resolve => {
+            timer = setTimeout(() => resolve(''), 350);
+          })]);
+        } finally { clearTimeout(timer); }
       } catch {
         // Fallback below
       }

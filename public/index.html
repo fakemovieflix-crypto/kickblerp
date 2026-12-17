@@ -231,11 +231,8 @@
               <div class="form-row">
                 <label>
                   <span>Global Cooldown (seconds)</span>
-                  <input id="setGlobalCooldown" type="number" min="0" max="300" />
-                </label>
-                <label>
-                  <span>Per-User Sound Cooldown (sec)</span>
-                  <input id="setGlobalUserCooldown" type="number" min="0" max="86400" value="0" title="Minimum seconds the same viewer must wait to redeem the same sound again across all rewards" />
+                  <input id="setGlobalCooldown" type="number" min="0" max="300" required />
+                  <small class="muted">Shared by all viewers and sound rewards on this channel. Set 0 to turn off.</small>
                 </label>
                 <label>
                   <span>Combo Window (seconds)</span>
@@ -450,14 +447,6 @@
           <input id="rwColor" type="color" value="#53FC18" />
         </label>
         <label>
-          <span>Cooldown (seconds)</span>
-          <input id="rwCooldown" type="number" min="0" value="5" />
-        </label>
-        <label>
-          <span>Per-User Cooldown (sec)</span>
-          <input id="rwUserCooldown" type="number" min="0" max="86400" value="0" title="Seconds the same user must wait before redeeming this same sound again (0 = off)" />
-        </label>
-        <label>
           <span>Max Clip Length (sec)</span>
           <input id="rwMaxDur" type="number" min="1" max="120" value="15" />
         </label>
@@ -587,6 +576,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=account-clips"></script>
+  <script src="/app.js?v=global-sound-2"></script>
 </body>
 </html>

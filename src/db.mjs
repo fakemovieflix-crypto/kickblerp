@@ -501,7 +501,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     },
     async updateStreamerSettings(streamerId, patch) {
       const allowed = [
-        'master_volume', 'global_cooldown_sec', 'global_user_cooldown_sec', 'queue_mode', 'alert_style',
+        'master_volume', 'global_cooldown_sec', 'queue_mode', 'alert_style',
         'default_overlay_position', 'auto_accept_redemptions', 'chat_commands_enabled',
         'combo_enabled', 'combo_window_sec',
       ];
@@ -732,8 +732,8 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           reward.tts_emotion || 'normal',
           reward.is_user_input_required ? 1 : 0,
           reward.is_enabled === undefined ? 1 : (reward.is_enabled ? 1 : 0),
-          Math.max(0, Number(reward.cooldown_sec ?? 5)),
-          Math.max(0, Number(reward.user_cooldown_sec ?? 0)),
+          0,
+          0,
           Math.max(1, Number(reward.max_duration_sec ?? 15)),
           reward.alert_style || 'inherit',
           reward.overlay_position || 'inherit',
@@ -752,7 +752,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
         'kick_reward_id', 'title', 'cost', 'description', 'background_color',
         'sound_id', 'chat_command', 'tts_enabled', 'tts_template',
         'tts_voice', 'tts_emotion',
-        'is_user_input_required', 'is_enabled', 'cooldown_sec', 'user_cooldown_sec', 'max_duration_sec',
+        'is_user_input_required', 'is_enabled', 'max_duration_sec',
         'alert_style', 'overlay_position', 'image_url', 'is_mystery', 'mystery_category',
       ];
       const sets = [];
@@ -762,8 +762,6 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           sets.push(`${k} = ?`);
           if (['tts_enabled', 'is_user_input_required', 'is_enabled', 'is_mystery'].includes(k)) {
             vals.push(patch[k] ? 1 : 0);
-          } else if (['cooldown_sec', 'user_cooldown_sec'].includes(k)) {
-            vals.push(Math.max(0, Number(patch[k] || 0)));
           } else {
             vals.push(patch[k]);
           }

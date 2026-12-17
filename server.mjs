@@ -663,7 +663,10 @@ export async function createApp({
       return serveBufferWithRange(req, res, cached.buffer, cached.contentType, 'public, max-age=31536000, immutable', OVERLAY_CORS_HEADERS);
     }
 
-    const result = await fetchAndCacheR2Object(key);
+    // Let OBS start native audio from a range response while the rest is downloading.
+    const streamAudio = req.headers.range && /\.(mp3|m4a|aac|wav|ogg|opus|flac)$/i.test(key);
+    const result = streamAudio ? { tooLarge: true, contentType: MIME_TYPES[path.extname(key).toLowerCase()] }
+      : await fetchAndCacheR2Object(key);
     if (result?.cached) {
       return serveBufferWithRange(req, res, result.cached.buffer, result.cached.contentType, result.cacheControl || 'public, max-age=31536000, immutable', OVERLAY_CORS_HEADERS);
     }
@@ -805,7 +808,6 @@ export async function createApp({
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
       global_cooldown_sec: streamer.global_cooldown_sec,
-      global_user_cooldown_sec: streamer.global_user_cooldown_sec ?? 0,
       queue_mode: streamer.queue_mode,
       alert_style: streamer.alert_style,
       default_overlay_position: cleanDefaultOverlayPos(streamer.default_overlay_position),
@@ -1233,6 +1235,10 @@ export async function createApp({
         if (body.default_overlay_position !== undefined) {
           body.default_overlay_position = cleanDefaultOverlayPos(body.default_overlay_position);
         }
+        if (body.global_cooldown_sec !== undefined && (!Number.isInteger(body.global_cooldown_sec) ||
+            body.global_cooldown_sec < 0 || body.global_cooldown_sec > 300)) {
+          return sendError(res,400,'Global cooldown must be a whole number from 0 to 300 seconds.');
+        }
         const updated = await db.updateStreamerSettings(streamer.id, body);
         return sendJson(res, 200, { streamer: await sanitizeStreamer(updated, req, reqUser) });
       }
@@ -1482,8 +1488,6 @@ export async function createApp({
           tts_enabled: false,
           is_user_input_required: Boolean(body.is_user_input_required),
           is_enabled: body.is_enabled !== false,
-          cooldown_sec: Number(body.cooldown_sec ?? 5),
-          user_cooldown_sec: Math.max(0, Number(body.user_cooldown_sec ?? 0)),
           max_duration_sec: Number(body.max_duration_sec ?? 15),
           alert_style: body.alert_style || 'inherit',
           overlay_position: cleanOverlayPos(body.overlay_position),
