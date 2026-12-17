@@ -63,7 +63,7 @@ function studioHarness(db,streamer,sound,script,vm){
   createGain(){return {...node(),gain:ctx.gain={}}},createBiquadFilter(){return {...node(),frequency:{},gain:ctx.bass={}}},
   createDynamicsCompressor(){return {...node(),threshold:{},attack:{},ratio:{},release:{},knee:{}}}
  };
- const sandbox={heard,controls,document:{getElementById:element,querySelectorAll:()=>[]},window:{location:{origin:'https://test.local',href:'https://test.local/'},AudioContext:function(){return ctx}},
+ const sandbox={heard,controls,document:{addEventListener(){},getElementById:element,querySelectorAll:()=>[]},window:{addEventListener(){},location:{origin:'https://test.local',href:'https://test.local/'},AudioContext:function(){return ctx}},
    URL,setTimeout(){},clearTimeout(){},fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)}),
    async request(url,options){
     if(url==='/api/rewards')return {rewards:await db.listRewards(streamer.id)};
@@ -105,4 +105,29 @@ test('Save Reward and Save effects survive reopening and drive the preview graph
  assert.deepEqual({...third.h.readEffects()},{fx_volume:1.5,bass_db:8,pitch_st:12});
  await third.h.previewReward(third.r);
  assert.deepEqual(third.h.heard,[[1.5,8,2]]);
+});
+
+test('OBS and board URLs stay masked until independently revealed for ten seconds',()=>{
+ const controls={},timers=new Map();
+ const get=id=>controls[id]??={setAttribute(){},addEventListener(type,fn){this[type]=fn}};
+ const app=read('app.js');
+ const code=app.slice(app.indexOf('function privateUrlField('),app.indexOf('// Tabs'));
+ const {obsLink,boardLink}=vm.runInNewContext(code+'\n({obsLink,boardLink})',{
+   $:get,document:get('doc'),window:get('win'),
+   setTimeout(fn,ms){timers.set(fn,ms);return fn},clearTimeout(fn){timers.delete(fn)}
+ });
+ obsLink.update('obs');boardLink.update('board');
+ const values=()=>[get('overlayUrlInput').value,get('boardUrlInput').value];
+ assert.deepEqual(values(),['','']);
+ get('overlayUrlEye').click();
+ assert.deepEqual(values(),['obs','']);
+ get('boardUrlEye').click();
+ assert.deepEqual([...timers.values()],[10000,10000]);
+ [...timers.keys()][0]();
+ assert.deepEqual(values(),['','board']);
+ get('boardUrlEye').click();
+ assert.deepEqual(values(),['','']);
+ get('overlayUrlEye').click();
+ obsLink.update('different');
+ assert.deepEqual(values(),['','']);
 });
