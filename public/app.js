@@ -200,9 +200,61 @@ const TAB_META = {
   },
 };
 
+function privateUrlField(id, label) {
+  const input = $(id + 'UrlInput');
+  const eye = $(id + 'UrlEye');
+  let url = '';
+  let timer;
+  function hide() {
+    clearTimeout(timer);
+    input.value = '';
+    eye.setAttribute('aria-pressed', 'false');
+    eye.title = 'Show ' + label + ' URL for 10 seconds';
+    eye.setAttribute('aria-label', eye.title);
+  }
+  hide();
+  eye.addEventListener('click', () => {
+    if (input.value || !url) return hide();
+    input.value = url;
+    input.scrollLeft = 0;
+    eye.setAttribute('aria-pressed', 'true');
+    eye.title = 'Hide ' + label + ' URL';
+    eye.setAttribute('aria-label', eye.title);
+    timer = setTimeout(hide, 10000);
+  });
+  return {
+    hide,
+    update(value) {
+      if (url !== value) hide();
+      url = value || '';
+      eye.disabled = !url;
+    },
+    async copy() {
+      if (!url) return showNotice('URL unavailable', true);
+      try {
+        await navigator.clipboard.writeText(url);
+        showNotice('Copied ' + label + ' URL!');
+      } catch {
+        showNotice('Clipboard unavailable. Use the eye to reveal and copy manually.', true);
+      }
+    }
+  };
+}
+const obsLink = privateUrlField('overlay', 'OBS browser source');
+const boardLink = privateUrlField('board', 'viewer soundboard');
+function hideStudioUrls() {
+  obsLink.hide();
+  boardLink.hide();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) hideStudioUrls(); });
+window.addEventListener('pagehide', hideStudioUrls);
+window.addEventListener('pageshow', hideStudioUrls);
+window.addEventListener('blur', hideStudioUrls);
+
 // Tabs
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
+    hideStudioUrls();
     document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
     btn.classList.add('active');
@@ -341,9 +393,8 @@ async function loadBootstrap() {
   }
 
   // Overlay & Board URLs
-  $('overlayUrlInput').value = st.overlay_url;
-  $('boardUrlInput').value = st.board_url;
-  $('btnOpenBoard').href = `/u/${encodeURIComponent(st.slug)}`;
+  obsLink.update(st.overlay_url);
+  boardLink.update(st.board_url);
   const desiredPreviewSrc = `/overlay/${st.overlay_key}?preview=1${state.previewSoundOn ? '&sound=1' : ''}`;
   if ($('overlayPreviewFrame').getAttribute('src') !== desiredPreviewSrc) {
     $('overlayPreviewFrame').src = desiredPreviewSrc;
@@ -1873,13 +1924,11 @@ $('overlaySettingsForm').addEventListener('submit', async (e) => {
   showNotice('Overlay & alert settings saved!');
 });
 
-$('btnCopyOverlay').addEventListener('click', () => {
-  navigator.clipboard.writeText($('overlayUrlInput').value);
-  showNotice('Copied OBS Browser Source URL!');
-});
-$('btnCopyBoard').addEventListener('click', () => {
-  navigator.clipboard.writeText($('boardUrlInput').value);
-  showNotice('Copied public viewer soundboard URL!');
+$('btnCopyOverlay').addEventListener('click', obsLink.copy);
+$('btnCopyBoard').addEventListener('click', boardLink.copy);
+$('btnOpenBoard').addEventListener('click', () => {
+  const slug = state.me?.streamer?.slug;
+  if (slug) window.open('/u/' + encodeURIComponent(slug), '_blank', 'noopener,noreferrer');
 });
 $('btnRotateOverlay').addEventListener('click', async () => {
   await api('/api/streamer/rotate-overlay-key', { method: 'POST' });

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=quick-claims-1" />
+  <link rel="stylesheet" href="/styles.css?v=url-eye-1" />
 </head>
 <body>
   <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
@@ -191,8 +191,16 @@
           <div class="panel-card">
             <h3>1. Your Unique OBS Browser Source URL</h3>
             <p class="muted">Add a <strong>Browser</strong> source in OBS Studio (1920×1080) and paste this URL — OR download the local HTML file below so OBS <strong>never</strong> shows an ngrok warning screen.</p>
-            <div class="copy-row">
-              <input id="overlayUrlInput" type="text" readonly />
+            <div class="copy-row url-row">
+              <div class="url-field">
+                <input id="overlayUrlInput" type="text" readonly autocomplete="off" spellcheck="false" aria-label="OBS browser source URL" placeholder="••••••••••••••••" />
+                <button type="button" class="url-eye" id="overlayUrlEye" aria-controls="overlayUrlInput" aria-label="Show OBS browser source URL for 10 seconds" aria-pressed="false" disabled>
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                    <path class="eye-slash" d="M3 3l18 18"/>
+                  </svg>
+                </button>
+              </div>
               <button id="btnCopyOverlay" class="btn btn-kick">Copy URL</button>
               <button id="btnRotateOverlay" class="btn btn-ghost" title="Generate a fresh URL if leaked">Rotate</button>
             </div>
@@ -204,10 +212,18 @@
 
             <h3 style="margin-top:20px;">2. Shareable Viewer Soundboard</h3>
             <p class="muted">Share this public page so viewers can browse rewards and preview shared sounds.</p>
-            <div class="copy-row">
-              <input id="boardUrlInput" type="text" readonly />
+            <div class="copy-row url-row">
+              <div class="url-field">
+                <input id="boardUrlInput" type="text" readonly autocomplete="off" spellcheck="false" aria-label="viewer soundboard URL" placeholder="••••••••••••••••" />
+                <button type="button" class="url-eye" id="boardUrlEye" aria-controls="boardUrlInput" aria-label="Show viewer soundboard URL for 10 seconds" aria-pressed="false" disabled>
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                    <path class="eye-slash" d="M3 3l18 18"/>
+                  </svg>
+                </button>
+              </div>
               <button id="btnCopyBoard" class="btn btn-ghost">Copy</button>
-              <a id="btnOpenBoard" href="#" target="_blank" class="btn btn-ghost">Open</a>
+              <button id="btnOpenBoard" type="button" class="btn btn-ghost">Open</button>
             </div>
 
             <section class="settings-form" style="border:1px solid #81889866;border-radius:14px;padding:18px;margin:20px 0">
@@ -645,6 +661,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=chat-check-4"></script>
+  <script src="/app.js?v=url-eye-1"></script>
 </body>
 </html>

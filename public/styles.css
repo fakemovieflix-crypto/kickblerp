@@ -1312,3 +1312,19 @@ dialog.modal::backdrop {
 #communityStatus{margin:16px 0}
 #communityFile[hidden]{display:none}
 #rwVolLabel,#rwBassLabel,#rwPitchLabel{color:var(--kick)}
+
+/* OBS link controls */
+.url-row { flex-wrap: wrap; }
+.url-field { position: relative; flex: 1 1 180px; min-width: 0; }
+.url-field input[type="text"] { padding-right: 46px; min-width: 0; height: 100%; box-sizing: border-box; }
+.url-field input::placeholder { letter-spacing: 2px; color: var(--muted); }
+.url-eye {
+  position: absolute; inset: 3px 4px 3px auto; width: 38px; border-radius: 10px;
+  display: grid; place-items: center; cursor: pointer; border: 0;
+  background: transparent; color: var(--muted);
+}
+.url-eye:hover, .url-eye:focus-visible, .url-eye[aria-pressed="true"] {
+  background: rgba(83,252,24,.09); color: #53fc18;
+}
+.url-eye[aria-pressed="false"] .eye-slash { display: none; }
+@media (max-width: 540px) { .url-field { flex-basis: 100%; } }
