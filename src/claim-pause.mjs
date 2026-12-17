@@ -51,13 +51,13 @@ export function createClaimPause(db, connect) {
       if (!await db.swapClaimPause(id, snapshot, after)) throw Error('Reward status changed');
       if (!verified) return 'Kick could not confirm all changes. Check your connection and retry.';
       const status = pause ? 'Reward claiming is paused.' : 'Reward claiming resumed.';
-      if (!api.announce) return status + ' Enable Kick chat for future announcements.';
+      if (!api.announce) return status + ' Enable Kick chat bot for future announcements.';
       try {
         await api.announce(pause);
       } catch (error) {
         return status + ([401,403].includes(error.status)
           ? ' Reconnect Kick to authorize chat messages.'
-          : ' Kick did not confirm chat delivery.');
+          : ' Kick did not confirm bot delivery. Check your Kick app’s bot setup.');
       }
     } finally { busy.delete(id); }
   }

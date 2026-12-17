@@ -1692,8 +1692,8 @@ function renderClaimStatus(st) {
   $('claimRetry').classList.toggle('hidden', phase !== 'partial');
   $('claimRetry').disabled = working || !st.kick_connected;
   $('claimChatNote').textContent = st.chat_write && st.kick_connected
-    ? 'Pause and resume announcements are sent to your Kick chat as your channel.'
-    : 'Authorize chat access to announce pauses and resumes as your Kick channel.';
+    ? 'The bot announces pauses and resumes in your Kick chat.'
+    : 'Authorize the bot to announce pauses and resumes in Kick chat.';
   $('claimChatAuth').classList.toggle('hidden', !st.kick_user_id || (st.chat_write && st.kick_connected));
   $('claimChatAuth').disabled = working || state.kickBusy || !state.me.kickAppConfigured;
   $('claimNote').textContent = !st.kick_connected ? 'Connect Kick to manage claims.' :
@@ -1709,7 +1709,7 @@ async function updateClaims(paused) {
       body: JSON.stringify({streamerId:st.id, paused})});
     if (result.id !== state.me.streamer.id) return;
     state.me.streamer.claim_status = result.status;
-    showNotice(result.warning || (result.status === 'paused' ? 'Reward claiming paused. Chat notified.' : 'Reward claiming resumed. Chat notified.'), !!result.warning);
+    showNotice(result.warning || (result.status === 'paused' ? 'Reward claiming paused. Bot announcement sent.' : 'Reward claiming resumed. Bot announcement sent.'), !!result.warning);
   } catch (error) {
     showNotice(error.message, true);
     await loadBootstrap().catch(() => {});

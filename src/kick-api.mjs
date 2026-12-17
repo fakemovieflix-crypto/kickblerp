@@ -215,16 +215,14 @@ export function hasChatWrite(s) {
   return String(s.kick_scopes || '').split(/[\s,]+/).includes('chat:write');
 }
 
-export async function announceClaims(token, streamer, paused) {
-  const broadcaster_user_id = Number(streamer.kick_user_id);
-  if (!Number.isSafeInteger(broadcaster_user_id) || broadcaster_user_id <= 0)
-    throw Error('Missing Kick channel');
+export async function announceClaims(token, paused) {
+  // Kick routes bot messages to the token's channel. Never retry as the streamer.
   const content = paused
     ? '⏸️ KickBlerp reward claiming is paused. We’ll let you know when it resumes!'
     : '🟢 KickBlerp reward claiming is back on! You can redeem your rewards now.';
   const result = await kickFetch('/chat', token, {
     method: 'POST',
-    body: JSON.stringify({ broadcaster_user_id, type: 'user', content }),
+    body: JSON.stringify({ type: 'bot', content }),
   });
   if (result?.data?.is_sent !== true) throw Error('Chat delivery not confirmed');
 }

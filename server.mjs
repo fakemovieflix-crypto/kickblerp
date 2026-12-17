@@ -270,7 +270,7 @@ export async function createApp({
     return {
       list: () => getKickRewards(token),
       pause: (id, is_paused) => updateKickReward(token, id, { is_paused }),
-      announce: hasChatWrite(s) ? paused => announceClaims(token, s, paused) : null,
+      announce: hasChatWrite(s) ? paused => announceClaims(token, paused) : null,
     };
   });
   const hours = createHappyHour(db, async s => {

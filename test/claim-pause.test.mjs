@@ -83,3 +83,18 @@ test('chat failure does not undo reward updates', async () => {
   assert.ok((await service().change(s.id,false)).includes('delivery'));
   assert.equal(claimStatus(s),'open');
 });
+
+test('Kick announcements use the bot only, even when delivery fails', async t => {
+  const { announceClaims } = await import('../src/kick-api.mjs');
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.kick.com/public/v1/chat');
+    bodies.push(JSON.parse(options.body));
+    return Response.json({data:{is_sent:bodies.length < 3}});
+  });
+  await announceClaims('mock', true);
+  await announceClaims('mock', false);
+  await assert.rejects(announceClaims('mock', true));
+  assert.deepEqual(bodies.map(b => b.type), ['bot','bot','bot']);
+  assert.ok(bodies.every(b => !('broadcaster_user_id' in b)));
+});
