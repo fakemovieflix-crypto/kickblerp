@@ -6,7 +6,7 @@
   <title>KickBlerp OBS Overlay</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>
     html, body {
       height: 100%;
@@ -17,18 +17,17 @@
     }
     #rd-root {
       --rd-lime: #53fc18;
+      --rd-cyan: #00d2ff;
       --rd-accent: #53fc18;
-      --rd-cream: #f4f2de;
-      --rd-moss: #43491f;
-      --rd-moss2: #2f3318;
-      --rd-stage: #14160c;
-      --rd-ink: #e9e8d4;
+      --rd-cream: #f8fafc;
+      --rd-stage: #05080f;
+      --rd-ink: #f1f5f9;
       position: fixed;
       inset: 0;
       overflow: hidden;
       background: transparent;
       color: var(--rd-ink);
-      font-family: "Bricolage Grotesque", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-family: "Plus Jakarta Sans", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
       pointer-events: none;
     }
     #rd-root * {
@@ -37,7 +36,8 @@
     }
     #rd-root.rd-preview {
       background:
-        radial-gradient(circle at 20% 20%, rgba(83, 252, 24, 0.08), transparent 50%),
+        radial-gradient(circle at 20% 20%, rgba(0, 210, 255, 0.08), transparent 50%),
+        radial-gradient(circle at 80% 75%, rgba(83, 252, 24, 0.07), transparent 50%),
         repeating-conic-gradient(rgba(255, 255, 255, 0.03) 0 25%, transparent 0 50%) 0 0 / 28px 28px,
         var(--rd-stage);
     }
@@ -66,8 +66,14 @@
       color: var(--rd-cream);
       isolation: isolate;
       overflow: hidden;
-      background: linear-gradient(135deg, rgba(67, 73, 31, 0.95), rgba(47, 51, 24, 0.95));
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(244, 242, 222, 0.14);
+      background: linear-gradient(155deg, rgba(13, 23, 42, 0.92) 0%, rgba(5, 9, 18, 0.95) 100%);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 26px 60px rgba(0, 0, 0, 0.72),
+        0 0 36px color-mix(in srgb, var(--rd-accent) 24%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
       opacity: 0;
       pointer-events: none;
       visibility: hidden;
@@ -81,64 +87,73 @@
     .rd-card::before {
       content: "";
       position: absolute;
-      inset: 0;
-      z-index: -1;
-      opacity: 0.32;
-      background-image: radial-gradient(rgba(244, 242, 222, 0.55) 0.7px, transparent 1px);
-      background-size: 6px 6px;
+      top: 0;
+      left: 20px;
+      right: 20px;
+      height: 2.5px;
+      z-index: 2;
+      border-radius: 0 0 99px 99px;
+      background: linear-gradient(90deg, var(--rd-accent), var(--rd-cyan));
+      box-shadow: 0 0 14px var(--rd-accent);
     }
     .rd-card.rd-hot {
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6), 0 0 32px rgba(255, 184, 0, 0.35), inset 0 0 0 1.5px rgba(255, 184, 0, 0.6);
+      box-shadow:
+        0 26px 60px rgba(0, 0, 0, 0.75),
+        0 0 36px rgba(255, 184, 0, 0.34),
+        inset 0 1px 0 rgba(255, 184, 0, 0.5);
     }
 
     /* Sound card */
     .rd-sound {
-      width: min(620px, calc(100vw - 32px));
-      padding: 18px 22px 24px 18px;
-      border-radius: 26px;
+      width: min(560px, calc(100vw - 32px));
+      padding: 18px 20px 22px 18px;
+      border-radius: 20px;
     }
     .rd-sound::after {
       content: "";
       position: absolute;
       inset: 0;
       z-index: -1;
-      background: radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--rd-accent) 28%, transparent), transparent 60%);
+      background: radial-gradient(120% 140% at 0% 45%, color-mix(in srgb, var(--rd-accent) 18%, transparent), transparent 62%);
     }
     .rd-top {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
     }
     .rd-badge {
       flex: none;
-      width: 68px;
-      height: 68px;
-      border-radius: 20px;
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
       display: grid;
       place-items: center;
-      background: var(--rd-accent);
-      color: #14160c;
-      transform: rotate(-8deg) scale(0.4);
+      background: rgba(4, 8, 16, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--rd-accent);
+      transform: scale(0.86);
     }
     .rd-badge svg {
-      width: 36px;
-      height: 36px;
+      width: 40px;
+      height: 40px;
     }
     .rd-text {
       min-width: 0;
       flex: 1;
     }
     .rd-who {
-      font-size: 16px;
-      font-weight: 500;
-      opacity: 0.88;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      opacity: 0.92;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .rd-name {
-      font-size: 32px;
-      line-height: 1.08;
+      font-family: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+      font-size: 27px;
+      line-height: 1.1;
       font-weight: 800;
       letter-spacing: -0.02em;
       white-space: nowrap;
@@ -147,16 +162,16 @@
       margin-top: 2px;
     }
     .rd-tts {
-      margin-top: 8px;
-      font-size: 14px;
+      margin-top: 7px;
+      font-size: 13.5px;
       font-weight: 500;
       font-style: italic;
-      color: #ffffff;
+      color: #f8fafc;
       opacity: 0.95;
-      background: rgba(20, 22, 12, 0.45);
-      border-left: 3px solid var(--rd-accent);
+      background: rgba(255, 255, 255, 0.06);
+      border-left: 2.5px solid var(--rd-accent);
       padding: 5px 10px;
-      border-radius: 6px 12px 12px 6px;
+      border-radius: 4px 10px 10px 4px;
       display: flex;
       align-items: center;
       gap: 7px;
@@ -189,11 +204,11 @@
     }
     .rd-chip {
       font-weight: 800;
-      font-size: 18px;
-      padding: 6px 14px;
+      font-size: 14px;
+      padding: 5px 13px;
       border-radius: 999px;
       background: var(--rd-accent);
-      color: #14160c;
+      color: #05080f;
       white-space: nowrap;
     }
     .rd-chip:empty {
@@ -224,17 +239,18 @@
       max-width: 8px;
       min-width: 2px;
       height: 100%;
-      border-radius: 4px;
-      background: var(--rd-cream);
-      opacity: 0.85;
-      transform: scaleY(0.14);
+      border-radius: 999px;
+      background: linear-gradient(180deg, var(--rd-cyan), var(--rd-accent));
+      opacity: 0.9;
+      transform: scaleY(0.16);
       will-change: transform;
     }
     .rd-meta {
       display: flex;
       justify-content: space-between;
-      font-size: 13.5px;
-      opacity: 0.78;
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
       margin-top: 6px;
     }
     .rd-bar {
@@ -242,13 +258,13 @@
       left: 0;
       right: 0;
       bottom: 0;
-      height: 6px;
-      background: rgba(244, 242, 222, 0.12);
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
     }
     .rd-bar i {
       display: block;
       height: 100%;
-      background: var(--rd-accent);
+      background: linear-gradient(90deg, var(--rd-accent), var(--rd-cyan));
       transform-origin: left;
       will-change: transform;
     }
@@ -268,8 +284,8 @@
       border-radius: 50%;
     }
     .rd-sound.rd-minimal .rd-badge svg {
-      width: 24px;
-      height: 24px;
+      width: 30px;
+      height: 30px;
     }
     .rd-sound.rd-minimal .rd-name {
       font-size: 22px;
@@ -298,8 +314,8 @@
     @keyframes rdDropIn { from { transform: translateY(-48px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
     @keyframes rdDropOut { from { transform: none; opacity: 1; } to { transform: translateY(-36px) scale(0.95); opacity: 0; } }
 
-    .rd-sound.rd-in .rd-badge { animation: rdPop 0.6s 0.2s cubic-bezier(0.2, 1.6, 0.4, 1) forwards; }
-    @keyframes rdPop { to { transform: rotate(-4deg) scale(1); } }
+    .rd-sound.rd-in .rd-badge { animation: rdPop 0.55s 0.15s cubic-bezier(0.2, 1.5, 0.4, 1) forwards; }
+    @keyframes rdPop { to { transform: scale(1); } }
     .rd-sound.rd-in .rd-wave b { animation: rdEq var(--s) ease-in-out var(--d) infinite alternate; }
     @keyframes rdEq { to { transform: scaleY(var(--h)); } }
     .rd-sound.rd-in .rd-bar i { animation: rdFill var(--dur) linear forwards; }
@@ -307,9 +323,9 @@
 
     /* GIF / Image card */
     .rd-gif {
-      width: min(440px, calc(100vw - 32px));
-      padding: 14px 14px 22px;
-      border-radius: 28px;
+      width: min(390px, calc(100vw - 32px));
+      padding: 12px 12px 18px;
+      border-radius: 22px;
       transform-origin: bottom left;
     }
     .rd-slot[data-pos$="right"] .rd-gif { transform-origin: bottom right; }
@@ -321,10 +337,10 @@
       aspect-ratio: 16 / 9;
       width: 100%;
       margin: 0 auto;
-      border-radius: 18px;
+      border-radius: 14px;
       overflow: hidden;
-      background: #14160c;
-      box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rd-accent) 55%, transparent);
+      background: #091326;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
     }
     .rd-media.rd-media-loaded {
       aspect-ratio: auto;
@@ -350,7 +366,7 @@
       z-index: 2;
       display: grid;
       place-items: center;
-      background: linear-gradient(120deg, #53fc18, #c9f05a, #ffc247, #ff8a6b, #53fc18);
+      background: linear-gradient(120deg, #0b223d, #0d3a2f, #132a4f, #0b223d);
       background-size: 300% 300%;
       transition: opacity 0.2s ease;
     }
@@ -359,9 +375,9 @@
       pointer-events: none;
     }
     .rd-ph svg {
-      width: 72px;
-      height: 72px;
-      color: #14160c;
+      width: 64px;
+      height: 64px;
+      color: var(--rd-accent);
     }
     /* Animate placeholder gradient only while the GIF card is actively visible */
     .rd-gif.rd-in .rd-ph { animation: rdShift 3s linear infinite; }
@@ -375,11 +391,14 @@
       left: 10px;
       z-index: 3;
       font-weight: 800;
-      font-size: 13px;
+      font-size: 11.5px;
       padding: 4px 10px;
       border-radius: 999px;
-      background: var(--rd-accent);
-      color: #14160c;
+      background: rgba(5, 8, 15, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
     }
     .rd-info {
       display: flex;
@@ -388,11 +407,11 @@
       padding: 12px 6px 0;
     }
     .rd-gif .rd-name {
-      font-size: 26px;
-      line-height: 1.1;
+      font-size: 22px;
+      line-height: 1.12;
     }
     .rd-gif .rd-chip {
-      font-size: 17px;
+      font-size: 13.5px;
     }
     .rd-gif.rd-in { animation: rdPopIn 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
     .rd-gif.rd-out { animation: rdPopOut 0.38s cubic-bezier(0.6, 0, 0.8, 0.4) forwards; }
@@ -474,7 +493,13 @@
       <div class="rd-card rd-sound" id="rd-sound" role="status" aria-live="polite">
         <div class="rd-top">
           <div class="rd-badge">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9H3zm13.5 3A4.5 4.5 0 0014 8v8a4.5 4.5 0 002.5-4zM14 3.2v2.1a7 7 0 010 13.4v2.1a9 9 0 000-17.6z"/></svg>
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="26" fill="#061a11" stroke="currentColor" stroke-width="2.5"/>
+              <path d="M12 40 C9 26 16 14 34 10 C22 15 16 25 12 40Z" fill="currentColor"/>
+              <path d="M25 55 C42 57 54 46 56 30 C51 42 40 50 25 55Z" fill="#00d2ff"/>
+              <rect x="24" y="25" width="5" height="13" rx="2.5" fill="#ffffff"/>
+              <rect x="35" y="25" width="5" height="13" rx="2.5" fill="#ffffff"/>
+            </svg>
           </div>
           <div class="rd-text">
             <div class="rd-who" id="rd-s-who"></div>
