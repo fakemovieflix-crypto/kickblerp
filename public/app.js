@@ -455,6 +455,8 @@ function renderRewards() {
     return;
   }
   grid.innerHTML = list.map((r) => {
+    const claimPaused = claimReport?.id === state.me?.streamer?.id &&
+      claimReport?.pausedIds?.includes(String(r.kick_reward_id));
     const color = r.background_color || '#ff2e4c';
     const mediaUrl = r.image_url || r.sound_image_url || '';
     const isVideo = /\.(mp4|webm)(?:$|\?)/i.test(mediaUrl);
@@ -478,7 +480,7 @@ function renderRewards() {
         <span class="cost-pill">${state.me?.streamer?.happy_hour?.phase === 'active' && state.me.streamer.happy_hour.ids.includes(String(r.kick_reward_id)) ? '1 pt · Happy Hour' : Number(r.cost).toLocaleString() + ' pts'}</span>
       </div>
       <div class="meta-row">
-        <span class="tag ${r.is_enabled ? 'synced' : ''}">${r.is_enabled ? '● Enabled' : 'Paused'}</span>
+        <span class="tag ${r.is_enabled && !claimPaused ? 'synced' : ''}">${claimPaused ? 'Claims paused on Kick' : r.is_enabled ? '● Enabled' : 'Disabled'}</span>
         ${r.sound_id ? '<span class="tag">'+effectSummary(r)+'</span>' : ''}
         ${r.overlay_position === 'fullscreen'
           ? '<span class="tag synced">👻 Full Screen</span>'
@@ -1671,9 +1673,39 @@ $('setMasterVolume').addEventListener('input', () => {
   $('masterVolLabel').textContent = `${Math.round($('setMasterVolume').value * 100)}%`;
 });
 
+let claimReport = null, checkingClaims = false;
+async function checkKickClaims() {
+  if (checkingClaims || claimPending) return;
+  const st = state.me.streamer;
+  if (!st.kick_connected) return;
+  checkingClaims = true;
+  $('checkKickClaims').disabled = true;
+  $('checkKickClaims').textContent = 'Checking Kick…';
+  try {
+    const data = await api('/api/streamer/claim-status',{cache:'no-store'});
+    if (data.id === state.me.streamer.id) claimReport = data;
+  } catch (error) {
+    claimReport = {id:st.id, detail:error.message};
+  } finally {
+    checkingClaims = false;
+    $('checkKickClaims').textContent = 'Check Kick status';
+    renderClaimStatus(state.me.streamer);
+    renderRewards();
+  }
+}
+$('checkKickClaims').onclick = checkKickClaims;
 let claimPending = '';
 function renderClaimStatus(st) {
+  if (claimReport?.id !== st.id) claimReport = null;
   const phase = claimPending || st.claim_status || 'open';
+  const legacy = phase === 'paused' && st.legacy_pause;
+  const retry = phase === 'partial' || (phase === 'paused' && claimReport?.retry);
+  for (const id of ['claimRetry','quickClaimRetry']) {
+    $(id).textContent = legacy ? 'Hide paused rewards' : 'Retry Pause';
+    $(id).classList.toggle('hidden', !retry && !legacy);
+  }
+  $('claimReport').textContent = claimReport?.detail || '';
+  $('claimReport').classList.toggle('hidden', !claimReport?.detail);
   const working = phase === 'pausing' || phase === 'resuming';
   const closed = phase !== 'open';
   const label = $('claimStatus');
@@ -1686,11 +1718,12 @@ function renderClaimStatus(st) {
   })[phase];
   label.style.color = closed ? '#ffc466' : '#53fc18';
   const button = $('claimToggle');
-  button.disabled = working || !st.kick_connected;
+  button.disabled = working || checkingClaims || !st.kick_connected;
+  $('checkKickClaims').disabled = button.disabled;
   button.className = closed ? 'btn btn-kick' : 'btn btn-ghost';
   button.textContent = working ? 'Updating Kick…' : closed ? 'Resume reward claiming' : 'Pause reward claiming';
-  $('claimRetry').classList.toggle('hidden', phase !== 'partial');
-  $('claimRetry').disabled = working || !st.kick_connected;
+
+  $('claimRetry').disabled = button.disabled;
   const quick = $('quickClaim');
   quick.className = button.className;
   quick.disabled = button.disabled;
@@ -1698,10 +1731,11 @@ function renderClaimStatus(st) {
     : closed ? 'Resume Rewards' : 'Pause Rewards';
   const info = $('quickClaimInfo');
   info.textContent = !st.kick_connected ? 'Connect Kick to manage rewards.'
-    : phase === 'partial' ? 'Some rewards may still be claimable.'
+    : legacy ? 'Paused rewards may still appear on Kick.'
+    : retry ? 'Some rewards may still be visible.'
     : phase === 'paused' ? 'Reward claiming is paused.' : '';
   info.classList.toggle('hidden', !info.textContent);
-  $('quickClaimRetry').classList.toggle('hidden', phase !== 'partial');
+
   $('quickClaimRetry').disabled = button.disabled;
   $('claimChatNote').textContent = st.chat_write && st.kick_connected
     ? 'The bot announces pauses and resumes in your Kick chat.'
@@ -1712,7 +1746,8 @@ function renderClaimStatus(st) {
     closed ? 'Resume claiming before editing or syncing rewards. Previously paused rewards stay paused.' : '';
 }
 async function updateClaims(paused) {
-  if (claimPending) return;
+  if (claimPending || checkingClaims) return;
+  claimReport = null;
   const st = state.me.streamer;
   claimPending = paused ? 'pausing' : 'resuming';
   renderClaimStatus(st);
@@ -1721,6 +1756,8 @@ async function updateClaims(paused) {
       body: JSON.stringify({streamerId:st.id, paused})});
     if (result.id !== state.me.streamer.id) return;
     state.me.streamer.claim_status = result.status;
+    state.me.streamer.legacy_pause = result.legacy_pause;
+    if (result.warning && result.status !== 'paused') claimReport = {id:st.id,detail:result.warning};
     showNotice(result.warning || (result.status === 'paused' ? 'Reward claiming paused. Bot announcement sent.' : 'Reward claiming resumed. Bot announcement sent.'), !!result.warning);
   } catch (error) {
     showNotice(error.message, true);
@@ -1728,6 +1765,8 @@ async function updateClaims(paused) {
   } finally {
     claimPending = '';
     renderClaimStatus(state.me.streamer);
+    if (!claimReport && st.id === state.me.streamer.id) await checkKickClaims();
+    else renderRewards();
   }
 }
 $('quickClaim').onclick = $('claimToggle').onclick = () => updateClaims(state.me.streamer.claim_status === 'open');

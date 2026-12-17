@@ -9,7 +9,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from './src/db.mjs';
 import { parseMultipart } from './src/multipart.mjs';
-import { createClaimPause, claimStatus } from './src/claim-pause.mjs';
+import { createClaimPause, claimStatus, inspectClaims, kickClaimError } from './src/claim-pause.mjs';
 import { createHappyHour, hourStatus } from './src/happy-hour.mjs';
 import { createAlertHub } from './src/queue.mjs';
 import { createR2Client } from './src/r2.mjs';
@@ -269,7 +269,7 @@ export async function createApp({
     const token = await getValidStreamerToken(db, s, await getKickConfig(null));
     return {
       list: () => getKickRewards(token),
-      pause: (id, is_paused) => updateKickReward(token, id, { is_paused }),
+      update: (id, patch) => updateKickReward(token, id, patch),
       announce: hasChatWrite(s) ? paused => announceClaims(token, paused) : null,
     };
   });
@@ -835,6 +835,7 @@ export async function createApp({
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
       claim_status: claimStatus(streamer),
+      legacy_pause: Boolean(streamer.claim_pause && !JSON.parse(streamer.claim_pause).hidden),
       chat_write: hasChatWrite(streamer),
       happy_hour: hourStatus(streamer),
       global_cooldown_sec: streamer.global_cooldown_sec,
@@ -1261,6 +1262,15 @@ export async function createApp({
       }
 
       // Streamer settings & overlay controls
+      if (pathname === '/api/streamer/claim-status' && method === 'GET') {
+        const s = await getCurrentStreamer(req, reqUser);
+        if (!s.access_token || s.kick_reconnect || s.is_demo) return sendError(res,409,'Reconnect Kick to verify rewards.');
+        try {
+          const token = await getValidStreamerToken(db,s,await getKickConfig(req));
+          const list = await getKickRewards(token);
+          return sendJson(res,200,{id:s.id,...inspectClaims(await db.listRewards(s.id),list)});
+        } catch (error) { return sendError(res,502,kickClaimError(error.status)); }
+      }
       if (pathname === '/api/streamer/claim-pause' && method === 'POST') {
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
@@ -1268,9 +1278,9 @@ export async function createApp({
           return sendError(res,400,'Refresh the selected channel and try again.');
         let warning;
         try { warning = await claims.change(streamer.id, body.paused); }
-        catch { warning = 'Unable to confirm reward status. Check your Kick connection and refresh.'; }
+        catch (error) { warning = kickClaimError(error.status); }
         const fresh = await db.getStreamerById(streamer.id);
-        return sendJson(res,200,{id:fresh.id, status:claimStatus(fresh), warning});
+        return sendJson(res,200,{id:fresh.id, status:claimStatus(fresh), legacy_pause:Boolean(fresh.claim_pause && !JSON.parse(fresh.claim_pause).hidden), warning});
       }
       if (pathname === '/api/streamer/happy-hour' && (method === 'POST' || method === 'GET')) {
         const streamer = await getCurrentStreamer(req, reqUser);

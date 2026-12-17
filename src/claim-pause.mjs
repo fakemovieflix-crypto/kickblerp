@@ -4,6 +4,33 @@ export function claimStatus(s) {
   return lease && lease <= Date.now() ? 'partial' : phase;
 }
 
+export function kickClaimError(code) {
+  if (code === 401) return 'Kick authorization expired. Reconnect Kick.';
+  if (code === 403) return 'Kick denied access. Check reward permissions. Only the app that created a reward can update it.';
+  if (code === 429) return 'Kick rate limit reached. Wait a minute and retry.';
+  if (code === 404) return 'Kick could not find a reward. Check the channel and sync rewards.';
+  return 'Kick could not confirm the change. Check the rewards on Kick before retrying.';
+}
+
+function targets(local, list) {
+  const linked = new Set(local.filter(r => r.is_enabled && r.kick_reward_id).map(r => String(r.kick_reward_id)));
+  const active = list.filter(r => r.is_enabled && linked.has(String(r.id)));
+  const outside = list.filter(r => r.is_enabled && !r.is_paused && !linked.has(String(r.id)));
+  const missing = [...linked].filter(id => !list.some(r => String(r.id) === id));
+  return { active, outside, missing, synced:list.filter(r => linked.has(String(r.id))) };
+}
+
+export function inspectClaims(local, list) {
+  const {active, outside, missing, synced} = targets(local,list);
+  const names = rows => rows.slice(0,3).map(r => r.title || r.id).join(', ') + (rows.length > 3 ? '…' : '');
+  const off = synced.filter(r => r.is_enabled === false);
+  const detail = [synced.length ? 'Kick confirms ' + off.length + ' of ' + synced.length + ' synced rewards disabled.' : 'No synced rewards found on Kick.'];
+  if (active.length) detail.push('Enabled on Kick: ' + names(active) + '.');
+  if (missing.length) detail.push(missing.length + ' linked rewards missing. Check sync.');
+  if (outside.length) detail.push('Outside KickBlerp control: ' + names(outside) + '. Manage these on Kick.');
+  return { detail:detail.join(' '), retry:active.length > 0, pausedIds:synced.filter(r=>r.is_enabled === false || r.is_paused === true).map(r=>String(r.id)) };
+}
+
 export function createClaimPause(db, connect) {
   const busy = new Set();
   const locked = s => busy.has(s.id) || !!s.claim_pause;
@@ -14,42 +41,63 @@ export function createClaimPause(db, connect) {
       const s = await db.getStreamerById(id);
       const old = s.claim_pause ? JSON.parse(s.claim_pause) : null;
       if (old?.lease > Date.now()) return 'A reward update is already running.';
-      if ((!pause && !old) || (pause && old?.phase === 'paused')) return;
+      if (!pause && !old) return;
       if (!s.access_token || s.is_demo || s.kick_reconnect) return 'Reconnect Kick to update rewards.';
       const api = await connect(s);
       const list = await api.list();
       const local = await db.listRewards(id);
-      const linked = new Set(local.filter(r => r.is_enabled && r.kick_reward_id).map(r => String(r.kick_reward_id)));
-      // Only resume rewards that this channel's pause operation took ownership of.
-      const ids = new Set(old?.ids || []);
+      const { active, missing, synced } = targets(local, list);
+      // Legacy pauses used is_paused alone. Never enable a previously disabled reward.
+      const legacy = old && !old.hidden ? old.ids || [] : old?.legacy || [];
+      const hidden = new Set(old?.hidden || []);
+      const keepPaused = new Set(old?.keepPaused || []);
       if (pause) {
-        const eligible = list.filter(r => linked.has(String(r.id)) && r.is_enabled);
-        if (eligible.some(r => typeof r.is_paused !== 'boolean')) return 'Kick did not provide a pause status. Try again.';
-        for (const r of eligible) if (!r.is_paused) ids.add(String(r.id));
-        if (!ids.size && !eligible.length && !local.some(r => r.is_enabled && r.chat_command))
-          return 'No enabled synced rewards or chat commands found.';
+        if (missing.length && !old) return 'Reward links are out of date. Sync rewards and try again.';
+        if (!synced.length) return 'No synced Kick rewards found. Check your channel and sync rewards.';
+        if (synced.some(r => typeof r.is_enabled !== 'boolean' || typeof r.is_paused !== 'boolean'))
+          return 'Kick did not return the current reward settings. Try again.';
+        if (old?.phase === 'paused' && !active.length) return 'Kick confirms the rewards are already off.';
+        for (const r of active) {
+          const key = String(r.id);
+          if (!hidden.has(key) && r.is_paused && !legacy.includes(key)) keepPaused.add(key);
+          hidden.add(key);
+        }
       }
+      const saved = {hidden:[...hidden], keepPaused:[...keepPaused], legacy};
       const phase = pause ? 'pausing' : 'resuming';
-      const snapshot = JSON.stringify({ ids: [...ids], phase, lease: Date.now() + 210000 });
+      const snapshot = JSON.stringify({ ...saved, phase, lease: Date.now() + 550000 });
       if (!await db.swapClaimPause(id, s.claim_pause || '', snapshot)) return 'Reward status changed. Refresh and try again.';
       let verified = false;
+      let failure;
       try {
-        for (const rewardId of ids) {
-          const r = list.find(x => String(x.id) === rewardId);
-          if (r && r.is_paused !== pause) {
-            try { await api.pause(rewardId, pause); } catch { /* Verify the final state below. */ }
+        const desired = new Map();
+        for (const key of hidden) {
+          const patch = {is_enabled: !pause};
+          if (!pause && keepPaused.has(key)) patch.is_paused = true;
+          desired.set(key,patch);
+        }
+        if (!pause) for (const key of legacy) desired.set(key,{...desired.get(key),is_paused:false});
+        const matches = (r, patch) => Object.keys(patch).every(k => r[k] === patch[k]);
+        for (const [key,patch] of desired) {
+          const r = list.find(x => String(x.id) === key);
+          if (r && !matches(r,patch)) {
+            try { await api.update(key,patch); } catch (error) { failure ||= error.status; }
           }
         }
         const check = await api.list();
-        verified = [...ids].every(rewardId => {
-          const r = check.find(x => String(x.id) === rewardId);
-          return r ? r.is_paused === pause : !pause && check.length > 0;
+        verified = [...desired].every(([key,patch]) => {
+          const r = check.find(x => String(x.id) === key);
+          return r ? matches(r,patch) : !pause && check.length > 0;
         });
-        if (pause && check.some(r => linked.has(String(r.id)) && r.is_enabled && !r.is_paused)) verified = false;
-      } catch { /* Keep the snapshot for manual recovery. */ }
-      const after = verified && !pause ? '' : JSON.stringify({ids:[...ids], phase:verified ? 'paused' : 'partial'});
+        if (pause) {
+          const result = targets(local,check);
+          if (result.missing.length || !result.synced.length || result.synced.some(r=>r.is_enabled !== false)) verified = false;
+        }
+      } catch (error) { failure = error.status; }
+      const after = verified && !pause ? '' : JSON.stringify({...saved, phase:verified ? 'paused' : 'partial'});
       if (!await db.swapClaimPause(id, snapshot, after)) throw Error('Reward status changed');
-      if (!verified) return 'Kick could not confirm all changes. Check your connection and retry.';
+      if (!verified) return kickClaimError(failure);
+      if (pause && old?.phase === 'paused') return 'Synced rewards are now disabled on Kick.';
       const status = pause ? 'Reward claiming is paused.' : 'Reward claiming resumed.';
       if (!api.announce) return status + ' Enable Kick chat bot for future announcements.';
       try {

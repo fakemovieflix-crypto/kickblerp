@@ -27,6 +27,8 @@
       <div class="claim-shortcut">
         <button id="quickClaim" type="button" class="btn" disabled aria-describedby="quickClaimInfo">Pause Rewards</button>
         <small id="quickClaimInfo" role="status" class="hidden"></small>
+        <button type="button" class="btn btn-ghost btn-sm" id="checkKickClaims">Check Kick status</button>
+        <small id="claimReport" role="status" style="overflow-wrap:anywhere" class="hidden"></small>
         <button id="quickClaimRetry" type="button" class="btn btn-ghost btn-sm hidden">Retry Pause</button>
       </div>
       <nav class="sidebar-nav tabs" role="tablist">
@@ -208,7 +210,7 @@
             <section class="settings-form" style="border:1px solid #81889866;border-radius:14px;padding:18px;margin:20px 0">
               <h3 style="margin:0">Reward claiming</h3>
               <strong id="claimStatus" role="status" aria-live="polite">Checking reward status…</strong>
-              <p style="margin:0;line-height:1.5">Pause new claims for enabled, synced rewards on Kick and stop reward chat commands. Queued alerts finish normally. Viewers see a notice on your soundboard.</p>
+              <p style="margin:0;line-height:1.5">Temporarily disable synced rewards on Kick and stop reward chat commands. Resume restores previously enabled rewards. Queued alerts finish normally. Viewers see a notice on your soundboard.</p>
               <div class="btn-group">
                 <button type="button" id="claimToggle" class="btn btn-ghost" disabled>Pause reward claiming</button>
                 <button type="button" id="claimRetry" class="btn btn-ghost hidden">Retry pause</button>
@@ -638,6 +640,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=quick-claims-1"></script>
+  <script src="/app.js?v=claim-check-2"></script>
 </body>
 </html>
