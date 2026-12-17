@@ -129,3 +129,14 @@ test('Kick permission denial and missing links are visible', async () => {
   assert.ok((await service().change(s.id,true)).includes('out of date'));
   assert.equal(claimStatus(s),'open');
 });
+
+test('offline channel permission check reads active scopes without posting chat',async t=>{
+  const {checkChatPermission}=await import('../src/kick-api.mjs');
+  const data=[{active:true,scope:'user:read chat:write'},{active:true,scope:['chat:write']},{active:true,scope:'user:read'},{active:false},{active:true}];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(url,'https://api.kick.com/public/v1/token/introspect');
+    assert.equal(options.method,'POST');
+    return Response.json({data:data.shift()});
+  });
+  for(const expected of [true,true,false,false,null]) assert.equal(await checkChatPermission('mock'),expected);
+});

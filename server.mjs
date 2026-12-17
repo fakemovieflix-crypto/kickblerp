@@ -28,6 +28,7 @@ import {
   getValidStreamerToken,
   KICK_DEFAULT_SCOPES,
   announceClaims,
+  checkChatPermission,
   hasChatWrite,
   rejectKickRedemption,
   revokeKickToken,
@@ -270,7 +271,14 @@ export async function createApp({
     return {
       list: () => getKickRewards(token),
       update: (id, patch) => updateKickReward(token, id, patch),
-      announce: hasChatWrite(s) ? paused => announceClaims(token, paused) : null,
+      announce: async paused => {
+        if (!hasChatWrite(s)) {
+          const permission = await checkChatPermission(token).catch(() => null);
+          if (permission === false) throw Object.assign(Error('Missing permission'),{code:'NO_CHAT_WRITE'});
+        }
+        // Kick enforces chat:write even if introspection is temporarily unavailable.
+        return announceClaims(token, paused);
+      },
     };
   });
   const hours = createHappyHour(db, async s => {
@@ -1267,8 +1275,8 @@ export async function createApp({
         if (!s.access_token || s.kick_reconnect || s.is_demo) return sendError(res,409,'Reconnect Kick to verify rewards.');
         try {
           const token = await getValidStreamerToken(db,s,await getKickConfig(req));
-          const list = await getKickRewards(token);
-          return sendJson(res,200,{id:s.id,...inspectClaims(await db.listRewards(s.id),list)});
+          const [list,chatWrite] = await Promise.all([getKickRewards(token),checkChatPermission(token).catch(()=>null)]);
+          return sendJson(res,200,{id:s.id,chatWrite,...inspectClaims(await db.listRewards(s.id),list)});
         } catch (error) { return sendError(res,502,kickClaimError(error.status)); }
       }
       if (pathname === '/api/streamer/claim-pause' && method === 'POST') {

@@ -1673,7 +1673,7 @@ $('setMasterVolume').addEventListener('input', () => {
   $('masterVolLabel').textContent = `${Math.round($('setMasterVolume').value * 100)}%`;
 });
 
-let claimReport = null, checkingClaims = false;
+let claimReport = null, checkingClaims = false, claimReceipt = null;
 async function checkKickClaims() {
   if (checkingClaims || claimPending) return;
   const st = state.me.streamer;
@@ -1737,17 +1737,28 @@ function renderClaimStatus(st) {
   info.classList.toggle('hidden', !info.textContent);
 
   $('quickClaimRetry').disabled = button.disabled;
-  $('claimChatNote').textContent = st.chat_write && st.kick_connected
+  const permission = claimReport?.chatWrite ?? st.chat_write;
+  const needsChat = st.kick_connected && !permission;
+  $('chatPermission').textContent = claimReport?.chatWrite === true ? 'Kick confirmed chat permission.'
+    : claimReport?.chatWrite === false ? 'Kick has not granted chat:write.'
+    : needsChat ? 'Chat access unconfirmed. Check Kick status.' : '';
+  $('chatPermission').classList.toggle('hidden', !$('chatPermission').textContent);
+  $('quickBotConnect').classList.toggle('hidden', !needsChat);
+  $('quickBotConnect').disabled = working || checkingClaims || state.kickBusy || !state.me.kickAppConfigured;
+  if (claimReceipt?.id !== st.id) claimReceipt = null;
+  $('chatReceipt').textContent = claimReceipt?.text || '';
+  $('chatReceipt').classList.toggle('hidden', !claimReceipt);
+  $('claimChatNote').textContent = permission && st.kick_connected
     ? 'The bot announces pauses and resumes in your Kick chat.'
     : 'Authorize the bot to announce pauses and resumes in Kick chat.';
-  $('claimChatAuth').classList.toggle('hidden', !st.kick_user_id || (st.chat_write && st.kick_connected));
+  $('claimChatAuth').classList.toggle('hidden', !st.kick_user_id || (permission && st.kick_connected));
   $('claimChatAuth').disabled = working || state.kickBusy || !state.me.kickAppConfigured;
   $('claimNote').textContent = !st.kick_connected ? 'Connect Kick to manage claims.' :
     closed ? 'Resume claiming before editing or syncing rewards. Previously paused rewards stay paused.' : '';
 }
 async function updateClaims(paused) {
   if (claimPending || checkingClaims) return;
-  claimReport = null;
+  claimReport = claimReceipt = null;
   const st = state.me.streamer;
   claimPending = paused ? 'pausing' : 'resuming';
   renderClaimStatus(st);
@@ -1757,7 +1768,7 @@ async function updateClaims(paused) {
     if (result.id !== state.me.streamer.id) return;
     state.me.streamer.claim_status = result.status;
     state.me.streamer.legacy_pause = result.legacy_pause;
-    if (result.warning && result.status !== 'paused') claimReport = {id:st.id,detail:result.warning};
+    claimReceipt = {id:st.id, text:result.warning || 'Kick confirmed the bot message was sent.'};
     showNotice(result.warning || (result.status === 'paused' ? 'Reward claiming paused. Bot announcement sent.' : 'Reward claiming resumed. Bot announcement sent.'), !!result.warning);
   } catch (error) {
     showNotice(error.message, true);
@@ -1771,7 +1782,7 @@ async function updateClaims(paused) {
 }
 $('quickClaim').onclick = $('claimToggle').onclick = () => updateClaims(state.me.streamer.claim_status === 'open');
 $('quickClaimRetry').onclick = $('claimRetry').onclick = () => updateClaims(true);
-$('claimChatAuth').onclick = () => $('btnLinkKick').click();
+$('quickBotConnect').onclick = $('claimChatAuth').onclick = () => $('btnLinkKick').click();
 
 let hourTimer, hourPending = false, hourChecking = false;
 function renderHour(hour) {
@@ -1939,7 +1950,7 @@ function renderKickIntegration(data) {
   $('kickLinkDetails').textContent = st.kick_connected ? linked + synced :
     st.kick_reconnect ? 'Authorize Kick again to resume reward sync and redemptions.' :
     'Connect your Kick account to sync Channel Point rewards and receive redemptions.';
-  $('btnLinkKick').classList.toggle('hidden', st.kick_connected && st.chat_write);
+  $('btnLinkKick').classList.toggle('hidden', st.kick_connected && (claimReport?.chatWrite ?? st.chat_write));
   $('btnLinkKick').textContent = st.kick_user_id ? 'Reconnect Kick Account' : 'Link Kick Account';
   $('btnLinkKick').disabled = state.kickBusy || !data.kickAppConfigured;
   if (!data.kickAppConfigured && !st.kick_connected) $('kickLinkDetails').textContent = 'Kick account linking is currently unavailable.';

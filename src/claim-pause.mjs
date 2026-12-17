@@ -103,9 +103,13 @@ export function createClaimPause(db, connect) {
       try {
         await api.announce(pause);
       } catch (error) {
-        return status + ([401,403].includes(error.status)
-          ? ' Reconnect Kick to authorize chat messages.'
-          : ' Kick did not confirm bot delivery. Check your Kick app’s bot setup.');
+        console.warn('Kick bot delivery unconfirmed', error.status || (error.code === 'NO_CHAT_WRITE' ? 'missing_scope' : error.code === 'CHAT_NOT_SENT' ? 'not_sent' : 'unknown'));
+        if (error.code === 'NO_CHAT_WRITE') return status + ' No chat message sent. Enable Kick chat bot to grant chat:write.';
+        if (error.code === 'CHAT_NOT_SENT') return status + ' Kick returned is_sent=false. The bot message was not sent.';
+        if (error.status === 401) return status + ' Chat authorization expired. Reconnect Kick.';
+        if (error.status === 403) return status + ' Kick denied bot chat access (403). Check chat permissions.';
+        if (error.status === 429) return status + ' Kick rate-limited the bot message (429).';
+        return status + ' Kick did not confirm bot delivery' + (error.status ? ' (HTTP ' + error.status + ')' : '') + '.';
       }
     } finally { busy.delete(id); }
   }

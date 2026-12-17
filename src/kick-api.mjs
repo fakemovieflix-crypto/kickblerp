@@ -215,6 +215,15 @@ export function hasChatWrite(s) {
   return String(s.kick_scopes || '').split(/[\s,]+/).includes('chat:write');
 }
 
+// Inspect the current token without sending a message or relying on cached OAuth scopes.
+export async function checkChatPermission(token) {
+  const result = await kickFetch('/token/introspect', token, {method:'POST'});
+  const data = result?.data;
+  if (data?.active === false) return false;
+  if (data?.active !== true || !(typeof data.scope === 'string' || Array.isArray(data.scope))) return null;
+  return hasChatWrite({kick_scopes:data.scope});
+}
+
 export async function announceClaims(token, paused) {
   // Kick routes bot messages to the token's channel. Never retry as the streamer.
   const content = paused
@@ -224,7 +233,11 @@ export async function announceClaims(token, paused) {
     method: 'POST',
     body: JSON.stringify({ type: 'bot', content }),
   });
-  if (result?.data?.is_sent !== true) throw Error('Chat delivery not confirmed');
+  if (result?.data?.is_sent !== true) {
+    const error = Error('Chat delivery not confirmed');
+    if (result?.data?.is_sent === false) error.code = 'CHAT_NOT_SENT';
+    throw error;
+  }
 }
 
 export async function getKickRewards(accessToken) {
