@@ -105,9 +105,9 @@
 
     /* Sound card */
     .rd-sound {
-      width: min(560px, calc(100vw - 32px));
-      padding: 18px 20px 22px 18px;
-      border-radius: 20px;
+      width: min(280px, 100%);
+      padding: 8px 10px 10px;
+      border-radius: 12px;
     }
     .rd-sound::after {
       content: "";
@@ -244,18 +244,25 @@
       padding: 12px 18px 18px;
       border-radius: 999px;
     }
+    .rd-sound.rd-minimal {
+      width: min(250px, 100%);
+      padding: 6px 12px 8px;
+    }
     .rd-sound.rd-minimal .rd-badge {
-      width: 46px;
-      height: 46px;
+      width: 28px;
+      height: 28px;
       border-radius: 50%;
     }
-    .rd-sound.rd-minimal .rd-badge svg {
-      width: 30px;
-      height: 30px;
-    }
-    .rd-sound.rd-minimal .rd-name {
-      font-size: 22px;
-    }
+    .rd-sound .rd-top { gap: 7px; }
+    .rd-sound .rd-badge { width: 32px; height: 32px; border-radius: 9px; }
+    .rd-sound .rd-badge svg { width: 22px; height: 22px; }
+    .rd-sound .rd-name { font-size: 15px; }
+    .rd-sound .rd-who { font-size: 11px; }
+    .rd-sound .rd-chips { gap: 2px; }
+    .rd-sound :is(.rd-chip, .rd-combo) { font-size: 10px; padding: 2px 5px; }
+    .rd-sound .rd-wave { height: 15px; gap: 2px; padding-top: 2px; }
+    .rd-sound .rd-meta { font-size: 10px; padding-top: 3px; }
+    .rd-sound .rd-bar { height: 3px; }
     .rd-sound.rd-minimal .rd-wave,
     .rd-sound.rd-minimal .rd-meta {
       display: none;
