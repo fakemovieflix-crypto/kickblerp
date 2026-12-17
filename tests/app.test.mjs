@@ -308,10 +308,18 @@ test('Full KickBlerp API, unlimited upload, rewards, SSE overlay, and webhook fl
   }, 'kick_poll');
   assert.equal(pollMissingId.skipped, true);
 
-  // Downloadable animated logo assets
+  // Downloadable & state-reactive animated logo assets
   const logoSvgRes = await fetch(`${baseUrl}/api/assets/logo.svg`);
   assert.equal(logoSvgRes.status, 200);
-  assert.match(await logoSvgRes.text(), /<svg/);
+  const logoSvgText = await logoSvgRes.text();
+  assert.match(logoSvgText, /<svg/);
+  assert.match(logoSvgText, /orbCalmFloat/);
+
+  const redLogoRes = await fetch(`${baseUrl}/logo-red.svg`);
+  assert.equal(redLogoRes.status, 200);
+  const redLogoText = await redLogoRes.text();
+  assert.match(redLogoText, /orbAngryShake/);
+  assert.match(redLogoText, /eyes-angry/);
 
   const logoHtmlRes = await fetch(`${baseUrl}/api/assets/logo.html`);
   assert.equal(logoHtmlRes.status, 200);

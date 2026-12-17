@@ -88,14 +88,26 @@ document.querySelectorAll('[data-close]').forEach((btn) => {
   btn.addEventListener('click', () => $(btn.dataset.close).close());
 });
 
-function updateConnectionLogo(isConnected) {
+function updateConnectionLogo(isConnected, detail = null) {
   const src = isConnected ? '/logo.svg' : '/logo-red.svg';
   const img = $('brandLogoImg');
   const wrap = $('brandLogoWrap');
   const fav = $('appFavicon');
   if (img && img.getAttribute('src') !== src) img.src = src;
   if (fav && fav.getAttribute('href') !== src) fav.href = src;
-  if (wrap) wrap.classList.toggle('connected', Boolean(isConnected));
+  if (wrap) {
+    wrap.classList.toggle('connected', Boolean(isConnected));
+    if (isConnected) {
+      wrap.title = 'Kick & OBS Overlay Connected (Active)';
+    } else if (detail) {
+      const missing = [];
+      if (!detail.kick) missing.push('Kick disconnected');
+      if (!detail.obs) missing.push('OBS Overlay not connected');
+      wrap.title = missing.length ? `Angry mode: ${missing.join(' · ')}` : 'Disconnected';
+    } else {
+      wrap.title = 'Disconnected';
+    }
+  }
   const sysDot = $('sysMainDot');
   const sysEng = $('sysEngineVal');
   if (sysDot) sysDot.classList.toggle('ok', Boolean(isConnected));
@@ -138,7 +150,9 @@ async function loadBootstrap() {
     }
   }
 
-  updateConnectionLogo(Boolean(st.kick_connected));
+  const kickConnected = Boolean(st.kick_connected);
+  const obsConnected = Number(st.overlay_clients || 0) > 0;
+  updateConnectionLogo(kickConnected && obsConnected, { kick: kickConnected, obs: obsConnected });
 
   // Header & Sidebar status
   const pill = $('obsStatusPill');

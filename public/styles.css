@@ -99,12 +99,24 @@ code {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 24px var(--accent-glow);
-  transition: box-shadow 0.35s var(--ease), transform 0.25s var(--ease);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 46, 76, 0.22), rgba(16, 4, 8, 0.85));
+  border: 1px solid rgba(255, 46, 76, 0.52);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 22px rgba(255, 46, 76, 0.36);
+  animation: kbAngryBox 1.4s ease-in-out infinite;
+  transition: box-shadow 0.35s var(--ease), border-color 0.35s var(--ease), background 0.35s var(--ease), transform 0.25s var(--ease);
 }
 .brand-logo.connected {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 26px var(--online-glow);
+  background: radial-gradient(circle at 35% 30%, rgba(83, 252, 24, 0.16), rgba(8, 16, 12, 0.8));
+  border-color: rgba(83, 252, 24, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 24px var(--online-glow);
+  animation: none;
+}
+@keyframes kbAngryBox {
+  0%, 62%, 100% { transform: translate(0, 0) rotate(0deg); }
+  68% { transform: translate(-1.5px, 1px) rotate(-2deg); }
+  74% { transform: translate(1.5px, -1px) rotate(2deg); }
+  80% { transform: translate(-1px, -1px) rotate(-1.5deg); }
+  86% { transform: translate(1px, 1px) rotate(1.5deg); }
 }
 .brand-logo img {
   width: 100%;
