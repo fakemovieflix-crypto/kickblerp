@@ -390,11 +390,164 @@ function syncFullscreenMediaUi() {
   if ($('rwFullscreenMedia')) {
     $('rwFullscreenMedia').checked = pos === 'fullscreen';
   }
+  syncGifPreviewBar();
+}
+
+let rwGifObjectUrl = '';
+function syncGifPreviewBar() {
+  const bar = $('rwGifPreviewBar');
+  const img = $('rwGifPreviewImg');
+  const lbl = $('rwGifPreviewUrl');
+  if (!bar || !img || !lbl) return;
+  const typedUrl = ($('rwImageUrl')?.value || '').trim();
+  const pickedFile = $('rwImageFile')?.files?.[0];
+  if (rwGifObjectUrl) {
+    try { URL.revokeObjectURL(rwGifObjectUrl); } catch {}
+    rwGifObjectUrl = '';
+  }
+  if (pickedFile) {
+    rwGifObjectUrl = URL.createObjectURL(pickedFile);
+    img.src = rwGifObjectUrl;
+    lbl.textContent = `📁 ${pickedFile.name} (${formatBytes(pickedFile.size)})`;
+    bar.classList.remove('hidden');
+  } else if (typedUrl) {
+    img.src = typedUrl;
+    lbl.textContent = typedUrl;
+    bar.classList.remove('hidden');
+  } else {
+    img.removeAttribute('src');
+    lbl.textContent = '';
+    bar.classList.add('hidden');
+  }
+}
+
+function getChannelSavedGifs() {
+  const seen = new Set();
+  const list = [];
+  for (const r of state.rewards || []) {
+    const u = String(r?.image_url || '').trim();
+    if (!u || seen.has(u)) continue;
+    seen.add(u);
+    list.push({ id: r.id, title: r.title || 'Saved GIF', previewUrl: u, gifUrl: u });
+  }
+  return list;
+}
+
+function renderGifGrid(items) {
+  const grid = $('rwGifGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  for (const item of items) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'gif-tile';
+    btn.title = item.title || 'Select GIF';
+    const img = document.createElement('img');
+    img.src = item.previewUrl;
+    img.alt = item.title || 'GIF';
+    img.loading = 'lazy';
+    btn.appendChild(img);
+    btn.addEventListener('click', () => {
+      if ($('rwImageFile')) $('rwImageFile').value = '';
+      if ($('rwImageUrl')) $('rwImageUrl').value = item.gifUrl;
+      syncFullscreenMediaUi();
+      $('rwGifPickerBox')?.classList.add('hidden');
+    });
+    grid.appendChild(btn);
+  }
+}
+
+async function runGifSearch() {
+  const status = $('rwGifStatus');
+  const setupRow = $('rwGifSetupRow');
+  const q = ($('rwGifQuery')?.value || '').trim();
+  if (status) status.textContent = q ? `Searching GIFs for "${q}"...` : 'Loading trending GIFs...';
+  try {
+    const res = await api(`/api/gifs/search?q=${encodeURIComponent(q)}&limit=18`);
+    const saved = q ? [] : getChannelSavedGifs();
+    if (!res.configured) {
+      if (setupRow) setupRow.classList.toggle('hidden', !res.isOwner || Boolean(res.envLocked));
+      const fallback = getChannelSavedGifs();
+      renderGifGrid(fallback);
+      if (status) {
+        status.textContent = res.isOwner && !res.envLocked
+          ? (fallback.length ? 'Showing your existing channel GIFs below. Save a free GIPHY/KLIPY API key above for live search.' : 'Enter a free GIPHY or KLIPY API key above to search GIFs.')
+          : 'Live GIF search is not configured on this server yet — paste any GIF URL or upload a file instead.';
+      }
+      return;
+    }
+    if (setupRow) setupRow.classList.add('hidden');
+    const seen = new Set();
+    const combined = [...(res.items || []), ...saved].filter((it) => {
+      if (!it?.gifUrl || seen.has(it.gifUrl)) return false;
+      seen.add(it.gifUrl);
+      return true;
+    });
+    renderGifGrid(combined);
+    if (status) {
+      status.textContent = combined.length
+        ? `${res.provider === 'klipy' ? 'KLIPY' : 'GIPHY'} · Click a GIF to attach it (0 MB server RAM).`
+        : 'No GIFs matched that search. Try another keyword.';
+    }
+  } catch (err) {
+    if (status) status.textContent = err.message || 'GIF search failed.';
+  }
+}
+
+async function saveGifApiKey() {
+  const status = $('rwGifStatus');
+  const provider = $('rwGifProvider')?.value || 'giphy';
+  const apiKey = ($('rwGifApiKeyInput')?.value || '').trim();
+  if (!apiKey) {
+    if (status) status.textContent = 'Paste a GIPHY or KLIPY API key first.';
+    return;
+  }
+  try {
+    await api('/api/settings/gifs', {
+      method: 'POST',
+      body: JSON.stringify({ provider, apiKey }),
+    });
+    if ($('rwGifApiKeyInput')) $('rwGifApiKeyInput').value = '';
+    showNotice(`Saved ${provider.toUpperCase()} API key!`);
+    await runGifSearch();
+  } catch (err) {
+    if (status) status.textContent = err.message || 'Unable to save API key.';
+  }
 }
 
 $('rwIsMystery').addEventListener('change', syncMysteryToggleUi);
 $('rwImageUrl')?.addEventListener('input', syncFullscreenMediaUi);
 $('rwImageFile')?.addEventListener('change', syncFullscreenMediaUi);
+$('btnRwClearGif')?.addEventListener('click', () => {
+  if ($('rwImageUrl')) $('rwImageUrl').value = '';
+  if ($('rwImageFile')) $('rwImageFile').value = '';
+  syncFullscreenMediaUi();
+});
+$('btnRwGifSearch')?.addEventListener('click', () => {
+  const box = $('rwGifPickerBox');
+  if (!box) return;
+  const opening = box.classList.contains('hidden');
+  box.classList.toggle('hidden', !opening);
+  if (opening) {
+    $('rwGifQuery')?.focus();
+    runGifSearch();
+  }
+});
+$('btnRwGifClose')?.addEventListener('click', () => $('rwGifPickerBox')?.classList.add('hidden'));
+$('btnRwGifGo')?.addEventListener('click', runGifSearch);
+$('rwGifQuery')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    runGifSearch();
+  }
+});
+$('btnRwGifSaveKey')?.addEventListener('click', saveGifApiKey);
+$('rwGifApiKeyInput')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    saveGifApiKey();
+  }
+});
 $('rwOverlayPos')?.addEventListener('change', syncFullscreenMediaUi);
 $('rwFullscreenMedia')?.addEventListener('change', () => {
   if (!$('rwOverlayPos')) return;
@@ -464,6 +617,8 @@ async function openRewardModal(reward = null, presetFile = null) {
   $('rwCommand').value = reward?.chat_command || '';
   if ($('rwOverlayPos')) $('rwOverlayPos').value = reward?.overlay_position || 'inherit';
   $('rwImageUrl').value = reward?.image_url || '';
+  if ($('rwGifPickerBox')) $('rwGifPickerBox').classList.add('hidden');
+  if ($('rwGifQuery')) $('rwGifQuery').value = '';
   syncFullscreenMediaUi();
   $('rwTtsEnabled').checked = Boolean(reward?.tts_enabled);
   $('rwUserInput').checked = Boolean(reward?.is_user_input_required);

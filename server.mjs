@@ -96,6 +96,7 @@ export async function createApp({
   tursoAuthToken = undefined,
   accountConfig = {},
   kickOAuth = { exchangeKickCode, fetchKickUserAndChannel, revokeKickToken, subscribeKickEvents },
+  gifFetcher = null,
 } = {}) {
   const audioDir = path.join(dataDir, 'builtin-audio');
   const uploadsDir = path.join(dataDir, 'uploads');
@@ -152,6 +153,95 @@ export async function createApp({
     const clientSecret = process.env.KICK_CLIENT_SECRET || (!production && await db.getKickClientSecret()) || '';
     const redirectUri = callbackUri(process.env.KICK_REDIRECT_URI || (!production && await db.getSetting('kickRedirectUri')), publicBaseUrl, '/api/auth/kick/callback');
     return { clientId, clientSecret, redirectUri, publicBaseUrl };
+  }
+
+  function safeHttpsGifUrl(raw) {
+    const s = String(raw || '').trim();
+    return /^https:\/\//i.test(s) ? s : '';
+  }
+
+  async function resolveGifConfig() {
+    const envGiphy = String(process.env.GIPHY_API_KEY || '').trim();
+    const envKlipy = String(process.env.KLIPY_API_KEY || '').trim();
+    const envLocked = Boolean(envGiphy || envKlipy);
+    if (envGiphy) return { provider: 'giphy', apiKey: envGiphy, envLocked };
+    if (envKlipy) return { provider: 'klipy', apiKey: envKlipy, envLocked };
+    const savedProvider = String((await db.getSetting('gifProvider')) || '').trim().toLowerCase();
+    const dbGiphy = String((await db.getSetting('giphyApiKey')) || '').trim();
+    const dbKlipy = String((await db.getSetting('klipyApiKey')) || '').trim();
+    if (savedProvider === 'klipy' && dbKlipy) return { provider: 'klipy', apiKey: dbKlipy, envLocked: false };
+    if (dbGiphy) return { provider: 'giphy', apiKey: dbGiphy, envLocked: false };
+    if (dbKlipy) return { provider: 'klipy', apiKey: dbKlipy, envLocked: false };
+    return { provider: null, apiKey: '', envLocked: false };
+  }
+
+  async function searchExternalGifs({ query = '', limit = 18 } = {}) {
+    const cfg = await resolveGifConfig();
+    if (!cfg.provider || !cfg.apiKey) {
+      return { configured: false, provider: null, envLocked: cfg.envLocked, items: [] };
+    }
+    const cleanQ = String(query || '').trim().slice(0, 100);
+    const count = Math.max(1, Math.min(24, Math.round(Number(limit || 18))));
+
+    if (typeof gifFetcher === 'function') {
+      const customItems = await gifFetcher({ provider: cfg.provider, apiKey: cfg.apiKey, query: cleanQ, limit: count });
+      return {
+        configured: true,
+        provider: cfg.provider,
+        envLocked: cfg.envLocked,
+        items: Array.isArray(customItems) ? customItems : [],
+      };
+    }
+
+    let endpoint = '';
+    if (cfg.provider === 'giphy') {
+      endpoint = cleanQ
+        ? `https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(cfg.apiKey)}&q=${encodeURIComponent(cleanQ)}&limit=${count}&rating=pg-13&lang=en`
+        : `https://api.giphy.com/v1/gifs/trending?api_key=${encodeURIComponent(cfg.apiKey)}&limit=${count}&rating=pg-13`;
+    } else if (cfg.provider === 'klipy') {
+      endpoint = cleanQ
+        ? `https://api.klipy.com/api/v1/${encodeURIComponent(cfg.apiKey)}/gifs/search?q=${encodeURIComponent(cleanQ)}&per_page=${count}&content_filter=medium`
+        : `https://api.klipy.com/api/v1/${encodeURIComponent(cfg.apiKey)}/gifs/trending?per_page=${count}&content_filter=medium`;
+    }
+
+    const res = await fetch(endpoint, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      const err = new Error(`GIF provider returned HTTP ${res.status}. Verify your ${cfg.provider.toUpperCase()} API key.`);
+      err.status = res.status === 401 || res.status === 403 ? 401 : 502;
+      throw err;
+    }
+    const payload = await res.json();
+    const rawList = cfg.provider === 'giphy'
+      ? (Array.isArray(payload?.data) ? payload.data : [])
+      : (Array.isArray(payload?.data?.data) ? payload.data.data : (Array.isArray(payload?.data) ? payload.data : []));
+
+    const items = rawList.map((entry) => {
+      if (cfg.provider === 'giphy') {
+        const imgs = entry?.images || {};
+        const previewUrl = safeHttpsGifUrl(imgs.fixed_width_small?.url || imgs.fixed_width?.url || imgs.downsized_medium?.url || imgs.original?.url);
+        const gifUrl = safeHttpsGifUrl(imgs.downsized_medium?.url || imgs.downsized?.url || imgs.fixed_height?.url || imgs.original?.url || previewUrl);
+        return previewUrl && gifUrl ? {
+          id: String(entry.id || gifUrl),
+          title: String(entry.title || 'GIF').slice(0, 80),
+          previewUrl,
+          gifUrl,
+        } : null;
+      }
+      const f = entry?.file || {};
+      const previewUrl = safeHttpsGifUrl(f.sm?.gif?.url || f.xs?.gif?.url || f.md?.gif?.url || f.hd?.gif?.url);
+      const gifUrl = safeHttpsGifUrl(f.md?.gif?.url || f.hd?.gif?.url || f.sm?.gif?.url || previewUrl);
+      return previewUrl && gifUrl ? {
+        id: String(entry.id || entry.slug || gifUrl),
+        title: String(entry.title || entry.slug || 'GIF').slice(0, 80),
+        previewUrl,
+        gifUrl,
+      } : null;
+    }).filter(Boolean);
+
+    return { configured: true, provider: cfg.provider, envLocked: cfg.envLocked, items };
   }
 
   const hub = createAlertHub(db, () => getKickConfig(null));
@@ -970,6 +1060,33 @@ export async function createApp({
         });
       }
 
+      if (method === 'POST' && pathname === '/api/settings/gifs') {
+        if (!(await isOwnerUser(req, reqUser))) {
+          return sendError(res, 403, 'GIF API keys are managed by the server owner.');
+        }
+        if (process.env.GIPHY_API_KEY || process.env.KLIPY_API_KEY) {
+          return sendError(res, 400, 'GIF API key is locked by Render environment variables.');
+        }
+        const body = await readJsonBody(req);
+        const provider = String(body.provider || 'giphy').trim().toLowerCase();
+        if (provider !== 'giphy' && provider !== 'klipy') {
+          return sendError(res, 400, 'Supported GIF providers are giphy and klipy.');
+        }
+        const apiKey = String(body.apiKey || '').trim();
+        if (apiKey && (apiKey.length < 8 || apiKey.length > 200 || /\s/.test(apiKey))) {
+          return sendError(res, 400, 'Please enter a valid GIF API key.');
+        }
+        await db.setSetting(provider === 'klipy' ? 'klipyApiKey' : 'giphyApiKey', apiKey);
+        if (apiKey) await db.setSetting('gifProvider', provider);
+        const cfg = await resolveGifConfig();
+        return sendJson(res, 200, {
+          ok: true,
+          configured: Boolean(cfg.provider),
+          provider: cfg.provider,
+          envLocked: cfg.envLocked,
+        });
+      }
+
       // Kick authorization belongs to the verified dashboard session that initiated it.
       if (method === 'GET' && pathname === '/api/auth/kick/login') {
         return sendError(res, 410, 'Open your dashboard and choose Link Kick Account.');
@@ -1191,6 +1308,22 @@ export async function createApp({
         const imageUrl = await persistUploadedImage(imageFile);
         rawBuf = null;
         return sendJson(res, 201, { imageUrl });
+      }
+
+      if (method === 'GET' && pathname === '/api/gifs/search') {
+        const limited = await accounts.rate(req, 'gifsearch:' + (reqUser?.id || requestIp(req)), 60);
+        if (limited) return accounts.tooMany(res, limited);
+        const q = url.searchParams.get('q') || '';
+        const limit = Number(url.searchParams.get('limit') || 18);
+        try {
+          const result = await searchExternalGifs({ query: q, limit });
+          return sendJson(res, 200, {
+            ...result,
+            isOwner: await isOwnerUser(req, reqUser),
+          });
+        } catch (err) {
+          return sendError(res, err?.status || 502, err?.message || 'Unable to search GIFs right now.');
+        }
       }
 
       if (method === 'POST' && pathname === '/api/sounds/from-url') {
@@ -1562,7 +1695,7 @@ export async function createApp({
       const staticPath = safeResolve(publicDir, staticRel);
       if (staticPath && fs.existsSync(staticPath) && fs.statSync(staticPath).isFile()) {
         if (staticRel === 'index.html') {
-          res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src 'self' https: http: blob:; frame-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+          res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: http: blob:; frame-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
         }
         return serveFile(req, res, staticPath, 'no-cache');
       }

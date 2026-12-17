@@ -826,6 +826,11 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
   assert.match(indexHtml, /id="rwFullscreenRow"/);
   assert.match(indexHtml, /id="rwFullscreenMedia"/);
   assert.match(indexHtml, /id="rwImageFile"/);
+  assert.match(indexHtml, /id="btnRwGifSearch"/);
+  assert.match(indexHtml, /id="rwGifPickerBox"/);
+  assert.match(indexHtml, /id="rwGifQuery"/);
+  assert.match(indexHtml, /id="rwGifGrid"/);
+  assert.match(indexHtml, /id="rwGifPreviewBar"/);
 
   const overlayHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/overlay.html'), 'utf8');
   assert.match(overlayHtml, /rd-media-fg/);
@@ -1016,4 +1021,82 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
   });
   const meAfter = await (await fetch(`${baseUrl}/api/me`)).json();
   assert.equal(meAfter.streamer.global_user_cooldown_sec, 45);
+});
+
+test('Built-in GIF search validates owner config, queries provider without storing media, and keeps keys private', async (t) => {
+  const tmpDir = makeTempDir('kickblerp-gif-search-');
+  const prevGiphy = process.env.GIPHY_API_KEY;
+  const prevKlipy = process.env.KLIPY_API_KEY;
+  delete process.env.GIPHY_API_KEY;
+  delete process.env.KLIPY_API_KEY;
+
+  const queriesSeen = [];
+  const app = await createApp({
+    dataDir: tmpDir,
+    port: 0,
+    enablePoller: false,
+    gifFetcher: async ({ provider, apiKey, query, limit }) => {
+      queriesSeen.push({ provider, apiKey, query, limit });
+      return [
+        {
+          id: 'gif-1',
+          title: `Result for ${query || 'trending'}`,
+          previewUrl: 'https://media.giphy.com/media/abc/200w.gif',
+          gifUrl: 'https://media.giphy.com/media/abc/giphy.gif',
+        },
+      ];
+    },
+  });
+  await listenTestServer(app.server);
+  const addr = app.server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  t.after(async () => {
+    if (prevGiphy !== undefined) process.env.GIPHY_API_KEY = prevGiphy;
+    if (prevKlipy !== undefined) process.env.KLIPY_API_KEY = prevKlipy;
+    await app.close();
+    try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
+  });
+
+  // Unconfigured initially
+  const initRes = await fetch(`${baseUrl}/api/gifs/search?q=monkey`);
+  assert.equal(initRes.status, 200);
+  const initJson = await initRes.json();
+  assert.equal(initJson.configured, false);
+  assert.deepEqual(initJson.items, []);
+
+  // Rejects whitespace or short keys
+  const badKeyRes = await fetch(`${baseUrl}/api/settings/gifs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: 'giphy', apiKey: 'bad key' }),
+  });
+  assert.equal(badKeyRes.status, 400);
+
+  // Saves valid key (owner on localhost) without exposing apiKey in JSON
+  const saveKeyRes = await fetch(`${baseUrl}/api/settings/gifs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: 'giphy', apiKey: 'test_giphy_api_key_12345' }),
+  });
+  assert.equal(saveKeyRes.status, 200);
+  const saveJson = await saveKeyRes.json();
+  assert.equal(saveJson.configured, true);
+  assert.equal(saveJson.provider, 'giphy');
+  assert.equal('apiKey' in saveJson, false);
+
+  // Searches using saved key and returns normalized URLs only
+  const searchRes = await fetch(`${baseUrl}/api/gifs/search?q=jumpscare&limit=12`);
+  assert.equal(searchRes.status, 200);
+  const searchJson = await searchRes.json();
+  assert.equal(searchJson.configured, true);
+  assert.equal(searchJson.provider, 'giphy');
+  assert.equal(searchJson.items.length, 1);
+  assert.equal(searchJson.items[0].gifUrl, 'https://media.giphy.com/media/abc/giphy.gif');
+  assert.equal(JSON.stringify(searchJson).includes('test_giphy_api_key_12345'), false);
+  assert.deepEqual(queriesSeen[0], {
+    provider: 'giphy',
+    apiKey: 'test_giphy_api_key_12345',
+    query: 'jumpscare',
+    limit: 12,
+  });
 });

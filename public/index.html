@@ -458,12 +458,43 @@
       <div class="form-row">
         <label>
           <span>Alert GIF / Image URL</span>
-          <input id="rwImageUrl" type="url" placeholder="https://.../scary.gif" />
+          <div class="copy-row" style="align-items:center;">
+            <input id="rwImageUrl" type="url" placeholder="https://.../scary.gif" />
+            <button type="button" id="btnRwGifSearch" class="btn btn-ghost btn-sm" style="white-space:nowrap;">Search GIFs</button>
+          </div>
         </label>
         <label>
           <span>Or Upload Alert GIF / Image File</span>
           <input id="rwImageFile" type="file" accept="image/*" />
         </label>
+      </div>
+      <div id="rwGifPreviewBar" class="gif-preview-bar hidden">
+        <img id="rwGifPreviewImg" alt="Selected alert GIF preview" />
+        <div class="gif-preview-meta">
+          <strong>Selected Alert GIF / Image</strong>
+          <span id="rwGifPreviewUrl" class="muted"></span>
+        </div>
+        <button type="button" id="btnRwClearGif" class="btn btn-ghost btn-sm">Clear GIF</button>
+      </div>
+      <div id="rwGifPickerBox" class="gif-picker-box hidden">
+        <div class="gif-picker-head">
+          <input id="rwGifQuery" type="search" placeholder="Search meme GIFs (e.g. jumpscare, monkey, explosion)..." />
+          <button type="button" id="btnRwGifGo" class="btn btn-kick btn-sm">Search</button>
+          <button type="button" id="btnRwGifClose" class="btn btn-ghost btn-sm">Close</button>
+        </div>
+        <div id="rwGifSetupRow" class="gif-setup-row hidden">
+          <p class="muted" id="rwGifSetupHint">Add a free GIPHY or KLIPY API key once to search trending meme GIFs directly here (0 MB server RAM).</p>
+          <div class="gif-setup-inputs">
+            <select id="rwGifProvider" title="GIF Search Provider">
+              <option value="giphy">GIPHY</option>
+              <option value="klipy">KLIPY</option>
+            </select>
+            <input id="rwGifApiKeyInput" type="password" autocomplete="off" placeholder="Paste free GIPHY / KLIPY API key" />
+            <button type="button" id="btnRwGifSaveKey" class="btn btn-kick btn-sm">Save Key</button>
+          </div>
+        </div>
+        <div id="rwGifStatus" class="muted gif-picker-status"></div>
+        <div id="rwGifGrid" class="gif-grid"></div>
       </div>
       <label id="rwFullscreenRow" class="checkbox-row hidden">
         <input id="rwFullscreenMedia" type="checkbox" />
