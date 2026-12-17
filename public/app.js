@@ -1673,6 +1673,7 @@ $('setMasterVolume').addEventListener('input', () => {
 const freeChoices = [...$('freeOptions').querySelectorAll('input')];
 let freeUntil = 0;
 let freeSaving = false;
+let freeTimer;
 function showFreeTime() {
   const seconds = Math.max(0, Math.ceil((freeUntil - Date.now()) / 1000));
   $('freeStatus').textContent = seconds ? 'On · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0') + ' left' : 'Off';
@@ -1681,7 +1682,13 @@ function showFreeTime() {
   $('freeToggle').disabled = freeSaving;
   $('freeToggle').textContent = seconds ? 'Stop free redemptions' : 'Start free redemptions';
   $('freeToggle').className = seconds ? 'btn btn-danger' : 'btn btn-kick';
-  if (!seconds) freeUntil = 0;
+  if (!seconds) {
+    freeUntil = 0;
+    if (freeTimer) clearInterval(freeTimer);
+    freeTimer = null;
+  } else if (!freeTimer) {
+    freeTimer = setInterval(showFreeTime, 1000);
+  }
 }
 function renderFreeMode(mode) {
   freeUntil = mode?.until || 0;
@@ -1695,7 +1702,6 @@ for (const c of freeChoices) c.onchange = () => {
   else if (c.checked) freeChoices[0].checked = false;
   $('freeHint').hidden = freeChoices[0].checked;
 };
-setInterval(() => { if (freeUntil) showFreeTime(); }, 1000);
 $('freeToggle').onclick = async () => {
   const roles = freeChoices.filter(c => c.checked).map(c => c.value);
   if (!freeUntil && !roles.length) return showNotice('Choose at least one audience.', true);
