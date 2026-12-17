@@ -1782,6 +1782,22 @@ async function updateClaims(paused) {
 }
 $('quickClaim').onclick = $('claimToggle').onclick = () => updateClaims(state.me.streamer.claim_status === 'open');
 $('quickClaimRetry').onclick = $('claimRetry').onclick = () => updateClaims(true);
+let botTestChannel;
+$('testChatBot').onclick = async () => {
+  const s = state.me.streamer;
+  if (botTestChannel || !s.kick_connected) return;
+  if (!window.confirm('Send “KickBlerp bot test” publicly in ' + s.username + '’s Kick chat?')) return;
+  botTestChannel = s.id;
+  const label = $('botTestStatus');
+  $('testChatBot').disabled = true;
+  label.textContent = 'Contacting Kick…';
+  try {
+    const r = await api('/api/streamer/bot-test',{method:'POST',body:JSON.stringify({streamerId:s.id,confirm:true})});
+    label.textContent = s.username + ' · ' + (r.sent ? 'Kick confirmed bot delivery.' :
+      'Bot delivery failed ' + (r.status ? '(HTTP ' + r.status + ') ' : '') + r.detail);
+  } catch (error) { label.textContent = error.message; }
+  finally { botTestChannel = null; $('testChatBot').disabled = false; }
+};
 $('quickBotConnect').onclick = $('claimChatAuth').onclick = () => $('btnLinkKick').click();
 
 let hourTimer, hourPending = false, hourChecking = false;

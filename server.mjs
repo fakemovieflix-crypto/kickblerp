@@ -28,6 +28,7 @@ import {
   getValidStreamerToken,
   KICK_DEFAULT_SCOPES,
   announceClaims,
+  testKickBot,
   checkChatPermission,
   hasChatWrite,
   rejectKickRedemption,
@@ -1270,6 +1271,27 @@ export async function createApp({
       }
 
       // Streamer settings & overlay controls
+      if (method === 'POST' && pathname === '/api/streamer/bot-test') {
+        if (!reqUser) return sendError(res,401,'Sign in first.');
+        const s = await getCurrentStreamer(req,reqUser);
+        const body = await readJsonBody(req,2048);
+        if (body.streamerId !== s.id || body.confirm !== true || s.user_id !== reqUser.id)
+          return sendError(res,409,'Check the selected channel.');
+        if (!s.access_token || s.kick_reconnect || s.is_demo) return sendError(res,409,'Reconnect Kick first.');
+        if (await accounts.rate(req,'bot-test:'+reqUser.id,2)) return accounts.tooMany(res);
+        const token = await getValidStreamerToken(db,s,await getKickConfig(req));
+        try {
+          await testKickBot(token);
+          return sendJson(res,200,{sent:true});
+        } catch (error) {
+          const p = error.payload;
+          const detail = [...new Set([p?.message,p?.error?.message,p?.error,p?.data?.message,p?.data?.error,p?.data?.reason,p?.data]
+            .filter(x => typeof x === 'string' && x !== 'OK' && !x.includes(token)))]
+            .join(' · ').replace(/[A-Za-z0-9_=-]{26,}/g,'[redacted]').slice(0,220);
+          return sendJson(res,200,{sent:false,status:error.status || null,
+            detail:detail || (error.code === 'CHAT_NOT_SENT' ? 'is_sent=false' : 'No delivery confirmation')});
+        }
+      }
       if (pathname === '/api/streamer/claim-status' && method === 'GET') {
         const s = await getCurrentStreamer(req, reqUser);
         if (!s.access_token || s.kick_reconnect || s.is_demo) return sendError(res,409,'Reconnect Kick to verify rewards.');

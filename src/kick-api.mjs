@@ -229,12 +229,21 @@ export async function announceClaims(token, paused) {
   const content = paused
     ? 'RUK JA LAUDE PAUSED HAI ABHI'
     : 'AB KRLE GANDMASTI , ON HAI REWARDS';
+  return sendBotMessage(token,content);
+}
+
+export function testKickBot(token) {
+  return sendBotMessage(token,'KickBlerp bot test');
+}
+
+async function sendBotMessage(token,content) {
   const result = await kickFetch('/chat', token, {
     method: 'POST',
     body: JSON.stringify({ type: 'bot', content }),
   });
   if (result?.data?.is_sent !== true) {
     const error = Error('Chat delivery not confirmed');
+    error.payload = result;
     if (result?.data?.is_sent === false) error.code = 'CHAT_NOT_SENT';
     throw error;
   }
