@@ -21,7 +21,7 @@ test('one global cooldown covers all viewers and rewards on one channel only',as
 test('cold audio starts directly and subsequent sound does not wait for visual hold',async()=>{
  const plays=[];
  const window={location:{pathname:'/',search:''},addEventListener(){}};
- const el={style:{setProperty(){}},appendChild(){},addEventListener(){},classList:{remove(){}}};
+ const el={querySelectorAll:()=>[],style:{setProperty(){}},appendChild(){},addEventListener(){},classList:{remove(){}}};
  const document={getElementById:()=>el,createElement:()=>el,createDocumentFragment:()=>el};
  class Audio {
    constructor(url){this.url=url;}
