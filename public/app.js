@@ -1691,6 +1691,18 @@ function renderClaimStatus(st) {
   button.textContent = working ? 'Updating Kick…' : closed ? 'Resume reward claiming' : 'Pause reward claiming';
   $('claimRetry').classList.toggle('hidden', phase !== 'partial');
   $('claimRetry').disabled = working || !st.kick_connected;
+  const quick = $('quickClaim');
+  quick.className = button.className;
+  quick.disabled = button.disabled;
+  quick.textContent = working ? (phase === 'pausing' ? 'Pausing…' : 'Resuming…')
+    : closed ? 'Resume Rewards' : 'Pause Rewards';
+  const info = $('quickClaimInfo');
+  info.textContent = !st.kick_connected ? 'Connect Kick to manage rewards.'
+    : phase === 'partial' ? 'Some rewards may still be claimable.'
+    : phase === 'paused' ? 'Reward claiming is paused.' : '';
+  info.classList.toggle('hidden', !info.textContent);
+  $('quickClaimRetry').classList.toggle('hidden', phase !== 'partial');
+  $('quickClaimRetry').disabled = button.disabled;
   $('claimChatNote').textContent = st.chat_write && st.kick_connected
     ? 'The bot announces pauses and resumes in your Kick chat.'
     : 'Authorize the bot to announce pauses and resumes in Kick chat.';
@@ -1718,8 +1730,8 @@ async function updateClaims(paused) {
     renderClaimStatus(state.me.streamer);
   }
 }
-$('claimToggle').onclick = () => updateClaims(state.me.streamer.claim_status === 'open');
-$('claimRetry').onclick = () => updateClaims(true);
+$('quickClaim').onclick = $('claimToggle').onclick = () => updateClaims(state.me.streamer.claim_status === 'open');
+$('quickClaimRetry').onclick = $('claimRetry').onclick = () => updateClaims(true);
 $('claimChatAuth').onclick = () => $('btnLinkKick').click();
 
 let hourTimer, hourPending = false, hourChecking = false;

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=fx-library-2" />
+  <link rel="stylesheet" href="/styles.css?v=quick-claims-1" />
 </head>
 <body>
   <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
@@ -24,6 +24,11 @@
         </div>
       </div>
 
+      <div class="claim-shortcut">
+        <button id="quickClaim" type="button" class="btn" disabled aria-describedby="quickClaimInfo">Pause Rewards</button>
+        <small id="quickClaimInfo" role="status" class="hidden"></small>
+        <button id="quickClaimRetry" type="button" class="btn btn-ghost btn-sm hidden">Retry Pause</button>
+      </div>
       <nav class="sidebar-nav tabs" role="tablist">
         <button class="tab active" data-tab="rewards">
           <span class="nav-ico">🎁</span><span>Channel Point Rewards</span>
@@ -633,6 +638,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=claim-bot-1"></script>
+  <script src="/app.js?v=quick-claims-1"></script>
 </body>
 </html>

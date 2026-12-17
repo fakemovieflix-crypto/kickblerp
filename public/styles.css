@@ -926,6 +926,18 @@ dialog.modal::backdrop {
   text-align: center;
 }
 
+.sidebar { overflow-y: auto; }
+.claim-shortcut { display: grid; gap: 6px; flex: none; }
+.claim-shortcut small { color: #ffc466; font-size: 12px; line-height: 1.4; }
+#quickClaim { width: 100%; min-height: 42px; font-weight: 800; }
+#quickClaim.btn-ghost { color: #ffd08a; border-color: #ffc46666; background: #ffc46610; }
+#quickClaim.btn-ghost:hover:not(:disabled) { background: #ffc46625; }
+#quickClaim:not(:disabled)::before {
+  content: ""; width: 10px; height: 12px; background: currentColor;
+  clip-path: polygon(0 0, 38% 0, 38% 100%, 62% 100%, 62% 0, 100% 0, 100% 100%, 0 100%);
+}
+#quickClaim.btn-kick:not(:disabled)::before { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+
 .sidebar-bottom {
   margin-top: auto;
   display: flex;
