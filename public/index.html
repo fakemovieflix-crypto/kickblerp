@@ -200,6 +200,16 @@
               <a id="btnOpenBoard" href="#" target="_blank" class="btn btn-ghost">Open</a>
             </div>
 
+            <section class="settings-form" style="border:1px solid #81889866;border-radius:14px;padding:18px;margin:20px 0">
+              <h3 style="margin:0">Reward claiming</h3>
+              <strong id="claimStatus" role="status" aria-live="polite">Checking reward status…</strong>
+              <p style="margin:0;line-height:1.5">Pause new claims for enabled, synced rewards on Kick and stop reward chat commands. Queued alerts finish normally. Viewers see a notice on your soundboard.</p>
+              <div class="btn-group">
+                <button type="button" id="claimToggle" class="btn btn-ghost" disabled>Pause reward claiming</button>
+                <button type="button" id="claimRetry" class="btn btn-ghost hidden">Retry pause</button>
+              </div>
+              <small id="claimNote"></small>
+            </section>
             <h3 style="margin-top:20px;">3. Live Queue & Playback Controls</h3>
             <div class="btn-group" style="margin-bottom:16px;">
               <button id="btnQueueSkip" class="btn btn-ghost">Skip Current</button>
@@ -621,6 +631,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=happy-hour-1"></script>
+  <script src="/app.js?v=claim-pause-1"></script>
 </body>
 </html>

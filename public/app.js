@@ -349,6 +349,7 @@ async function loadBootstrap() {
     $('overlayPreviewFrame').src = desiredPreviewSrc;
   }
 
+  renderClaimStatus(st);
   renderHour(st.happy_hour);
   // Settings form
   $('setMasterVolume').value = st.master_volume;
@@ -1669,6 +1670,51 @@ $('btnViewList')?.addEventListener('click', () => {
 $('setMasterVolume').addEventListener('input', () => {
   $('masterVolLabel').textContent = `${Math.round($('setMasterVolume').value * 100)}%`;
 });
+
+let claimPending = '';
+function renderClaimStatus(st) {
+  const phase = claimPending || st.claim_status || 'open';
+  const working = phase === 'pausing' || phase === 'resuming';
+  const closed = phase !== 'open';
+  const label = $('claimStatus');
+  label.textContent = ({
+    paused: 'Reward claiming is paused.',
+    open: 'Reward claiming is on.',
+    partial: 'Some rewards may still be claimable. Retry the pause or resume.',
+    pausing: 'Pausing rewards on Kick…',
+    resuming: 'Resuming rewards on Kick…'
+  })[phase];
+  label.style.color = closed ? '#ffc466' : '#53fc18';
+  const button = $('claimToggle');
+  button.disabled = working || !st.kick_connected;
+  button.className = closed ? 'btn btn-kick' : 'btn btn-ghost';
+  button.textContent = working ? 'Updating Kick…' : closed ? 'Resume reward claiming' : 'Pause reward claiming';
+  $('claimRetry').classList.toggle('hidden', phase !== 'partial');
+  $('claimRetry').disabled = working || !st.kick_connected;
+  $('claimNote').textContent = !st.kick_connected ? 'Connect Kick to manage claims.' :
+    closed ? 'Resume claiming before editing or syncing rewards. Previously paused rewards stay paused.' : '';
+}
+async function updateClaims(paused) {
+  if (claimPending) return;
+  const st = state.me.streamer;
+  claimPending = paused ? 'pausing' : 'resuming';
+  renderClaimStatus(st);
+  try {
+    const result = await api('/api/streamer/claim-pause', {method:'POST',
+      body: JSON.stringify({streamerId:st.id, paused})});
+    if (result.id !== state.me.streamer.id) return;
+    state.me.streamer.claim_status = result.status;
+    showNotice(result.warning || (result.status === 'paused' ? 'Reward claiming is paused.' : 'Reward claiming resumed.'), !!result.warning);
+  } catch (error) {
+    showNotice(error.message, true);
+    await loadBootstrap().catch(() => {});
+  } finally {
+    claimPending = '';
+    renderClaimStatus(state.me.streamer);
+  }
+}
+$('claimToggle').onclick = () => updateClaims(state.me.streamer.claim_status === 'open');
+$('claimRetry').onclick = () => updateClaims(true);
 
 let hourTimer, hourPending = false, hourChecking = false;
 function renderHour(hour) {

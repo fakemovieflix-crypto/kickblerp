@@ -9,6 +9,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from './src/db.mjs';
 import { parseMultipart } from './src/multipart.mjs';
+import { createClaimPause, claimStatus } from './src/claim-pause.mjs';
 import { createHappyHour, hourStatus } from './src/happy-hour.mjs';
 import { createAlertHub } from './src/queue.mjs';
 import { createR2Client } from './src/r2.mjs';
@@ -262,6 +263,13 @@ export async function createApp({
   }
 
   const hub = createAlertHub(db, () => getKickConfig(null));
+  const claims = createClaimPause(db, async s => {
+    const token = await getValidStreamerToken(db, s, await getKickConfig(null));
+    return {
+      list: () => getKickRewards(token),
+      pause: (id, is_paused) => updateKickReward(token, id, { is_paused }),
+    };
+  });
   const hours = createHappyHour(db, async s => {
     if (!s?.access_token || s.kick_reconnect) throw Error('Reconnect Kick');
     const token = await getValidStreamerToken(db, s, await getKickConfig(null));
@@ -823,6 +831,7 @@ export async function createApp({
 
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
+      claim_status: claimStatus(streamer),
       happy_hour: hourStatus(streamer),
       global_cooldown_sec: streamer.global_cooldown_sec,
       queue_mode: streamer.queue_mode,
@@ -1236,6 +1245,7 @@ export async function createApp({
         const streamer = await db.getStreamerByIdForUser(String(body.streamerId || ''), reqUser.id);
         if (!streamer?.kick_user_id) return sendError(res, 404, 'Kick connection not found.');
         if (hours.locked(streamer)) return sendError(res, 409, 'End Happy Hour and wait for prices to restore first.');
+        if (claims.locked(streamer)) return sendError(res,409,'Resume reward claiming before disconnecting Kick.');
         if (!(await db.disconnectKick(streamer, reqUser.id))) return sendError(res, 409, 'The connection changed. Refresh and try again.');
         const results = await Promise.allSettled([
           kickOAuth.revokeKickToken(streamer.access_token, 'access_token'),
@@ -1247,12 +1257,24 @@ export async function createApp({
       }
 
       // Streamer settings & overlay controls
+      if (pathname === '/api/streamer/claim-pause' && method === 'POST') {
+        const streamer = await getCurrentStreamer(req, reqUser);
+        const body = await readJsonBody(req);
+        if (body.streamerId !== streamer.id || typeof body.paused !== 'boolean')
+          return sendError(res,400,'Refresh the selected channel and try again.');
+        let warning;
+        try { warning = await claims.change(streamer.id, body.paused); }
+        catch { warning = 'Unable to confirm reward status. Check your Kick connection and refresh.'; }
+        const fresh = await db.getStreamerById(streamer.id);
+        return sendJson(res,200,{id:fresh.id, status:claimStatus(fresh), warning});
+      }
       if (pathname === '/api/streamer/happy-hour' && (method === 'POST' || method === 'GET')) {
         const streamer = await getCurrentStreamer(req, reqUser);
         let error;
         if (method === 'POST') {
           const body = await readJsonBody(req);
           if (body.streamerId !== streamer.id) return sendError(res,409,'Refresh the selected channel.');
+          if (body.minutes !== 0 && claims.locked(streamer)) return sendError(res,409,'Resume reward claiming before starting Happy Hour.');
           try { error = await hours.change(streamer.id, body.minutes); }
           catch { error = 'Check the Kick connection and refresh to verify prices.'; }
         }
@@ -1482,6 +1504,7 @@ export async function createApp({
 
       if (method === 'POST' && pathname === '/api/rewards') {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if (claims.locked(streamer)) return sendError(res,409,'Resume reward claiming before changing synced rewards.');
         const body = await readJsonBody(req);
         if (!validEffects(body)) return sendError(res,400,'Invalid sound effect settings');
         if (!body.title || !String(body.title).trim()) {
@@ -1527,6 +1550,7 @@ export async function createApp({
 
       if (method === 'PATCH' && pathname.startsWith('/api/rewards/')) {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if (claims.locked(streamer)) return sendError(res,409,'Resume reward claiming before changing synced rewards.');
         if (hours.locked(streamer)) return sendError(res, 409, 'End Happy Hour and wait for prices to restore first.');
         const rewardId = pathname.slice('/api/rewards/'.length);
         const body = await readJsonBody(req);
@@ -1554,6 +1578,7 @@ export async function createApp({
 
       if (method === 'DELETE' && pathname.startsWith('/api/rewards/')) {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if (claims.locked(streamer)) return sendError(res,409,'Resume reward claiming before changing synced rewards.');
         if (hours.locked(streamer)) return sendError(res, 409, 'End Happy Hour and wait for prices to restore first.');
         const rewardId = pathname.slice('/api/rewards/'.length);
         const deleted = await db.deleteReward(rewardId, streamer.id);
@@ -1574,6 +1599,7 @@ export async function createApp({
       // Sync & import existing Kick Channel Rewards
       if (method === 'POST' && pathname === '/api/kick/sync-rewards') {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if (claims.locked(streamer)) return sendError(res,409,'Resume reward claiming before changing synced rewards.');
         if (hours.locked(streamer)) return sendError(res, 409, 'End Happy Hour and wait for prices to restore first.');
         if (!streamer.access_token || streamer.is_demo || streamer.kick_reconnect) {
           return sendError(res, 400, 'Connect your Kick account first to sync live Kick Channel Point rewards.');
@@ -1691,10 +1717,14 @@ export async function createApp({
         const streamer = await db.getStreamerBySlug(slug);
         if (!streamer) return sendError(res, 404, 'Channel soundboard not found');
         const rewards = (await db.listRewards(streamer.id)).filter((r) => r.is_enabled);
+        if (url.searchParams.get('status') === 'claims') {
+          return sendJson(res,200,{claim_status:claimStatus(streamer)});
+        }
         const promotion = hourStatus(streamer);
         const allowed = await db.listPublicBoardSounds(streamer.id);
         const audioById = new Map(allowed.map((sound) => [sound.id, sound]));
         return sendJson(res, 200, {
+          claim_status: claimStatus(streamer),
           channel: {
             username: streamer.username,
             slug: streamer.slug,
@@ -1764,6 +1794,7 @@ export async function createApp({
             req.headers['kick-event-message-id'], req.headers['kick-event-message-timestamp'])) {
             return sendJson(res,200,{ok:true});
           }
+          if (streamer.claim_pause) return sendJson(res,200,{ok:true, ignored:'Reward claiming is paused.'});
           const firstWord = content.split(/\s+/)[0];
           const rest = content.slice(firstWord.length).trim();
           if (firstWord.startsWith('!')) {

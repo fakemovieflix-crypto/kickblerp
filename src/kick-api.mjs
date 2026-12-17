@@ -237,6 +237,7 @@ export async function updateKickReward(accessToken, kickRewardId, reward) {
   if (reward.cost !== undefined) payload.cost = Math.max(1, Number(reward.cost));
   if (reward.description !== undefined) payload.description = String(reward.description).slice(0, 200);
   if (reward.background_color !== undefined) payload.background_color = reward.background_color;
+  if (reward.is_paused !== undefined) payload.is_paused = Boolean(reward.is_paused);
   if (reward.is_enabled !== undefined) payload.is_enabled = Boolean(reward.is_enabled);
   if (reward.is_user_input_required !== undefined) payload.is_user_input_required = Boolean(reward.is_user_input_required);
 

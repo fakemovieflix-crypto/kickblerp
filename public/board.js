@@ -5,6 +5,26 @@
       return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
+    function showClaims(status) {
+      const banner = document.getElementById('claimBanner');
+      const closed = status && status !== 'open';
+      banner.hidden = !closed;
+      banner.textContent = !closed ? '' : status === 'paused'
+        ? 'Reward claiming is paused. You can still preview sounds here.'
+        : status === 'partial' ? 'Some rewards may be unavailable. Check Kick before claiming.'
+        : 'Reward availability is changing. Please wait a moment.';
+      document.getElementById('boardIntro').textContent = closed ? 'Sound previews' : 'Preview sounds here, then redeem them with Channel Points on Kick!';
+      document.getElementById('boardHelp').hidden = !!closed;
+    }
+
+    async function refreshClaims() {
+      if (document.hidden) return;
+      try {
+        const response = await fetch('/api/public/board/' + encodeURIComponent(slug) + '?status=claims', {cache:'no-store'});
+        if (response.ok) showClaims((await response.json()).claim_status);
+      } catch { /* Keep the last confirmed state. */ }
+    }
+
     async function load() {
       const res = await fetch('/api/public/board/' + encodeURIComponent(slug));
       const data = await res.json();
@@ -12,6 +32,7 @@
         document.getElementById('boardGrid').innerHTML = '<div class="panel-card">' + esc(data.error || 'Channel not found') + '</div>';
         return;
       }
+      showClaims(data.claim_status);
       document.getElementById('chTitle').textContent = data.channel.username + ' — Soundboard';
       document.getElementById('kickLink').href = 'https://kick.com/' + encodeURIComponent(data.channel.slug);
       const grid = document.getElementById('boardGrid');
@@ -49,3 +70,5 @@
       });
     }
     load();
+    setInterval(refreshClaims, 15000);
+    document.addEventListener('visibilitychange', refreshClaims);

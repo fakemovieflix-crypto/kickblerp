@@ -18,7 +18,7 @@
         <div class="brand-logo"><img src="/logo.svg" alt="KickBlerp Logo" /></div>
         <div>
           <div id="chTitle" class="brand-title">Kick Channel Soundboard</div>
-          <div class="brand-sub">Preview sounds here, then redeem them with Channel Points on Kick!</div>
+          <div class="brand-sub" id="boardIntro">Preview sounds here, then redeem them with Channel Points on Kick!</div>
         </div>
       </div>
       <div class="topbar-actions">
@@ -28,16 +28,17 @@
     </header>
 
     <main style="margin-top:22px;">
+      <div id="claimBanner" role="status" hidden style="border:1px solid #ffc46688;color:#ffcf83;background:#372915;padding:16px 20px;border-radius:12px;margin-bottom:18px;font-weight:700"></div>
       <div class="section-header">
         <div>
           <h2>Channel Point Sound Rewards</h2>
-          <p>Click any reward to preview how it sounds before redeeming on stream.</p>
+          <p id="boardHelp">Click any reward to preview how it sounds before redeeming on stream.</p>
         </div>
       </div>
       <div id="boardGrid" class="cards-grid"></div>
     </main>
   </div>
 
-  <script src="/board.js"></script>
+  <script src="/board.js?v=claim-pause-1"></script>
 </body>
 </html>
