@@ -27,6 +27,8 @@ import {
   getKickRewards,
   getValidStreamerToken,
   KICK_DEFAULT_SCOPES,
+  announceClaims,
+  hasChatWrite,
   rejectKickRedemption,
   revokeKickToken,
   subscribeKickEvents,
@@ -268,6 +270,7 @@ export async function createApp({
     return {
       list: () => getKickRewards(token),
       pause: (id, is_paused) => updateKickReward(token, id, { is_paused }),
+      announce: hasChatWrite(s) ? paused => announceClaims(token, s, paused) : null,
     };
   });
   const hours = createHappyHour(db, async s => {
@@ -832,6 +835,7 @@ export async function createApp({
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
       claim_status: claimStatus(streamer),
+      chat_write: hasChatWrite(streamer),
       happy_hour: hourStatus(streamer),
       global_cooldown_sec: streamer.global_cooldown_sec,
       queue_mode: streamer.queue_mode,

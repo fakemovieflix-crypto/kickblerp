@@ -209,6 +209,8 @@
                 <button type="button" id="claimRetry" class="btn btn-ghost hidden">Retry pause</button>
               </div>
               <small id="claimNote"></small>
+              <small id="claimChatNote"></small>
+              <button type="button" id="claimChatAuth" class="btn btn-ghost hidden">Enable Kick chat</button>
             </section>
             <h3 style="margin-top:20px;">3. Live Queue & Playback Controls</h3>
             <div class="btn-group" style="margin-bottom:16px;">
@@ -321,7 +323,7 @@
               <div class="step-num">1</div>
               <div>
                 <h4>Create a Free Kick Developer App</h4>
-                <p>Go to <code>kick.com/settings/developer</code> → Create App. Enable OAuth 2.1 + Webhooks and enable scopes: <code>user:read</code>, <code>channel:read</code>, <code>channel:rewards:read</code>, <code>channel:rewards:write</code>, <code>events:subscribe</code>.</p>
+                <p>Go to <code>kick.com/settings/developer</code> → Create App. Enable OAuth 2.1 + Webhooks and enable scopes: <code>user:read</code>, <code>channel:read</code>, <code>channel:rewards:read</code>, <code>channel:rewards:write</code>, <code>chat:write</code>, <code>events:subscribe</code>.</p>
               </div>
             </div>
             <div class="guide-step">
@@ -631,6 +633,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=claim-pause-1"></script>
+  <script src="/app.js?v=claim-chat-1"></script>
 </body>
 </html>

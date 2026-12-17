@@ -14,7 +14,7 @@ export function createClaimPause(db, connect) {
       const s = await db.getStreamerById(id);
       const old = s.claim_pause ? JSON.parse(s.claim_pause) : null;
       if (old?.lease > Date.now()) return 'A reward update is already running.';
-      if (!pause && !old) return;
+      if ((!pause && !old) || (pause && old?.phase === 'paused')) return;
       if (!s.access_token || s.is_demo || s.kick_reconnect) return 'Reconnect Kick to update rewards.';
       const api = await connect(s);
       const list = await api.list();
@@ -50,6 +50,15 @@ export function createClaimPause(db, connect) {
       const after = verified && !pause ? '' : JSON.stringify({ids:[...ids], phase:verified ? 'paused' : 'partial'});
       if (!await db.swapClaimPause(id, snapshot, after)) throw Error('Reward status changed');
       if (!verified) return 'Kick could not confirm all changes. Check your connection and retry.';
+      const status = pause ? 'Reward claiming is paused.' : 'Reward claiming resumed.';
+      if (!api.announce) return status + ' Enable Kick chat for future announcements.';
+      try {
+        await api.announce(pause);
+      } catch (error) {
+        return status + ([401,403].includes(error.status)
+          ? ' Reconnect Kick to authorize chat messages.'
+          : ' Kick did not confirm chat delivery.');
+      }
     } finally { busy.delete(id); }
   }
   return { change, locked };

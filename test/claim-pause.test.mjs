@@ -18,6 +18,7 @@ function fixture() {
   };
   const calls = [];
   const api = {
+    async announce() {},
     async list() { return list.map(r => ({...r})); },
     async pause(id, flag) {
       assert.ok(s.claim_pause);
@@ -54,5 +55,31 @@ test('partial pause and failed resume remain recoverable', async () => {
   assert.equal(claimStatus(s),'partial');
   api.pause = pause;
   await service().change(s.id,false);
+  assert.equal(claimStatus(s),'open');
+});
+
+test('chat follows verified changes once and skips failed or repeated transitions', async () => {
+  const {s,service,api} = fixture();
+  const sent = [];
+  api.announce = async flag => {
+    assert.equal(claimStatus(s),flag ? 'paused' : 'open');
+    sent.push(flag);
+  };
+  const pause = api.pause;
+  api.pause = async () => {};
+  await service().change(s.id,true);
+  assert.equal(sent.length,0);
+  api.pause = pause;
+  for (const flag of [true,true,false,false]) await service().change(s.id,flag);
+  assert.equal(sent.join(),'true,false');
+});
+
+test('chat failure does not undo reward updates', async () => {
+  const {s,service,api} = fixture();
+  api.announce = null;
+  assert.ok((await service().change(s.id,true)).includes('Enable Kick chat'));
+  assert.equal(claimStatus(s),'paused');
+  api.announce = async () => { throw Error('offline'); };
+  assert.ok((await service().change(s.id,false)).includes('delivery'));
   assert.equal(claimStatus(s),'open');
 });
