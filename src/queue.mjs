@@ -1,4 +1,3 @@
-import { createBadgeTracker } from './free-mode.mjs';
 import crypto from 'node:crypto';
 import {
   acceptKickRedemption,
@@ -13,7 +12,6 @@ export function createAlertHub(db, getKickConfig) {
   const overlayClients = new Map();
   // Map<key, lastTriggeredMs>
   const cooldowns = new Map();
-  const badges = createBadgeTracker();
   const processing = new Set();
   // Map<streamerId, { paused: boolean }>
   const queueState = new Map();
@@ -266,8 +264,6 @@ export function createAlertHub(db, getKickConfig) {
     const userInput = eventData?.user_input || '';
     const cost = rewardObj.cost ?? reward.cost ?? 0;
 
-    const free = Boolean(kickRedemptionId && streamer.access_token && !streamer.is_demo &&
-      (status === 'pending' || status === 'unfulfilled' || !status) && badges.eligible(streamer, eventData));
     const result = await dispatchSoundAlert({
       streamer,
       reward,
@@ -299,7 +295,7 @@ export function createAlertHub(db, getKickConfig) {
         status: 'rejected',
         source,
       }).catch(() => {});
-      if ((free || streamer.auto_accept_redemptions) && streamer.access_token && !streamer.is_demo) {
+      if (streamer.auto_accept_redemptions && streamer.access_token && !streamer.is_demo) {
         try {
           const cfg = await getKickConfig();
           const token = await getValidStreamerToken(db, streamer, cfg);
@@ -307,16 +303,6 @@ export function createAlertHub(db, getKickConfig) {
         } catch {
           // Non-fatal if already resolved on Kick
         }
-      }
-    } else if (result.triggered && free) {
-      // Never fall through to auto-accept if Kick cannot issue the refund.
-      try {
-        const token = await getValidStreamerToken(db, streamer, await getKickConfig());
-        await rejectKickRedemption(token, kickRedemptionId);
-        result.refundRequested = true;
-      } catch (error) {
-        result.refundRequested = false;
-        console.warn('Free mode refund failed', kickRedemptionId, error.status);
       }
     } else if (
       result.triggered &&
@@ -407,7 +393,6 @@ export function createAlertHub(db, getKickConfig) {
     getQueueState: (streamerId) => getState(streamerId),
     dispatchSoundAlert,
     sendControl,
-    rememberBadges: badges.remember,
     processKickRedemptionEvent,
     startBackgroundPoller,
     stopBackgroundPoller,

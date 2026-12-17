@@ -9,7 +9,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from './src/db.mjs';
 import { parseMultipart } from './src/multipart.mjs';
-import { configureFreeMode, activeFreeMode } from './src/free-mode.mjs';
+import { createHappyHour, hourStatus } from './src/happy-hour.mjs';
 import { createAlertHub } from './src/queue.mjs';
 import { createR2Client } from './src/r2.mjs';
 import { keyedDigest, randomToken, tokenVault } from './src/auth-crypto.mjs';
@@ -262,7 +262,20 @@ export async function createApp({
   }
 
   const hub = createAlertHub(db, () => getKickConfig(null));
+  const hours = createHappyHour(db, async s => {
+    if (!s?.access_token || s.kick_reconnect) throw Error('Reconnect Kick');
+    const token = await getValidStreamerToken(db, s, await getKickConfig(null));
+    return {
+      list: () => getKickRewards(token),
+      price: (id, cost) => updateKickReward(token, id, { cost }),
+    };
+  });
+  let hourTimer;
   if (enablePoller) {
+    const checkHours = () => hours.tick().catch(() => console.warn('Happy Hour check will retry'));
+    hourTimer = setInterval(checkHours, 10000);
+    hourTimer.unref();
+    checkHours();
     hub.startBackgroundPoller(8000);
   }
 
@@ -810,7 +823,7 @@ export async function createApp({
 
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
-      free_mode: activeFreeMode(streamer),
+      happy_hour: hourStatus(streamer),
       global_cooldown_sec: streamer.global_cooldown_sec,
       queue_mode: streamer.queue_mode,
       alert_style: streamer.alert_style,
@@ -1222,6 +1235,7 @@ export async function createApp({
         if (body?.confirm !== true) return sendError(res, 400, 'Confirm that you want to disconnect your Kick account.');
         const streamer = await db.getStreamerByIdForUser(String(body.streamerId || ''), reqUser.id);
         if (!streamer?.kick_user_id) return sendError(res, 404, 'Kick connection not found.');
+        if (hours.locked(streamer)) return sendError(res, 409, 'End Happy Hour and wait for prices to restore first.');
         if (!(await db.disconnectKick(streamer, reqUser.id))) return sendError(res, 409, 'The connection changed. Refresh and try again.');
         const results = await Promise.allSettled([
           kickOAuth.revokeKickToken(streamer.access_token, 'access_token'),
@@ -1233,14 +1247,22 @@ export async function createApp({
       }
 
       // Streamer settings & overlay controls
+      if (pathname === '/api/streamer/happy-hour' && (method === 'POST' || method === 'GET')) {
+        const streamer = await getCurrentStreamer(req, reqUser);
+        let error;
+        if (method === 'POST') {
+          const body = await readJsonBody(req);
+          if (body.streamerId !== streamer.id) return sendError(res,409,'Refresh the selected channel.');
+          try { error = await hours.change(streamer.id, body.minutes); }
+          catch { error = 'Check the Kick connection and refresh to verify prices.'; }
+        }
+        const fresh = await db.getStreamerById(streamer.id);
+        return sendJson(res, 200, { id: fresh.id, hour: hourStatus(fresh), warning: error });
+      }
+
       if (method === 'PATCH' && pathname === '/api/streamer/settings') {
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
-        if (body.free_mode !== undefined) {
-          const config = configureFreeMode(body.free_mode);
-          if (config === null) return sendError(res,400,'Select a duration and eligible audience.');
-          body.free_mode = config;
-        }
         if (body.default_overlay_position !== undefined) {
           body.default_overlay_position = cleanDefaultOverlayPos(body.default_overlay_position);
         }
@@ -1505,6 +1527,7 @@ export async function createApp({
 
       if (method === 'PATCH' && pathname.startsWith('/api/rewards/')) {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if (hours.locked(streamer)) return sendError(res, 409, 'End Happy Hour and wait for prices to restore first.');
         const rewardId = pathname.slice('/api/rewards/'.length);
         const body = await readJsonBody(req);
         if (!validEffects(body)) return sendError(res,400,'Invalid sound effect settings');
@@ -1531,6 +1554,7 @@ export async function createApp({
 
       if (method === 'DELETE' && pathname.startsWith('/api/rewards/')) {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if (hours.locked(streamer)) return sendError(res, 409, 'End Happy Hour and wait for prices to restore first.');
         const rewardId = pathname.slice('/api/rewards/'.length);
         const deleted = await db.deleteReward(rewardId, streamer.id);
         if (!deleted) return sendError(res, 404, 'Reward not found');
@@ -1550,6 +1574,7 @@ export async function createApp({
       // Sync & import existing Kick Channel Rewards
       if (method === 'POST' && pathname === '/api/kick/sync-rewards') {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if (hours.locked(streamer)) return sendError(res, 409, 'End Happy Hour and wait for prices to restore first.');
         if (!streamer.access_token || streamer.is_demo || streamer.kick_reconnect) {
           return sendError(res, 400, 'Connect your Kick account first to sync live Kick Channel Point rewards.');
         }
@@ -1666,6 +1691,7 @@ export async function createApp({
         const streamer = await db.getStreamerBySlug(slug);
         if (!streamer) return sendError(res, 404, 'Channel soundboard not found');
         const rewards = (await db.listRewards(streamer.id)).filter((r) => r.is_enabled);
+        const promotion = hourStatus(streamer);
         const allowed = await db.listPublicBoardSounds(streamer.id);
         const audioById = new Map(allowed.map((sound) => [sound.id, sound]));
         return sendJson(res, 200, {
@@ -1675,7 +1701,8 @@ export async function createApp({
             avatar_url: streamer.avatar_url,
           },
           rewards: rewards.map((r) => ({
-            id: r.id, title: r.title, description: r.description, cost: r.cost,
+            id: r.id, title: r.title, description: r.description,
+            cost: promotion?.phase === 'active' && promotion.ids.includes(String(r.kick_reward_id)) ? 1 : r.cost,
             background_color: r.background_color, image_url: r.image_url,
             sound_title: audioById.get(r.sound_id)?.title || '',
             sound_audio_url: audioById.get(r.sound_id)?.audio_url || '',
@@ -1729,7 +1756,6 @@ export async function createApp({
         if (eventType === 'chat.message.sent') {
           const broadcasterId = payload?.broadcaster?.user_id || payload?.broadcaster_user_id;
           const streamer = broadcasterId ? await db.getStreamerByKickId(broadcasterId) : null;
-          if (streamer?.access_token && !streamer.kick_reconnect) hub.rememberBadges(streamer, payload.sender);
           if (!streamer?.access_token || streamer.kick_reconnect || !streamer.chat_commands_enabled) {
             return sendJson(res, 200, { ok: true, ignored: true });
           }
@@ -1793,6 +1819,7 @@ export async function createApp({
     r2,
     hub,
     close: async () => {
+      clearInterval(hourTimer);
       hub.stopBackgroundPoller();
       await cleanup.stop();
       if (typeof server.closeAllConnections === 'function') {

@@ -349,7 +349,7 @@ async function loadBootstrap() {
     $('overlayPreviewFrame').src = desiredPreviewSrc;
   }
 
-  renderFreeMode(st.free_mode);
+  renderHour(st.happy_hour);
   // Settings form
   $('setMasterVolume').value = st.master_volume;
   $('masterVolLabel').textContent = `${Math.round(st.master_volume * 100)}%`;
@@ -474,7 +474,7 @@ function renderRewards() {
             <div class="card-sub">${r.is_mystery ? `🎲 Mystery Box (${escapeHtml(r.mystery_category || 'All')})` : (r.sound_title ? `🔊 ${escapeHtml(r.sound_title)}` : (isVideo ? '🎬 MP4 Video Alert' : (mediaUrl ? '🖼️ Visual Alert' : '🔇 No audio linked')))}</div>
           </div>
         </div>
-        <span class="cost-pill">${Number(r.cost).toLocaleString()} pts</span>
+        <span class="cost-pill">${state.me?.streamer?.happy_hour?.phase === 'active' && state.me.streamer.happy_hour.ids.includes(String(r.kick_reward_id)) ? '1 pt · Happy Hour' : Number(r.cost).toLocaleString() + ' pts'}</span>
       </div>
       <div class="meta-row">
         <span class="tag ${r.is_enabled ? 'synced' : ''}">${r.is_enabled ? '● Enabled' : 'Paused'}</span>
@@ -1670,55 +1670,59 @@ $('setMasterVolume').addEventListener('input', () => {
   $('masterVolLabel').textContent = `${Math.round($('setMasterVolume').value * 100)}%`;
 });
 
-const freeChoices = [...$('freeOptions').querySelectorAll('input')];
-let freeUntil = 0;
-let freeSaving = false;
-let freeTimer;
-function showFreeTime() {
-  const seconds = Math.max(0, Math.ceil((freeUntil - Date.now()) / 1000));
-  $('freeStatus').textContent = seconds ? 'On · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0') + ' left' : 'Off';
-  $('freeStatus').style.color = seconds ? '#53fc18' : '';
-  $('freeOptions').disabled = !!seconds || freeSaving;
-  $('freeToggle').disabled = freeSaving;
-  $('freeToggle').textContent = seconds ? 'Stop free redemptions' : 'Start free redemptions';
-  $('freeToggle').className = seconds ? 'btn btn-danger' : 'btn btn-kick';
-  if (!seconds) {
-    freeUntil = 0;
-    if (freeTimer) clearInterval(freeTimer);
-    freeTimer = null;
-  } else if (!freeTimer) {
-    freeTimer = setInterval(showFreeTime, 1000);
+let hourTimer, hourPending = false, hourChecking = false;
+function renderHour(hour) {
+  if (hourTimer) clearInterval(hourTimer);
+  hourTimer = null;
+  const label = $('hourStatus'), button = $('hourToggle');
+  function draw() {
+    const remaining = Math.max(0, Math.ceil(((hour?.until || 0) - Date.now()) / 1000));
+    const active = hour?.phase === 'active';
+    const waiting = hour && !active && hour.phase !== 'retry';
+    label.textContent = !hour ? 'Off' : active && remaining
+      ? 'On · ' + hour.ids.length + ' alerts · ' + Math.floor(remaining/60) + ':' + String(remaining%60).padStart(2,'0') + ' left'
+      : hour.phase === 'retry' ? 'Restoration pending · Check your Kick connection'
+      : hour.phase === 'starting' ? 'Updating Kick prices…' : 'Restoring prices…';
+    button.disabled = hourPending || Boolean(waiting);
+    button.className = hour ? 'btn btn-danger' : 'btn btn-kick';
+    button.textContent = hourPending ? 'Updating Kick…' : !hour ? 'Start Happy Hour'
+      : hour.phase === 'retry' ? 'Retry restoration' : 'End Happy Hour';
+    $('hourMinutes').disabled = hourPending || !!hour;
+  }
+  draw();
+  if (hour && !hourPending) {
+    let ticks = 0;
+    hourTimer = setInterval(() => {
+      draw();
+      if (++ticks % 10 === 0) checkHour(false);
+    }, 1000);
   }
 }
-function renderFreeMode(mode) {
-  freeUntil = mode?.until || 0;
-  for (const c of freeChoices) c.checked = (mode?.roles || ['everyone']).includes(c.value);
-  $('freeHint').hidden = freeChoices[0].checked;
-  $('freeMinutes').value = mode ? (mode.until - mode.start) / 60000 : 15;
-  showFreeTime();
-}
-for (const c of freeChoices) c.onchange = () => {
-  if (c.checked && c === freeChoices[0]) freeChoices.slice(1).forEach(x => x.checked = false);
-  else if (c.checked) freeChoices[0].checked = false;
-  $('freeHint').hidden = freeChoices[0].checked;
-};
-$('freeToggle').onclick = async () => {
-  const roles = freeChoices.filter(c => c.checked).map(c => c.value);
-  if (!freeUntil && !roles.length) return showNotice('Choose at least one audience.', true);
-  const free_mode = freeUntil ? null : { roles, minutes: Number($('freeMinutes').value) };
-  freeSaving = true;
-  showFreeTime();
+async function checkHour(write) {
+  if (hourPending || hourChecking) return;
+  const st = state.me.streamer;
+  hourChecking = true;
+  if (write) {
+    hourPending = true;
+    renderHour(st.happy_hour);
+    $('hourNotice').textContent = 'Verifying prices with Kick…';
+  }
   try {
-    const { streamer } = await api('/api/streamer/settings', {
-      method: 'PATCH', body: JSON.stringify({ free_mode })
-    });
-    if (state.me.streamer.id !== streamer.id) return;
-    state.me.streamer.free_mode = streamer.free_mode;
-    renderFreeMode(streamer.free_mode);
-    showNotice(streamer.free_mode ? 'Free redemptions started.' : 'Free redemptions stopped.');
-  } catch (e) { showNotice(e.message, true); }
-  finally { freeSaving = false; showFreeTime(); }
-};
+    const result = await api('/api/streamer/happy-hour', write ? {
+      method: 'POST', body: JSON.stringify({ streamerId: st.id, minutes: st.happy_hour ? 0 : Number($('hourMinutes').value) })
+    } : { cache: 'no-store' });
+    if (state.me.streamer.id !== result.id) return;
+    state.me.streamer.happy_hour = result.hour;
+    $('hourNotice').textContent = result.warning || (result.hour ? 'Keep Kick connected until prices are restored.' : 'Happy Hour is off.');
+    renderRewards();
+  } catch (err) {
+    $('hourNotice').textContent = 'Could not verify prices. Refresh and check Kick. ' + err.message;
+  } finally {
+    hourPending = hourChecking = false;
+    renderHour(state.me.streamer.happy_hour);
+  }
+}
+$('hourToggle').onclick = () => checkHour(true);
 
 $('overlaySettingsForm').addEventListener('submit', async (e) => {
   e.preventDefault();

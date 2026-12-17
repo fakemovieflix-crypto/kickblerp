@@ -188,7 +188,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       }
     }
   };
-  await addColumnIfMissing('streamers', 'free_mode', "TEXT DEFAULT ''");
+  await addColumnIfMissing('streamers', 'happy_hour', "TEXT NOT NULL DEFAULT ''");
   await addColumnIfMissing('streamers', 'user_id', "TEXT DEFAULT ''");
   await run('CREATE INDEX IF NOT EXISTS idx_streamers_user ON streamers(user_id);');
   await addColumnIfMissing('streamers', 'combo_enabled', 'INTEGER DEFAULT 1');
@@ -445,6 +445,13 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     async getStreamerByOverlayKey(overlayKey) {
       return streamerWithTokens(await get('SELECT * FROM streamers WHERE overlay_key = ?', [overlayKey]));
     },
+    async happyHours() {
+      return all("SELECT id, happy_hour FROM streamers WHERE happy_hour != ''");
+    },
+    async swapHour(id, before, after) {
+      const result = await run('UPDATE streamers SET happy_hour = ? WHERE id = ? AND happy_hour = ?', [after, id, before]);
+      return result.rowsAffected === 1;
+    },
     async listConnectedStreamers() {
       return (await all("SELECT * FROM streamers WHERE is_demo = 0 AND access_token != '' AND kick_reconnect = 0")).map(streamerWithTokens);
     },
@@ -512,7 +519,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       const allowed = [
         'master_volume', 'global_cooldown_sec', 'queue_mode', 'alert_style',
         'default_overlay_position', 'auto_accept_redemptions', 'chat_commands_enabled',
-        'combo_enabled', 'combo_window_sec', 'free_mode',
+        'combo_enabled', 'combo_window_sec',
       ];
       const sets = [];
       const vals = [];
