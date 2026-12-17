@@ -218,8 +218,8 @@ export function hasChatWrite(s) {
 export async function announceClaims(token, paused) {
   // Kick routes bot messages to the token's channel. Never retry as the streamer.
   const content = paused
-    ? '⏸️ KickBlerp reward claiming is paused. We’ll let you know when it resumes!'
-    : '🟢 KickBlerp reward claiming is back on! You can redeem your rewards now.';
+    ? 'RUK JA LAUDE PAUSED HAI ABHI'
+    : 'AB KRLE GANDMASTI , ON HAI REWARDS';
   const result = await kickFetch('/chat', token, {
     method: 'POST',
     body: JSON.stringify({ type: 'bot', content }),
