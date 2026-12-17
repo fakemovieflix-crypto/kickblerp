@@ -287,6 +287,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
 
       const audio = new Audio(entry?.blobUrl || url);
       audio.preservesPitch = false;
+      audio.defaultPlaybackRate = rate;
       audio.playbackRate = rate;
       if (ctx?.state === 'running' && boost && (entry?.blobUrl || !/^https?:/i.test(url) || url.startsWith(window.location.origin + '/'))) {
         graph = connectEffects(ctx,ctx.createMediaElementSource(audio),volume,fx.bassDb);

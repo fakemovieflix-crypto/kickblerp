@@ -67,28 +67,61 @@ function connectEffects(ctx, source, level, bassDb) {
 function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))/12); }
 let previewCtx, previewGraph, trimGraph;
 function stopPreview(){
+  previewId++;
   if(state.previewAudio) state.previewAudio.pause();
   state.previewAudio = null;
   previewGraph?.disconnect();
   previewGraph = null;
 }
-function previewAudioUrl(audioUrl, volume = 1, bass = 0, pitch = 0) {
-  if (!audioUrl) return showNotice('This reward has no audio file assigned yet.',true);
+function setRate(audio, rate) {
+  audio.preservesPitch=false;
+  audio.defaultPlaybackRate=rate;
+  audio.playbackRate=rate;
+}
+let previewId=0;
+async function previewAudioUrl(audioUrl, volume = 1, bass = 0, pitch = 0) {
+  if (!audioUrl) return showNotice('No audio file available for this reward.',true);
   stopPreview();
   stopTrimPreview();
-  const audio = new Audio();
-  state.previewAudio = audio;
-  audio.preservesPitch = false;
-  audio.playbackRate = pitchRate(pitch);
-  if (volume>1 || bass || $('rewardModal').open) {
-    audio.crossOrigin='anonymous';
+  const id=previewId;
+  try {
     previewCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-    previewCtx.resume().catch(()=>{});
-    previewGraph=connectEffects(previewCtx,previewCtx.createMediaElementSource(audio),volume,bass);
-  } else audio.volume=Math.min(1,Math.max(0,volume));
-  audio.src=audioUrl;
-  audio.onended=()=>{if(state.previewAudio===audio)stopPreview()};
-  audio.play().catch(()=>{if(state.previewAudio===audio){stopPreview();showNotice('Preview unavailable. Try uploading the audio file directly.',true)}});
+    if(previewCtx.state!=='running') await previewCtx.resume();
+    if(id!==previewId)return;
+    const url=new URL(audioUrl,window.location.href);
+    if(url.origin===window.location.origin){
+      const response=await fetch(url.href,{cache:'force-cache'});
+      if(!response.ok)throw Error('Audio file unavailable');
+      const buffer=await previewCtx.decodeAudioData(await response.arrayBuffer());
+      if(id!==previewId)return;
+      const src=previewCtx.createBufferSource();
+      src.buffer=buffer;
+      if($('rewardModal')?.open){
+        const fx=readEffects();
+        volume=fx.fx_volume;bass=fx.bass_db;pitch=fx.pitch_st;
+      }
+      src.playbackRate.value=pitchRate(pitch);
+      previewGraph=connectEffects(previewCtx,src,volume,bass);
+      state.previewAudio={pause:()=>src.stop(), set playbackRate(rate){src.playbackRate.value=rate;}};
+      src.onended=()=>{if(id===previewId)stopPreview()};
+      src.start();
+    }else{
+      const audio=new Audio();
+      state.previewAudio=audio;
+      if(volume>1 || bass || $('rewardModal')?.open){
+        audio.crossOrigin='anonymous';
+        previewGraph=connectEffects(previewCtx,previewCtx.createMediaElementSource(audio),volume,bass);
+      }else audio.volume=Math.min(1,Math.max(0,volume));
+      audio.src=url.href;
+      setRate(audio,pitchRate(pitch));
+      audio.onended=()=>{if(id===previewId)stopPreview()};
+      await audio.play();
+    }
+  }catch{
+    if(id!==previewId)return;
+    stopPreview();
+    showNotice('Unable to preview this audio. For external links, try uploading the file directly.',true);
+  }
 }
 function updateEffects(){
   const level=+$('rwVolume').value, bass=+$('rwBass').value, pitch=+$('rwPitch').value;
@@ -96,9 +129,11 @@ function updateEffects(){
   $('rwBassLabel').textContent='+'+bass+' dB';
   $('rwPitchLabel').textContent=(pitch>0?'+':'')+pitch+' st';
   if (!$('rewardModal').open) return;
+  $('rwVolume').dataset.touched='1';
+  $('fxStatus').textContent='Unsaved · '+effectSummary(readEffects());
   previewGraph?.update(level,bass);
   trimGraph?.update(level,bass);
-  if(state.previewAudio)state.previewAudio.playbackRate=pitchRate(pitch);
+  if(state.previewAudio)setRate(state.previewAudio,pitchRate(pitch));
   if(trimState.sourceNode)trimState.sourceNode.playbackRate.value=pitchRate(pitch);
 }
 function setEffects(volume=1,bass=0,pitch=0){
@@ -110,6 +145,43 @@ function setEffects(volume=1,bass=0,pitch=0){
 for(const id of ['rwVolume','rwBass','rwPitch']) $(id).addEventListener('input',updateEffects);
 $('resetEffects').onclick=()=>setEffects();
 $('rewardModal').addEventListener('close',stopPreview);
+function readEffects(){
+  return {fx_volume:Number($('rwVolume').value),bass_db:Number($('rwBass').value),pitch_st:Number($('rwPitch').value)};
+}
+function effectSummary(r){
+  return Math.round((r.fx_volume ?? r.sound_volume ?? 1)*100)+'% · +'+Number(r.bass_db||0)+' dB · '+Number(r.pitch_st||0)+' st';
+}
+function confirmSavedEffects(saved,expected){
+  if(!saved || Object.keys(expected).some(k=>saved[k]==null || Number(saved[k])!==expected[k])){
+    throw new Error('Could not verify the saved effects. Your sliders are still available. Try Save effects again.');
+  }
+  const index=state.rewards.findIndex(r=>r.id===saved.id);
+  if(index===-1) state.rewards.push(saved);
+  else state.rewards[index]=saved;
+  renderRewards();
+  renderCommunity();
+}
+async function saveOnlyEffects(){
+  const id=$('rwId').value;
+  if(!id || $('btnRewardSubmit').disabled)return;
+  if(trimState.file || $('rwImportAudioUrl').value.trim() || $('rwSoundId').value!==(state.rewards.find(r=>r.id===id)?.sound_id||'')){
+    $('fxStatus').textContent='Use Save Reward to save a different audio file with these effects.';
+    return;
+  }
+  const effects=readEffects();
+  $('saveEffects').disabled=$('btnRewardSubmit').disabled=true;
+  $('fxStatus').textContent='Saving…';
+  try{
+    const {reward}=await api('/api/rewards/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(effects)});
+    confirmSavedEffects(reward,effects);
+    if($('rwId').value===id) $('fxStatus').textContent='Saved · '+effectSummary(reward);
+  }catch(err){$('fxStatus').textContent=err.message;}
+  finally{$('saveEffects').disabled=$('btnRewardSubmit').disabled=false;}
+}
+$('saveEffects').onclick=saveOnlyEffects;
+function previewReward(r){
+  return previewAudioUrl(r?.sound_audio_url,r?.fx_volume ?? r?.sound_volume ?? 1,r?.bass_db ?? 0,r?.pitch_st ?? 0);
+}
 
 
 const TAB_META = {
@@ -310,9 +382,6 @@ function syncSelectedRewardSoundUi() {
   const delBtn = $('btnRwDeleteSound');
   if (delBtn) delBtn.classList.toggle('hidden', !isOwnedCustomSound(selected));
   if (selected && !trimState.file) {
-    const vol = Number(selected.volume ?? 1.0);
-    if ($('rwVolume')) $('rwVolume').value = String(vol);
-    if ($('rwVolLabel')) $('rwVolLabel').textContent = `${Math.round(vol * 100)}%`;
     if ($('rwSoundCategory') && selected.category) {
       $('rwSoundCategory').value = selected.category;
     }
@@ -350,9 +419,10 @@ function populateSoundSelect() {
 }
 
 async function loadRewards() {
-  const data = await api('/api/rewards');
+  const data = await api('/api/rewards',{cache:'no-store'});
   state.rewards = data.rewards || [];
   renderRewards();
+  renderCommunity();
 }
 
 function renderRewards() {
@@ -407,6 +477,7 @@ function renderRewards() {
       </div>
       <div class="meta-row">
         <span class="tag ${r.is_enabled ? 'synced' : ''}">${r.is_enabled ? '● Enabled' : 'Paused'}</span>
+        ${r.sound_id ? '<span class="tag">'+effectSummary(r)+'</span>' : ''}
         ${r.overlay_position === 'fullscreen'
           ? '<span class="tag synced">👻 Full Screen</span>'
           : (r.overlay_position && r.overlay_position !== 'inherit' ? `<span class="tag">Pos: ${escapeHtml(r.overlay_position)}</span>` : '')}
@@ -442,7 +513,7 @@ function renderRewards() {
   grid.querySelectorAll('[data-play-reward]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const r = state.rewards.find((x) => x.id === btn.dataset.playReward);
-      previewAudioUrl(r?.sound_audio_url,r?.fx_volume ?? r?.sound_volume,r?.bass_db,r?.pitch_st);
+      previewReward(r);
     });
   });
 
@@ -737,12 +808,13 @@ async function openRewardModal(reward = null, presetFile = null) {
 
   const linkedSound = state.sounds.find((s) => s.id === (reward?.sound_id || ''));
   const initVol = Number(linkedSound?.volume ?? 1.0);
-  if ($('rwVolume')) $('rwVolume').value = String(initVol);
-  if ($('rwVolLabel')) $('rwVolLabel').textContent = `${Math.round(initVol * 100)}%`;
   if ($('rwSoundCategory')) $('rwSoundCategory').value = linkedSound?.category || 'Custom';
   syncSelectedRewardSoundUi();
 
+  delete $('rwVolume').dataset.touched;
   setEffects(reward?.fx_volume ?? initVol,reward?.bass_db ?? 0,reward?.pitch_st ?? 0);
+  $('saveEffects').classList.toggle('hidden',!reward?.id);
+  $('fxStatus').textContent=reward?.id?'Saved · '+effectSummary(reward):'Use Save Reward to keep these settings.';
   $('rwDesc').value = reward?.description || '';
   $('rwColor').value = reward?.background_color || '#53FC18';
   $('rwMaxDur').value = reward?.max_duration_sec ?? 15;
@@ -780,6 +852,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
   const id = $('rwId').value;
   const isMystery = $('rwIsMystery').checked;
   const title = $('rwTitle').value.trim();
+  const effects=readEffects();
   const submitBtn = $('btnRewardSubmit');
   let soundId = isMystery ? null : ($('rwSoundId').value || null);
   let uploadedImageUrl = '';
@@ -878,9 +951,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
       mystery_category: $('rwMysteryCat').value,
       sound_id: isMystery ? null : soundId,
       description: $('rwDesc').value.trim(),
-      fx_volume: Number($('rwVolume').value),
-      bass_db: Number($('rwBass').value),
-      pitch_st: Number($('rwPitch').value),
+      ...effects,
       background_color: $('rwColor').value,
       max_duration_sec: Number($('rwMaxDur').value),
       chat_command: $('rwCommand').value.trim(),
@@ -893,6 +964,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
     const res = id
       ? await api(`/api/rewards/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
       : await api('/api/rewards', { method: 'POST', body: JSON.stringify(payload) });
+    confirmSavedEffects(res.reward,effects);
     $('rewardModal').close();
     if (res.kickSyncWarning) {
       showNotice(`Reward saved! Kick sync note: ${res.kickSyncWarning}`, true);
@@ -1318,6 +1390,10 @@ function wireDropTarget(el, onFiles, allowVisual = false) {
 $('rwSoundId')?.addEventListener('change', () => {
   if (trimState.file) clearModalAudioSelection();
   syncSelectedRewardSoundUi();
+  if(!$('rwId').value && !$('rwVolume').dataset.touched){
+    const sound=state.sounds.find(s=>s.id===$('rwSoundId').value);
+    $('rwVolume').value=sound?.volume ?? 1;
+  }
   updateEffects();
 });
 
@@ -1862,7 +1938,19 @@ function renderCommunity(){
       };
       actions.append(btn);
     }
-    button('▶ Preview',()=>previewAudioUrl(sound.audio_url,sound.volume));
+    const versions=state.rewards.filter(r=>r.sound_id===sound.id);
+    const select=document.createElement('select');
+    if(versions.length){
+      select.setAttribute('aria-label','Preview version of '+sound.title);
+      versions.forEach(r=>select.add(new Option(r.title+' · '+effectSummary(r),r.id)));
+      select.add(new Option('Original upload',''));
+      card.append(select);
+    }
+    button('▶ Preview',()=>{
+      const saved=versions.find(r=>r.id===select.value);
+      if(saved)return previewReward(saved);
+      previewAudioUrl(sound.audio_url,sound.volume);
+    });
     button('Use in reward',async()=>{
       await openRewardModal();
       $('rwTitle').value=sound.title.slice(0,45);
@@ -1874,7 +1962,8 @@ function renderCommunity(){
       await api('/api/sounds/'+encodeURIComponent(sound.id),{method:'PATCH',body:JSON.stringify({is_public:!sound.is_public})});
       await loadSounds();
     });
-    card.append(title,meta,actions);
+    card.prepend(title,meta);
+    card.append(actions);
     grid.append(card);
   }
 }
