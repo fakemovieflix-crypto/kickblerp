@@ -150,14 +150,12 @@
 
       <!-- TAB 3: OBS BROWSER SOURCE & OVERLAY -->
       <section id="tab-overlay" class="tab-panel">
-        <div class="panel-card" style="margin-bottom:20px">
+        <div class="panel-card" id="clipPanel" style="margin-bottom:20px;display:none">
           <h3>Auto Clips · Windows x64</h3>
           <p class="muted">Enable Chat Commands. Set OBS Replay Buffer to 60 seconds, start it and enable WebSocket on port 4455. Run your PC’s agent and enter a private Google Drive sync folder and your OBS password locally.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0">
-            <a class="btn btn-ghost" href="/downloads/KickBlerp-Agent-01.exe" download>Download PC 01</a>
-            <button class="btn btn-kick" id="clipPair01">Pair PC 01</button>
-            <a class="btn btn-ghost" href="/downloads/KickBlerp-Agent-02.exe" download>Download PC 02</a>
-            <button class="btn btn-kick" id="clipPair02">Pair PC 02</button>
+            <a class="btn btn-ghost" id="clipDownload" download>Download my agent</a>
+            <button class="btn btn-kick" id="clipPair">Pair my PC</button>
             <button class="btn btn-ghost" id="clipRevoke">Disconnect agent</button>
           </div>
           <p id="clipResult" role="status" style="overflow-wrap:anywhere"></p>
@@ -589,6 +587,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v=account-clips"></script>
 </body>
 </html>

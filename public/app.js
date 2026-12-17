@@ -126,6 +126,16 @@ async function loadBootstrap() {
     updateConnectionLogo(false);
     throw err;
   }
+  if (state.me?.user?.id !== data.user?.id || state.me?.streamer?.id !== data.streamer?.id) $('clipResult').textContent='';
+  const slot = data.clipSlot;
+  $('clipPanel').style.display = slot ? '' : 'none';
+  const link = $('clipDownload');
+  link.removeAttribute('href');
+  if (slot) {
+    link.href = '/downloads/KickBlerp-Agent-'+slot+'.exe';
+    link.textContent = 'Download PC '+slot;
+    $('clipPair').textContent = 'Pair PC '+slot;
+  }
   state.me = data;
   const st = data.streamer;
 
@@ -1741,9 +1751,10 @@ async function clipManage(slot) {
     const result = await api('/api/clips/manage', {method:'POST',body:JSON.stringify({
       id:st.id, slot, action:slot?'pair':'disconnect'
     })});
+    if (state.me?.streamer?.id !== st.id) return;
     out.textContent = result.message || (result.channel+' · PC '+slot+' · Private code, valid for 5 minutes: '+result.code);
     clipHideTimer = setTimeout(()=>{out.textContent=''},300000);
   } catch(e) { out.textContent=e.message; }
 }
-for(const pc of ['01','02']) $('clipPair'+pc)?.addEventListener('click',()=>clipManage(pc));
+$('clipPair')?.addEventListener('click',()=>clipManage(state.me.clipSlot));
 $('clipRevoke')?.addEventListener('click',()=>clipManage(null));

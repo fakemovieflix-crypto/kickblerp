@@ -890,8 +890,10 @@ export async function createApp({
 
       const clipEndpoint = /^\/api\/clips\/(pair|listen)\/(01|02)$/.exec(pathname);
       if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2]);
+      const reqUser = await getAuthenticatedUser(req);
       const download = /^\/downloads\/KickBlerp-Agent-(01|02)\.exe$/.exec(pathname);
       if ((method === 'GET' || method === 'HEAD') && download) {
+        if (!reqUser || !(await clips.allowed(reqUser.id,download[1]))) return sendError(res,403,'Sign in and download your assigned agent from Auto Clips.');
         const name = 'KickBlerp-Agent-' + download[1] + '.exe';
         const file = path.join(__dirname, 'desktop', name);
         if (!fs.existsSync(file)) return sendError(res,404,'Build unavailable');
@@ -900,7 +902,7 @@ export async function createApp({
         if(method==='HEAD') return res.end();
         return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
       }
-      const reqUser = await getAuthenticatedUser(req);
+
       if ((await accounts.handle(req, res, url, reqUser)) !== false) return;
       const hasAnyUsers = !production && !reqUser && await getHasAnyUsers();
       // Moderator passcode login / logout (when MOD_PASSCODE is configured)
@@ -1031,6 +1033,7 @@ export async function createApp({
         }
         const ownerFlag = await isOwnerUser(req, reqUser);
         return sendJson(res, 200, {
+          clipSlot: reqUser ? await db.clipSlot(reqUser.id) : null,
           isOwner: ownerFlag,
           user: reqUser
             ? {

@@ -7,10 +7,12 @@ export function createClips(db, secret, send) {
   const key = id => 'clipAgent:' + id;
   const end = (id, event='idle') => waiting.get(id)?.finish(event);
 
+  const allowed = async (uid,slot) => Boolean(uid) && ['01','02'].includes(slot) && await db.clipSlot(uid)===slot;
   async function manage(req, res, user, body) {
     if (!user) return send(res,403,{error:'Sign in first'});
     const s = await db.getStreamerByIdForUser(String(body.id || ''), user.id);
     if (!s?.kick_user_id || !s.user_id || String(s.user_id)!==String(user.id)) return send(res,403,{error:'Connect your own Kick channel first'});
+    if(body.action!=='disconnect' && !(await allowed(user.id,body.slot))) return send(res,403,{error:'Agent not assigned to this account'});
     const id = String(s.id);
     for(const [k,v] of codes) if(v.id===id || v.expires<Date.now()) codes.delete(k);
     if(body.action==='disconnect'){
@@ -34,7 +36,7 @@ export function createClips(db, secret, send) {
       if(!p || p.slot!==slot || p.expires<Date.now()) return deny();
       codes.delete(auth);
       const s=await db.getStreamerByIdForUser(p.id,p.owner);
-      if(!s || binding(s)!==p.binding) return deny();
+      if(!s || binding(s)!==p.binding || !(await allowed(p.owner,slot))) return deny();
       const part=Buffer.from(JSON.stringify([p.id,slot,p.binding,crypto.randomUUID()])).toString('base64url');
       const token=part+'.'+mac(part);
       await db.setSetting(key(p.id),mac(token));
@@ -44,7 +46,7 @@ export function createClips(db, secret, send) {
     const [part,sig,...rest]=auth.split('.');
     if(rest.length || !sig || mac(part)!==sig) return deny();
     const [id,pc,owner]=JSON.parse(Buffer.from(part,'base64url').toString());
-    if(pc!==slot || await db.getSetting(key(id))!==mac(auth)) return deny();
+    if(pc!==slot || !(await allowed(JSON.parse(owner)[1],slot)) || await db.getSetting(key(id))!==mac(auth)) return deny();
     if(waiting.has(id)) return send(res,409,{error:'Already listening'});
     const queued=pending.get(id);
     pending.delete(id);
@@ -76,5 +78,5 @@ export function createClips(db, secret, send) {
     else pending.set(id,{owner:prev.owner,until:now+3000});
     return true;
   }
-  return {manage,agent,trigger};
+  return {manage,agent,trigger,allowed};
 }

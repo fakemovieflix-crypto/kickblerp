@@ -332,6 +332,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     async getUserById(id) {
       return get('SELECT * FROM users WHERE id = ?', [id]);
     },
+    clipSlot: userId => assignedClipSlot(all,run,userId,process.env.OWNER_EMAIL),
     async getFirstUser() {
       return get('SELECT * FROM users ORDER BY created_at ASC LIMIT 1');
     },
@@ -852,3 +853,24 @@ async function ensureUniqueSlug(get, baseSlug) {
   }
   return candidate;
 }
+
+export async function assignedClipSlot(all,run,userId,ownerEmail) {
+if (!userId) return null;
+      const read = () => all("SELECT key,value FROM settings WHERE key IN ('clipPC01','clipPC02')");
+      let slots = await read();
+      if (slots.length < 2) {
+        const email = String(ownerEmail || '').trim().toLowerCase();
+        for (const key of ['clipPC01','clipPC02']) {
+          if (slots.some(row=>row.key===key)) continue;
+          await run(`INSERT OR IGNORE INTO settings(key,value)
+            SELECT ?,u.id FROM users u WHERE
+            (LOWER(u.email)=? OR EXISTS (
+              SELECT 1 FROM streamers s WHERE s.user_id=u.id AND s.is_demo=0
+              AND s.kick_user_id IS NOT NULL AND s.access_token!='' AND s.kick_reconnect=0))
+            AND NOT EXISTS (SELECT 1 FROM settings WHERE key IN ('clipPC01','clipPC02') AND value=u.id)
+            ORDER BY (LOWER(u.email)=?) DESC,u.created_at ASC,u.id ASC LIMIT 1`, [key,email,email]);
+        }
+        slots = await read();
+      }
+      return slots.find(row=>row.value===String(userId))?.key.slice(-2) || null;
+    }
