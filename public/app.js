@@ -42,19 +42,78 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function previewAudioUrl(audioUrl, volume = 1) {
-  if (!audioUrl) return showNotice('This reward has no audio file assigned yet.', true);
-  if (state.previewAudio) {
-    state.previewAudio.pause();
-    state.previewAudio = null;
+function connectEffects(ctx, source, level, bassDb) {
+  const gain = ctx.createGain();
+  const bass = ctx.createBiquadFilter();
+  bass.type = 'lowshelf';
+  bass.frequency.value = 160;
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -3;
+  compressor.knee.value = 3;
+  compressor.ratio.value = 18;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.14;
+  source.connect(bass);
+  bass.connect(gain);
+  gain.connect(compressor);
+  compressor.connect(ctx.destination);
+  function update(volume, db) {
+    gain.gain.value = Math.max(0, Math.min(4.5, volume));
+    bass.gain.value = Math.max(0, Math.min(18, db || 0));
   }
-  const audio = new Audio(audioUrl);
-  audio.volume = Math.min(1, Math.max(0.05, Number(volume || 1)));
-  state.previewAudio = audio;
-  audio.play().catch((err) => showNotice(`Could not play audio: ${err.message}`, true));
+  update(level,bassDb);
+  return {update, disconnect() { for (const node of [source,bass,gain,compressor]) node.disconnect(); }};
 }
+function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))/12); }
+let previewCtx, previewGraph, trimGraph;
+function stopPreview(){
+  if(state.previewAudio) state.previewAudio.pause();
+  state.previewAudio = null;
+  previewGraph?.disconnect();
+  previewGraph = null;
+}
+function previewAudioUrl(audioUrl, volume = 1, bass = 0, pitch = 0) {
+  if (!audioUrl) return showNotice('This reward has no audio file assigned yet.',true);
+  stopPreview();
+  stopTrimPreview();
+  const audio = new Audio();
+  state.previewAudio = audio;
+  audio.preservesPitch = false;
+  audio.playbackRate = pitchRate(pitch);
+  if (volume>1 || bass || $('rewardModal').open) {
+    audio.crossOrigin='anonymous';
+    previewCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    previewCtx.resume().catch(()=>{});
+    previewGraph=connectEffects(previewCtx,previewCtx.createMediaElementSource(audio),volume,bass);
+  } else audio.volume=Math.min(1,Math.max(0,volume));
+  audio.src=audioUrl;
+  audio.onended=()=>{if(state.previewAudio===audio)stopPreview()};
+  audio.play().catch(()=>{if(state.previewAudio===audio){stopPreview();showNotice('Preview unavailable. Try uploading the audio file directly.',true)}});
+}
+function updateEffects(){
+  const level=+$('rwVolume').value, bass=+$('rwBass').value, pitch=+$('rwPitch').value;
+  $('rwVolLabel').textContent=Math.round(level*100)+'%';
+  $('rwBassLabel').textContent='+'+bass+' dB';
+  $('rwPitchLabel').textContent=(pitch>0?'+':'')+pitch+' st';
+  if (!$('rewardModal').open) return;
+  previewGraph?.update(level,bass);
+  trimGraph?.update(level,bass);
+  if(state.previewAudio)state.previewAudio.playbackRate=pitchRate(pitch);
+  if(trimState.sourceNode)trimState.sourceNode.playbackRate.value=pitchRate(pitch);
+}
+function setEffects(volume=1,bass=0,pitch=0){
+  $('rwVolume').value=volume;
+  $('rwBass').value=bass;
+  $('rwPitch').value=pitch;
+  updateEffects();
+}
+for(const id of ['rwVolume','rwBass','rwPitch']) $(id).addEventListener('input',updateEffects);
+$('resetEffects').onclick=()=>setEffects();
+$('rewardModal').addEventListener('close',stopPreview);
+
 
 const TAB_META = {
+  community: {title:'Community Sounds',sub:'Preview shared uploads, add one to a reward or manage your own sounds.'},
   rewards: {
     title: 'Kick Channel Point Rewards',
     sub: 'Upload, trim, drag & drop sounds, MP4 clips & GIFs directly into Channel Point Rewards, Mystery Boxes, Combos, and Chat Commands.',
@@ -75,6 +134,8 @@ document.querySelectorAll('.tab').forEach((btn) => {
     document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
     btn.classList.add('active');
+    stopPreview();
+    if (btn.dataset.tab==='community') loadSounds().catch(err=>showNotice(err.message,true));
     $(`tab-${btn.dataset.tab}`).classList.add('active');
     const meta = TAB_META[btn.dataset.tab];
     if (meta) {
@@ -262,7 +323,8 @@ async function loadSounds() {
   const data = await api('/api/sounds?scope=all');
   state.sounds = data.sounds || [];
   populateSoundSelect();
-  syncSelectedRewardSoundUi();
+  renderCommunity();
+  if (!$('rewardModal').open) syncSelectedRewardSoundUi();
 }
 
 function populateSoundSelect() {
@@ -371,7 +433,7 @@ function renderRewards() {
   grid.querySelectorAll('[data-play-reward]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const r = state.rewards.find((x) => x.id === btn.dataset.playReward);
-      previewAudioUrl(r?.sound_audio_url, r?.sound_volume);
+      previewAudioUrl(r?.sound_audio_url,r?.fx_volume ?? r?.sound_volume,r?.bass_db,r?.pitch_st);
     });
   });
 
@@ -644,6 +706,7 @@ async function selectModalAudioFile(file) {
 }
 
 async function openRewardModal(reward = null, presetFile = null) {
+  stopPreview();
   populateSoundSelect();
   clearModalAudioSelection();
   showUploadError('');
@@ -669,6 +732,7 @@ async function openRewardModal(reward = null, presetFile = null) {
   if ($('rwSoundCategory')) $('rwSoundCategory').value = linkedSound?.category || 'Custom';
   syncSelectedRewardSoundUi();
 
+  setEffects(reward?.fx_volume ?? initVol,reward?.bass_db ?? 0,reward?.pitch_st ?? 0);
   $('rwDesc').value = reward?.description || '';
   $('rwColor').value = reward?.background_color || '#53FC18';
   $('rwMaxDur').value = reward?.max_duration_sec ?? 15;
@@ -718,7 +782,6 @@ $('rewardForm').addEventListener('submit', async (e) => {
 
   try {
     if (!isMystery) {
-      const vol = Number($('rwVolume')?.value ?? 1.0);
       const urlField = $('rwImportAudioUrl');
       const importUrl = urlField && !$('rwUrlRow').classList.contains('hidden') ? urlField.value.trim() : '';
 
@@ -752,7 +815,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
         fd.append('title', title || rawFile.name.replace(/\.[^/.]+$/, '') || 'Custom Sound');
         fd.append('category', $('rwSoundCategory')?.value || 'Custom');
         fd.append('tags', $('rwSoundTags')?.value.trim() || '');
-        fd.append('volume', String(vol));
+        fd.append('volume', '1');
         fd.append('durationMs', String(durationMs));
         fd.append('isPublic', $('rwSoundPublic')?.checked ? 'true' : 'false');
 
@@ -775,22 +838,13 @@ $('rewardForm').addEventListener('submit', async (e) => {
             audioUrl: importUrl,
             title: title || 'Imported Sound',
             category: $('rwSoundCategory')?.value || 'Custom',
-            volume: vol,
+            volume: 1,
             imageUrl: $('rwImageUrl').value.trim(),
           }),
         });
         soundId = impRes.sound.id;
         state.sounds.unshift(impRes.sound);
         populateSoundSelect();
-      } else if (soundId) {
-        const existing = state.sounds.find((s) => s.id === soundId);
-        if (existing && isOwnedCustomSound(existing) && Math.abs(vol - Number(existing.volume ?? 1)) > 0.01) {
-          await api(`/api/sounds/${encodeURIComponent(soundId)}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ volume: vol }),
-          });
-          existing.volume = vol;
-        }
       }
     }
 
@@ -814,6 +868,9 @@ $('rewardForm').addEventListener('submit', async (e) => {
       mystery_category: $('rwMysteryCat').value,
       sound_id: isMystery ? null : soundId,
       description: $('rwDesc').value.trim(),
+      fx_volume: Number($('rwVolume').value),
+      bass_db: Number($('rwBass').value),
+      pitch_st: Number($('rwPitch').value),
       background_color: $('rwColor').value,
       max_duration_sec: Number($('rwMaxDur').value),
       chat_command: $('rwCommand').value.trim(),
@@ -865,6 +922,8 @@ const trimState = {
 };
 
 function stopTrimPreview() {
+  trimGraph?.disconnect();
+  trimGraph=null;
   if (trimState.sourceNode) {
     try { trimState.sourceNode.stop(); } catch {}
     trimState.sourceNode.disconnect();
@@ -1245,13 +1304,11 @@ function wireDropTarget(el, onFiles, allowVisual = false) {
   });
 }
 
-$('rwVolume')?.addEventListener('input', () => {
-  if ($('rwVolLabel')) $('rwVolLabel').textContent = `${Math.round(Number($('rwVolume').value) * 100)}%`;
-});
 
 $('rwSoundId')?.addEventListener('change', () => {
   if (trimState.file) clearModalAudioSelection();
   syncSelectedRewardSoundUi();
+  updateEffects();
 });
 
 $('btnRwClearFile')?.addEventListener('click', (e) => {
@@ -1301,11 +1358,11 @@ $('btnRwPreviewSound')?.addEventListener('click', () => {
   const importUrl = urlRowOpen ? $('rwImportAudioUrl')?.value.trim() : '';
   const vol = Number($('rwVolume')?.value ?? 1.0);
   if (importUrl) {
-    previewAudioUrl(importUrl, vol);
+    previewAudioUrl(importUrl, vol, +$('rwBass').value, +$('rwPitch').value);
     return;
   }
   const s = state.sounds.find((x) => x.id === $('rwSoundId')?.value);
-  previewAudioUrl(s?.audio_url, vol);
+  previewAudioUrl(s?.audio_url,vol,+$('rwBass').value,+$('rwPitch').value);
 });
 
 $('btnRwDeleteSound')?.addEventListener('click', async () => {
@@ -1388,7 +1445,9 @@ $('btnTrimPreview').addEventListener('click', async () => {
   }
   const src = trimState.audioCtx.createBufferSource();
   src.buffer = trimState.audioBuffer;
-  src.connect(trimState.audioCtx.destination);
+  stopPreview();
+  src.playbackRate.value=pitchRate($('rwPitch').value);
+  trimGraph=connectEffects(trimState.audioCtx,src,+$('rwVolume').value,+$('rwBass').value);
   const offset = trimState.start;
   const dur = Math.max(0.1, trimState.end - trimState.start);
   trimState.sourceNode = src;
@@ -1402,7 +1461,7 @@ $('btnTrimPreview').addEventListener('click', async () => {
 
   const tick = () => {
     if (!trimState.sourceNode) return;
-    const elapsed = trimState.audioCtx.currentTime - trimState.playStartedAt;
+    const elapsed = (trimState.audioCtx.currentTime - trimState.playStartedAt)*src.playbackRate.value;
     drawTrimWaveform(Math.min(trimState.end, offset + elapsed));
     trimState.playheadRaf = requestAnimationFrame(tick);
   };
@@ -1750,3 +1809,80 @@ async function clipManage(slot) {
 }
 $('clipPair')?.addEventListener('click',()=>clipManage(state.me.clipSlot));
 $('clipRevoke')?.addEventListener('click',()=>clipManage(null));
+
+function communitySounds(sounds, mine, query, order) {
+  const list=sounds.filter(s=>!s.is_builtin && (mine?isOwnedCustomSound(s):Number(s.is_public)===1) &&
+    [s.title,s.tags,s.owner_username,s.category].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  return list.sort((a,b)=>order==='plays'? b.play_count-a.play_count : b.created_at-a.created_at);
+}
+function renderCommunity(){
+  const mine=$('communityScope').value==='mine';
+  const sounds=communitySounds(state.sounds,mine,$('communitySearch').value,$('communityOrder').value);
+  const grid=$('communityGrid');
+  grid.replaceChildren();
+  $('communityStatus').textContent=sounds.length ? sounds.length+' sounds · '+(mine?'Manage which uploads appear in the community.':'Use any sound to create your own reward.') :
+    ($('communitySearch').value?'No matching sounds.':mine?'Your custom uploads will appear here.':'No shared uploads yet. Share a sound or publish one from My uploads.');
+  for (const sound of sounds) {
+    const card=document.createElement('article');
+    card.className='library-item';
+    const owner=isOwnedCustomSound(sound);
+    const meta=document.createElement('span');
+    meta.className='muted';
+    meta.textContent=(owner?'You':sound.owner_username||'Community')+' · '+(sound.category||'Custom')+' · '+Number(sound.play_count||0)+' plays';
+    const title=document.createElement('strong');
+    title.textContent=sound.title;
+    const actions=document.createElement('div');
+    actions.className='library-actions';
+    function button(label,action,primary=false) {
+      const btn=document.createElement('button');
+      btn.className='btn btn-sm '+(primary?'btn-kick':'btn-ghost');
+      btn.textContent=label;
+      btn.onclick=async()=>{
+        btn.disabled=true;
+        try{await action()}catch(err){showNotice(err.message,true)}finally{btn.disabled=false}
+      };
+      actions.append(btn);
+    }
+    button('▶ Preview',()=>previewAudioUrl(sound.audio_url,sound.volume));
+    button('Use in reward',async()=>{
+      await openRewardModal();
+      $('rwTitle').value=sound.title.slice(0,45);
+      $('rwSoundId').value=sound.id;
+      $('rwSoundId').dispatchEvent(new Event('change'));
+    },true);
+    if(owner) button(sound.is_public?'Unlist':'Share',async()=>{
+      if(!confirm(sound.is_public?'Remove from community discovery? Existing reward links can still work.':'Share this audio with all KickBlerp users?'))return;
+      await api('/api/sounds/'+encodeURIComponent(sound.id),{method:'PATCH',body:JSON.stringify({is_public:!sound.is_public})});
+      await loadSounds();
+    });
+    card.append(title,meta,actions);
+    grid.append(card);
+  }
+}
+$('communitySearch').oninput=renderCommunity;
+$('communityScope').onchange=renderCommunity;
+$('communityOrder').onchange=renderCommunity;
+$('communityUpload').onclick=()=>$('communityFile').click();
+$('communityFile').onchange=async e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(!file)return;
+  if(file.size>=50*1024*1024)return showNotice('Choose a file under 50 MB.',true);
+  const title=prompt('Public sound name · Share only audio you have permission to share.',file.name.replace(/\.[^.]+$/,''))?.trim();
+  if(!title)return;
+  const btn=$('communityUpload');
+  btn.disabled=true;
+  btn.textContent='Uploading…';
+  try{
+    const body=new FormData();
+    body.append('audio',file);
+    body.append('title',title);
+    body.append('isPublic','true');
+    await api('/api/sounds/upload',{method:'POST',body});
+    $('communitySearch').value='';
+    $('communityScope').value='public';
+    $('communityOrder').value='new';
+    await loadSounds();
+    showNotice('Sound shared with the community.');
+  }catch(err){showNotice(err.message,true)}finally{btn.disabled=false;btn.textContent='+ Share a sound'}
+};

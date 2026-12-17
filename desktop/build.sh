@@ -17,7 +17,7 @@ fi
 node --check ../server.mjs
 node --check ../public/app.js
 node --check ../public/overlay.js
-node --test ../test/clips.test.mjs ../test/sound-global.test.mjs
+node --test ../test/clips.test.mjs ../test/sound-global.test.mjs ../test/effects.test.mjs
 export GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=auto
 go version
 for slot in 01 02; do

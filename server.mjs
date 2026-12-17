@@ -1449,6 +1449,10 @@ export async function createApp({
         return sendJson(res, 200, { ok: true });
       }
 
+      function validEffects(body) {
+        return [['fx_volume',0,3],['bass_db',0,18],['pitch_st',-12,12]].every(([key,min,max]) =>
+          !Object.hasOwn(body,key) || (Number.isFinite(body[key]) && body[key]>=min && body[key]<=max));
+      }
       // Channel Point Rewards
       if (method === 'GET' && pathname === '/api/rewards') {
         const streamer = await getCurrentStreamer(req, reqUser);
@@ -1458,6 +1462,7 @@ export async function createApp({
       if (method === 'POST' && pathname === '/api/rewards') {
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
+        if (!validEffects(body)) return sendError(res,400,'Invalid sound effect settings');
         if (!body.title || !String(body.title).trim()) {
           return sendError(res, 400, 'Reward title is required');
         }
@@ -1484,6 +1489,7 @@ export async function createApp({
           description: String(body.description || '').slice(0, 200),
           background_color: body.background_color || '#53FC18',
           sound_id: body.sound_id || null,
+          fx_volume: body.fx_volume, bass_db: body.bass_db, pitch_st: body.pitch_st,
           chat_command: String(body.chat_command || '').trim(),
           tts_enabled: false,
           is_user_input_required: Boolean(body.is_user_input_required),
@@ -1502,6 +1508,7 @@ export async function createApp({
         const streamer = await getCurrentStreamer(req, reqUser);
         const rewardId = pathname.slice('/api/rewards/'.length);
         const body = await readJsonBody(req);
+        if (!validEffects(body)) return sendError(res,400,'Invalid sound effect settings');
         if (body.sound_id && !(await db.canUseSound(body.sound_id, streamer.id, reqUser?.id))) {
           return sendError(res, 403, 'Sound does not belong to your account.');
         }

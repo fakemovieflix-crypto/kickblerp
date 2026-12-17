@@ -171,13 +171,37 @@
     imgEl.src = url;
   }
 
-  function needsBuffer(url, volume) {
-    return Boolean(NGROK_HEADERS || Number(volume) > 1 || /\.ogg(?:$|[?#])/i.test(url));
+function connectEffects(ctx, source, level, bassDb) {
+  const gain = ctx.createGain();
+  const bass = ctx.createBiquadFilter();
+  bass.type = 'lowshelf';
+  bass.frequency.value = 160;
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -3;
+  compressor.knee.value = 3;
+  compressor.ratio.value = 18;
+  compressor.attack.value = 0.003;
+  compressor.release.value = 0.14;
+  source.connect(bass);
+  bass.connect(gain);
+  gain.connect(compressor);
+  compressor.connect(ctx.destination);
+  function update(volume, db) {
+    gain.gain.value = Math.max(0, Math.min(4.5, volume));
+    bass.gain.value = Math.max(0, Math.min(18, db || 0));
+  }
+  update(level,bassDb);
+  return {update, disconnect() { for (const node of [source,bass,gain,compressor]) node.disconnect(); }};
+}
+function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))/12); }
+  function needsBuffer(url, volume, bassDb) {
+    return Boolean(NGROK_HEADERS || /\.ogg(?:$|[?#])/i.test(url) ||
+      ((volume > 1 || bassDb > 0) && /^https?:/i.test(url) && !url.startsWith(window.location.origin + '/')));
   }
 
   function warmAlertMedia(alert) {
     if (alert?.audioUrl && !isMutedPreview &&
-        (needsBuffer(alert.audioUrl, alert.volume) || (isPlaying && alert.queueMode !== 'overlap'))) {
+        (needsBuffer(alert.audioUrl, alert.volume, alert.bassDb) || (isPlaying && alert.queueMode !== 'overlap'))) {
       loadAudioEntry(alert.audioUrl);
     }
     if (alert?.imageUrl && !isVideoMediaUrl(alert.imageUrl) && !(NGROK_HEADERS && (!BASE_URL || resolveMediaUrl(alert.imageUrl).startsWith(BASE_URL)))) {
@@ -198,10 +222,14 @@
     }
   }
 
-  function startSoundPlayback(audioUrl, volume, onEnded, onDuration) {
+  function startSoundPlayback(audioUrl, volume, onEnded, onDuration, fx = {}) {
+    const rate = pitchRate(fx.pitchSt);
+    const boost = volume > 1 || fx.bassDb > 0;
+    let graph;
     let stopped = false;
     const finishOnce = () => {
       if (stopped) return;
+      graph?.disconnect();
       stopped = true;
       if (onEnded) onEnded();
     };
@@ -225,30 +253,28 @@
     (async () => {
       const url = resolveMediaUrl(audioUrl);
       // Stream a cold sound immediately. Reuse decoded audio for prefetched queue entries.
-      const entry = needsBuffer(url, volume) || mediaInFlight.has(url)
+      const entry = needsBuffer(url, volume, fx.bassDb) || mediaInFlight.has(url)
         ? await loadAudioEntry(audioUrl) : getCachedMedia(url);
       if (stopped) return;
       if (entry?.audioBuffer?.duration && onDuration) {
-        onDuration(entry.audioBuffer.duration);
+        onDuration(entry.audioBuffer.duration / rate);
       }
-      const ctx = entry?.audioBuffer ? await ensureAudioUnlocked() : null;
+      const ctx = entry?.audioBuffer || boost ? await ensureAudioUnlocked() : null;
       if (stopped) return;
 
       if (ctx && ctx.state === 'running' && entry?.audioBuffer) {
         const src = ctx.createBufferSource();
         src.buffer = entry.audioBuffer;
-        const gain = ctx.createGain();
-        gain.gain.value = Math.min(1.5, Math.max(0, Number(volume ?? 0.85)));
-        src.connect(gain);
-        gain.connect(ctx.destination);
+        src.playbackRate.value = rate;
+        graph = connectEffects(ctx,src,volume,fx.bassDb);
         voiceStop = () => {
           src.onended = null;
           try { src.stop(); } catch {}
-          try { src.disconnect(); gain.disconnect(); } catch {}
+          try { src.disconnect(); } catch {}
         };
         src.onended = () => {
           removeVoice(voice);
-          try { src.disconnect(); gain.disconnect(); } catch {}
+          try { src.disconnect(); } catch {}
           finishOnce();
         };
         try {
@@ -260,10 +286,16 @@
       }
 
       const audio = new Audio(entry?.blobUrl || url);
-      audio.volume = Math.min(1, Math.max(0, Number(volume ?? 0.85)));
+      audio.preservesPitch = false;
+      audio.playbackRate = rate;
+      if (ctx?.state === 'running' && boost && (entry?.blobUrl || !/^https?:/i.test(url) || url.startsWith(window.location.origin + '/'))) {
+        graph = connectEffects(ctx,ctx.createMediaElementSource(audio),volume,fx.bassDb);
+      } else {
+        audio.volume = Math.min(1, Math.max(0, Number(volume ?? 0.85)));
+      }
       if (onDuration) {
         audio.addEventListener('loadedmetadata', () => {
-          if (Number.isFinite(audio.duration) && audio.duration > 0) onDuration(audio.duration);
+          if (Number.isFinite(audio.duration) && audio.duration > 0) onDuration(audio.duration / rate);
         }, { once: true });
       }
       voiceStop = () => {
@@ -284,7 +316,7 @@
         removeVoice(voice);
         setTimeout(finishOnce, 1200);
       });
-    })();
+    })().catch(() => { removeVoice(voice); finishOnce(); });
 
     return voice.stop;
   }
@@ -570,7 +602,7 @@
         alert.audioUrl,
         alert.volume,
         finish,
-        (realSec) => updateCardDuration(realSec, maxSec)
+        (realSec) => updateCardDuration(realSec, maxSec), alert
       );
     });
   }
@@ -595,7 +627,7 @@
           alert.audioUrl,
           alert.volume,
           null,
-          (realSec) => updateCardDuration(realSec, maxSec)
+          (realSec) => updateCardDuration(realSec, maxSec), alert
         );
       }
       showCard(alert, Math.min(maxSec, 3.5));

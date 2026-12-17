@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=fx-library-1" />
 </head>
 <body>
   <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
@@ -27,6 +27,9 @@
       <nav class="sidebar-nav tabs" role="tablist">
         <button class="tab active" data-tab="rewards">
           <span class="nav-ico">🎁</span><span>Channel Point Rewards</span>
+        </button>
+        <button class="tab" data-tab="community">
+          <span class="nav-ico">🎧</span><span>Community Sounds</span>
         </button>
         <button class="tab" data-tab="overlay">
           <span class="nav-ico">🖥️</span><span>OBS Browser Source</span>
@@ -149,6 +152,19 @@
         </section>
 
       <!-- TAB 3: OBS BROWSER SOURCE & OVERLAY -->
+      <section id="tab-community" class="tab-panel">
+        <div class="panel-card">
+          <div class="library-tools">
+            <input id="communitySearch" type="search" placeholder="Search sounds, tags or creators" aria-label="Search sounds, tags or creators">
+            <select id="communityScope" aria-label="Library"><option value="public">Community uploads</option><option value="mine">My uploads</option></select>
+            <select id="communityOrder" aria-label="Sort sounds"><option value="new">Newest first</option><option value="plays">Most played</option></select>
+            <button id="communityUpload" class="btn btn-kick">+ Share a sound</button>
+            <input id="communityFile" type="file" accept="audio/*" hidden>
+          </div>
+          <p id="communityStatus" class="muted" role="status"></p>
+          <div id="communityGrid"></div>
+        </div>
+      </section>
       <section id="tab-overlay" class="tab-panel">
         <div class="panel-card" id="clipPanel" style="margin-bottom:20px;display:none">
           <h3>Auto Clips · Windows x64</h3>
@@ -397,9 +413,23 @@
 
         <div class="form-row">
           <label>
-            <span>Sound Volume (<strong id="rwVolLabel">100%</strong>)</span>
-            <input id="rwVolume" type="range" min="0.1" max="1.5" step="0.05" value="1.0" />
+            <span>Volume booster · <strong id="rwVolLabel">100%</strong></span>
+            <input id="rwVolume" type="range" min="0" max="3" step="0.05" value="1" />
           </label>
+          <label>
+            <span>Bass booster · <strong id="rwBassLabel">0 dB</strong></span>
+            <input id="rwBass" type="range" min="0" max="18" step="1" value="0" />
+          </label>
+          <label>
+            <span>Pitch · <strong id="rwPitchLabel">0 st</strong></span>
+            <input id="rwPitch" type="range" min="-12" max="12" step="1" value="0" />
+          </label>
+        </div>
+        <div class="library-tools">
+          <small class="muted">Pitch changes speed too. Preview at low volume before going live.</small>
+          <button class="btn btn-ghost btn-sm" type="button" id="resetEffects">Reset effects</button>
+        </div>
+        <div class="form-row">
           <label>
             <span>Category</span>
             <select id="rwSoundCategory">
@@ -576,6 +606,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=global-sound-2"></script>
+  <script src="/app.js?v=fx-library-1"></script>
 </body>
 </html>

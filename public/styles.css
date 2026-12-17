@@ -1287,3 +1287,16 @@ dialog.modal::backdrop {
   object-fit: cover;
   display: block;
 }
+
+.library-tools,.library-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.library-tools{justify-content:space-between;margin:10px 0}
+.library-tools input[type=search]{flex:2 1 210px;min-width:0}
+.library-tools select{width:auto;max-width:100%}
+#communityGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(285px,100%),1fr));gap:14px}
+.library-item{display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere;background:var(--surface-recessed);padding:18px;border:1px solid var(--border-light);border-radius:16px}
+.library-item strong{font-size:17px}
+.library-actions{margin-top:auto}
+.library-actions .btn{min-width:0}
+#communityStatus{margin:16px 0}
+#communityFile[hidden]{display:none}
+#rwVolLabel,#rwBassLabel,#rwPitchLabel{color:var(--kick)}

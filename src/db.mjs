@@ -189,6 +189,9 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await addColumnIfMissing('streamers', 'combo_window_sec', 'INTEGER DEFAULT 20');
   await addColumnIfMissing('streamers', 'global_user_cooldown_sec', 'INTEGER DEFAULT 0');
   await addColumnIfMissing('streamers', 'default_overlay_position', "TEXT DEFAULT 'top-center'");
+  await addColumnIfMissing('rewards', 'fx_volume', 'REAL');
+  await addColumnIfMissing('rewards', 'bass_db', 'REAL DEFAULT 0');
+  await addColumnIfMissing('rewards', 'pitch_st', 'REAL DEFAULT 0');
   await addColumnIfMissing('rewards', 'user_cooldown_sec', 'INTEGER DEFAULT 0');
   await addColumnIfMissing('rewards', 'overlay_position', "TEXT DEFAULT 'inherit'");
   await addColumnIfMissing('rewards', 'is_mystery', 'INTEGER DEFAULT 0');
@@ -714,8 +717,8 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           background_color, sound_id, chat_command, tts_enabled, tts_template,
           tts_voice, tts_emotion,
           is_user_input_required, is_enabled, cooldown_sec, user_cooldown_sec, max_duration_sec,
-          alert_style, overlay_position, image_url, is_mystery, mystery_category, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          alert_style, overlay_position, image_url, is_mystery, mystery_category, created_at, fx_volume, bass_db, pitch_st
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           reward.streamer_id,
@@ -740,7 +743,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           reward.image_url || '',
           reward.is_mystery ? 1 : 0,
           reward.mystery_category || 'All',
-          Date.now(),
+          Date.now(), reward.fx_volume ?? null, reward.bass_db ?? 0, reward.pitch_st ?? 0,
         ]
       );
       return this.getRewardById(id);
@@ -753,6 +756,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
         'sound_id', 'chat_command', 'tts_enabled', 'tts_template',
         'tts_voice', 'tts_emotion',
         'is_user_input_required', 'is_enabled', 'max_duration_sec',
+        'fx_volume', 'bass_db', 'pitch_st',
         'alert_style', 'overlay_position', 'image_url', 'is_mystery', 'mystery_category',
       ];
       const sets = [];
