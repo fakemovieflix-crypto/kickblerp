@@ -1,0 +1,23 @@
+set -eu
+cd "$(dirname "$0")"
+if ! command -v go >/dev/null; then
+  tmp=$(mktemp -d)
+  node --input-type=module - "$tmp" <<'JS'
+import fs from 'node:fs'
+import crypto from 'node:crypto'
+const list=await (await fetch('https://go.dev/dl/?mode=json')).json()
+const pkg=list.find(v=>v.stable).files.find(f=>f.os==='linux'&&f.arch==='amd64'&&f.kind==='archive')
+const data=Buffer.from(await (await fetch('https://dl.google.com/go/'+pkg.filename)).arrayBuffer())
+if(crypto.createHash('sha256').update(data).digest('hex')!==pkg.sha256) throw Error('Go checksum mismatch')
+fs.writeFileSync(process.argv[2]+'/go.tar.gz',data)
+JS
+  tar -C "$tmp" -xzf "$tmp/go.tar.gz"
+  export PATH="$tmp/go/bin:$PATH"
+fi
+export GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=auto
+go version
+for slot in 01 02; do
+  out="KickBlerp-Agent-$slot.exe"
+  go build -mod=mod -buildvcs=false -trimpath -ldflags="-s -w -X main.slot=$slot" -o "$out" .
+  sha256sum "$out"
+done
