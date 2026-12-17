@@ -308,8 +308,8 @@ function renderRewards() {
       <div class="card-accent" style="background: ${escapeHtml(color)};"></div>
       <div class="card-top">
         <div class="reward-head-left">
-          <div class="reward-badge-icon" style="background: linear-gradient(145deg, ${escapeHtml(color)}, rgba(16, 20, 28, 0.9));">
-            ${r.is_mystery ? '🎲' : '🔊'}
+          <div class="reward-badge-icon" style="background: linear-gradient(145deg, ${escapeHtml(color)}, rgba(9, 14, 24, 0.92));">
+            ${r.image_url ? `<img src="${escapeHtml(r.image_url)}" alt="" loading="lazy" />` : (r.is_mystery ? '🎲' : '🔊')}
           </div>
           <div style="min-width:0;">
             <h4 class="card-title">${escapeHtml(r.title)}</h4>

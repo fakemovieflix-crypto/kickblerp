@@ -1,35 +1,34 @@
 :root {
-  --bg: #080511;
-  --bg-2: #160c28;
-  --glass: linear-gradient(155deg, rgba(44, 24, 78, 0.44) 0%, rgba(16, 9, 32, 0.86) 100%);
-  --glass-solid: #150b29;
-  --surface-elevated: linear-gradient(160deg, rgba(42, 24, 76, 0.92), rgba(17, 9, 34, 0.96));
-  --surface-recessed: rgba(9, 5, 18, 0.78);
-  --border-light: rgba(192, 132, 252, 0.28);
-  --border-subtle: rgba(168, 85, 247, 0.14);
-  --text: #f8fafc;
-  --muted: #c4b5d6;
-  --accent: #a855f7;
-  --accent-bright: #c084fc;
-  --accent-deep: #6d28d9;
-  --accent-glow: rgba(168, 85, 247, 0.42);
+  --bg: #05080f;
+  --bg-2: #0a1120;
+  --glass: linear-gradient(155deg, rgba(19, 31, 52, 0.72) 0%, rgba(9, 15, 28, 0.88) 100%);
+  --glass-solid: #0c1424;
+  --surface-elevated: linear-gradient(160deg, rgba(24, 38, 64, 0.92), rgba(10, 17, 32, 0.96));
+  --surface-recessed: rgba(4, 8, 16, 0.78);
+  --border-light: rgba(148, 163, 184, 0.18);
+  --border-subtle: rgba(148, 163, 184, 0.1);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --accent: #00d2ff;
+  --accent-bright: #38bdf8;
+  --accent-deep: #0284c7;
+  --accent-glow: rgba(0, 210, 255, 0.34);
   --kick: #53fc18;
   --kick-glow: rgba(83, 252, 24, 0.36);
   --online: #53fc18;
   --online-glow: rgba(83, 252, 24, 0.38);
-  --font-display: 'Barlow Condensed', system-ui, -apple-system, sans-serif;
+  --font-display: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
   --font-sans: 'Plus Jakarta Sans', Inter, -apple-system, BlinkMacSystemFont, sans-serif;
-  --radius: 16px;
+  --radius: 18px;
   --pill: 999px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --tactile-shadow:
-    0 20px 44px rgba(0, 0, 0, 0.56),
-    0 4px 10px rgba(0, 0, 0, 0.35),
-    inset 0 1px 1px rgba(255, 255, 255, 0.14),
-    inset 0 -2px 6px rgba(0, 0, 0, 0.35);
+    0 18px 40px rgba(0, 0, 0, 0.52),
+    0 4px 10px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11);
   --tactile-press:
-    inset 0 3px 8px rgba(0, 0, 0, 0.68),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.08);
+    inset 0 3px 8px rgba(0, 0, 0, 0.65),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.06);
 }
 
 * { box-sizing: border-box; }
@@ -39,9 +38,9 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   background:
-    radial-gradient(60% 42% at 82% 8%, rgba(83, 252, 24, 0.14), transparent 70%),
-    radial-gradient(58% 45% at 22% 18%, rgba(168, 85, 247, 0.28), transparent 70%),
-    linear-gradient(180deg, #1b0e32 0%, #100822 44%, #080511 100%);
+    radial-gradient(58% 42% at 85% 6%, rgba(83, 252, 24, 0.11), transparent 68%),
+    radial-gradient(58% 45% at 18% 12%, rgba(0, 210, 255, 0.15), transparent 68%),
+    linear-gradient(180deg, #091326 0%, #060b16 52%, #05080f 100%);
   background-attachment: fixed;
   color: var(--text);
   min-height: 100vh;
@@ -54,8 +53,8 @@ body {
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(55% 28% at 62% 0%, rgba(168, 85, 247, 0.22), transparent 70%),
-    radial-gradient(45% 24% at 85% 92%, rgba(0, 210, 255, 0.09), transparent 72%);
+    radial-gradient(52% 28% at 55% 0%, rgba(0, 210, 255, 0.13), transparent 72%),
+    radial-gradient(42% 24% at 88% 92%, rgba(83, 252, 24, 0.09), transparent 72%);
 }
 .studio-particles {
   position: fixed;
@@ -66,16 +65,16 @@ body {
 }
 .studio-spark {
   position: absolute;
-  width: 9px;
-  height: 5px;
-  border-radius: 99px 5px;
-  background: rgba(216, 180, 254, 0.48);
-  box-shadow: 0 0 10px rgba(168, 85, 247, 0.42);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.5);
+  box-shadow: 0 0 12px rgba(0, 210, 255, 0.5);
   animation: studioSparkDrift linear infinite;
 }
 .studio-spark.emerald {
-  background: rgba(167, 243, 208, 0.5);
-  box-shadow: 0 0 10px rgba(83, 252, 24, 0.42);
+  background: rgba(83, 252, 24, 0.52);
+  box-shadow: 0 0 12px rgba(83, 252, 24, 0.5);
 }
 @keyframes studioSparkDrift {
   0% { transform: translate3d(-8vw, -8vh, 0) rotate(0deg); opacity: 0; }
@@ -169,10 +168,9 @@ code {
 }
 .brand-title {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 21px;
   font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: -0.02em;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -231,63 +229,64 @@ code {
   box-shadow: 0 0 12px var(--online);
 }
 
-/* Kamui Crisp Beveled Buttons */
+/* Crisp Modern Studio Buttons */
 .btn {
-  border: 1.5px solid var(--border-light);
-  border-radius: 8px;
-  padding: 9px 18px;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  border: 1px solid var(--border-light);
+  border-radius: 11px;
+  padding: 9px 17px;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   cursor: pointer;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: transform 0.2s var(--ease), box-shadow 0.22s var(--ease), background 0.2s var(--ease), border-color 0.2s var(--ease);
+  transition: transform 0.18s var(--ease), box-shadow 0.2s var(--ease), background 0.2s var(--ease), border-color 0.2s var(--ease);
 }
-.btn:hover { transform: translateY(-2px); }
+.btn:hover { transform: translateY(-1.5px); }
 .btn:active {
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px) scale(0.98);
   box-shadow: var(--tactile-press) !important;
 }
-.btn-sm { padding: 6px 13px; font-size: 12px; }
+.btn-sm { padding: 6px 13px; font-size: 12.5px; border-radius: 9px; }
 
 .btn-kick {
-  background: var(--kick);
-  color: #071403;
-  border-color: rgba(163, 255, 110, 0.8);
-  text-transform: uppercase;
+  background: linear-gradient(135deg, #5cff24 0%, #2ee800 100%);
+  color: #051402;
+  border-color: rgba(163, 255, 110, 0.75);
   font-family: var(--font-display);
-  font-size: 15.5px;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
   box-shadow:
-    0 10px 26px var(--kick-glow),
+    0 10px 26px rgba(83, 252, 24, 0.28),
     inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 .btn-kick:hover {
-  background: #6aff35;
+  background: linear-gradient(135deg, #74ff42 0%, #42ff12 100%);
   box-shadow:
-    0 14px 32px rgba(83, 252, 24, 0.52),
+    0 14px 32px rgba(83, 252, 24, 0.44),
     inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 .btn-kick.btn-sm {
-  font-size: 13.5px;
-  padding: 6px 14px;
+  font-size: 12.5px;
+  padding: 6px 13px;
 }
 
 .btn-ghost {
-  background: linear-gradient(155deg, rgba(168, 85, 247, 0.14), rgba(16, 9, 32, 0.72));
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(15, 23, 42, 0.65));
   color: var(--text);
-  border-color: rgba(192, 132, 252, 0.34);
+  border-color: rgba(148, 163, 184, 0.24);
   box-shadow:
-    0 8px 18px rgba(0, 0, 0, 0.34),
-    inset 0 1px 1px rgba(255, 255, 255, 0.12);
+    0 6px 16px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .btn-ghost:hover {
-  background: linear-gradient(155deg, rgba(168, 85, 247, 0.28), rgba(26, 14, 50, 0.86));
-  border-color: rgba(83, 252, 24, 0.55);
+  background: linear-gradient(160deg, rgba(0, 210, 255, 0.14), rgba(15, 23, 42, 0.85));
+  border-color: rgba(0, 210, 255, 0.52);
   color: #ffffff;
 }
 
@@ -376,12 +375,12 @@ code {
   background: rgba(255, 255, 255, 0.06);
 }
 .tab.active {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.34), rgba(83, 252, 24, 0.14));
+  background: linear-gradient(135deg, rgba(83, 252, 24, 0.18), rgba(0, 210, 255, 0.14));
   color: #ffffff;
-  border-color: rgba(83, 252, 24, 0.62);
+  border-color: rgba(83, 252, 24, 0.55);
   box-shadow:
-    0 8px 22px rgba(83, 252, 24, 0.16),
-    inset 0 1px 1px rgba(255, 255, 255, 0.24);
+    0 8px 22px rgba(83, 252, 24, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .tab-panel { display: none; }
@@ -413,13 +412,13 @@ code {
   gap: 18px;
 }
 
-/* Kamui Collectible Glass Cards */
+/* Glass Prism Reward Cards */
 .card {
-  background: linear-gradient(160deg, rgba(44, 24, 80, 0.72), rgba(14, 8, 28, 0.94));
+  background: linear-gradient(160deg, rgba(19, 31, 52, 0.78), rgba(9, 14, 26, 0.94));
   backdrop-filter: blur(22px) saturate(135%);
   -webkit-backdrop-filter: blur(22px) saturate(135%);
-  border: 1.5px solid rgba(192, 132, 252, 0.35);
-  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 18px;
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -427,15 +426,15 @@ code {
   position: relative;
   overflow: hidden;
   box-shadow: var(--tactile-shadow);
-  transition: transform 0.24s var(--ease), box-shadow 0.24s var(--ease), border-color 0.24s var(--ease);
+  transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease), border-color 0.22s var(--ease);
 }
 .card:hover {
-  transform: translateY(-5px);
-  border-color: rgba(83, 252, 24, 0.6);
+  transform: translateY(-4px);
+  border-color: rgba(0, 210, 255, 0.48);
   box-shadow:
-    0 26px 54px rgba(0, 0, 0, 0.62),
-    0 0 28px rgba(83, 252, 24, 0.16),
-    inset 0 1px 1px rgba(255, 255, 255, 0.22);
+    0 24px 48px rgba(0, 0, 0, 0.56),
+    0 0 26px rgba(0, 210, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .card-accent {
   position: absolute;
@@ -453,25 +452,23 @@ code {
 }
 .card-title {
   font-family: var(--font-display);
-  font-size: 21px;
+  font-size: 17px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
   margin: 0;
 }
 .card-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
 .cost-pill {
-  background: rgba(83, 252, 24, 0.14);
+  background: rgba(83, 252, 24, 0.13);
   color: #86efac;
-  border: 1px solid rgba(83, 252, 24, 0.48);
-  border-radius: 6px;
+  border: 1px solid rgba(83, 252, 24, 0.42);
+  border-radius: 999px;
   padding: 5px 11px;
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 800;
-  letter-spacing: 0.06em;
   white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .meta-row {
   display: flex;
@@ -677,10 +674,9 @@ label.checkbox-row input[type="checkbox"]:checked::after {
 .panel-card h3 {
   margin: 0 0 8px;
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
 }
 .muted { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
 
@@ -806,9 +802,9 @@ dialog.modal::backdrop {
   backdrop-filter: blur(8px);
 }
 .modal-card {
-  background: linear-gradient(160deg, rgba(28, 16, 52, 0.96), rgba(11, 6, 22, 0.98));
-  border: 1.5px solid rgba(192, 132, 252, 0.42);
-  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(16, 26, 46, 0.96), rgba(7, 11, 22, 0.98));
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 22px;
   padding: 24px;
   max-height: calc(100vh - 32px);
   overflow-y: auto;
@@ -818,15 +814,14 @@ dialog.modal::backdrop {
   gap: 13px;
   box-shadow:
     0 28px 70px rgba(0, 0, 0, 0.78),
-    0 0 38px rgba(168, 85, 247, 0.2),
-    inset 0 1px 1px rgba(255, 255, 255, 0.18);
+    0 0 38px rgba(0, 210, 255, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .modal-head h3 {
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
 }
 .modal-head {
   display: flex;
@@ -872,11 +867,11 @@ dialog.modal::backdrop {
   flex-direction: column;
   gap: 18px;
   background:
-    radial-gradient(circle at 20% 25%, rgba(168, 85, 247, 0.24), transparent 55%),
-    linear-gradient(180deg, rgba(22, 12, 42, 0.95), rgba(9, 5, 18, 0.98));
+    radial-gradient(circle at 20% 18%, rgba(0, 210, 255, 0.14), transparent 55%),
+    linear-gradient(180deg, rgba(12, 20, 36, 0.94), rgba(6, 10, 19, 0.98));
   backdrop-filter: blur(26px);
-  border-right: 1px solid rgba(192, 132, 252, 0.24);
-  box-shadow: 10px 0 36px rgba(0, 0, 0, 0.5);
+  border-right: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: 10px 0 36px rgba(0, 0, 0, 0.48);
   z-index: 10;
 }
 
@@ -1046,11 +1041,7 @@ dialog.modal::backdrop {
 .page-heading {
   margin: 0 0 3px;
   font-family: var(--font-display);
-  font-size: 32px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
+  font-size: 25px;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
@@ -1114,15 +1105,22 @@ dialog.modal::backdrop {
   min-width: 0;
 }
 .reward-badge-icon {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 13px;
+  overflow: hidden;
   display: grid;
   place-items: center;
   font-size: 19px;
   flex-shrink: 0;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.3);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+.reward-badge-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .reward-actions-grid {
   display: grid;

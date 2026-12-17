@@ -1,8 +1,8 @@
 :root {
   color-scheme: dark;
   font: 16px/1.5 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  background: #080511;
-  color: #f8fafc;
+  background: #05080f;
+  color: #f1f5f9;
 }
 * { box-sizing: border-box; }
 body {
@@ -12,46 +12,46 @@ body {
   place-items: center;
   padding: 28px 16px;
   background:
-    radial-gradient(42rem 32rem at 75% 10%, rgba(83, 252, 24, 0.16), transparent 70%),
-    radial-gradient(42rem 36rem at 20% 0%, rgba(168, 85, 247, 0.28), transparent 70%),
-    linear-gradient(180deg, #1b0e32 0%, #080511 100%);
+    radial-gradient(45rem 34rem at 78% 10%, rgba(83, 252, 24, 0.14), transparent 70%),
+    radial-gradient(45rem 36rem at 18% 0%, rgba(0, 210, 255, 0.2), transparent 70%),
+    linear-gradient(180deg, #0b192e 0%, #05080f 100%);
 }
 .auth-card {
   width: min(100%, 440px);
   padding: clamp(24px, 6vw, 38px);
-  background: linear-gradient(160deg, rgba(28, 16, 52, 0.92), rgba(13, 8, 24, 0.96));
-  border: 1px solid rgba(168, 85, 247, 0.34);
+  background: linear-gradient(160deg, rgba(16, 28, 48, 0.92), rgba(7, 12, 24, 0.96));
+  border: 1px solid rgba(56, 189, 248, 0.28);
   border-radius: 20px;
-  box-shadow: 0 28px 65px rgba(0, 0, 0, 0.65), 0 0 38px rgba(124, 58, 237, 0.2);
+  box-shadow: 0 28px 65px rgba(0, 0, 0, 0.65), 0 0 38px rgba(0, 210, 255, 0.12);
 }
 h1 {
   font-size: 1.75rem;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   line-height: 1.15;
   margin: 14px 0 6px;
 }
-p { color: #c4b5d6; margin: 0 0 16px; }
+p { color: #94a3b8; margin: 0 0 16px; }
 label { display: block; margin: 14px 0 5px; font-weight: 600; font-size: 0.92rem; }
 input {
   width: 100%;
   min-width: 0;
   padding: 11px 13px;
-  border: 1px solid rgba(168, 85, 247, 0.35);
+  border: 1px solid rgba(148, 163, 184, 0.3);
   border-radius: 10px;
-  background: rgba(8, 5, 17, 0.85);
+  background: rgba(5, 8, 15, 0.85);
   color: inherit;
   font: inherit;
 }
 input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #53fc18; outline-offset: 2px; }
 button, .google { font: inherit; cursor: pointer; border: 0; border-radius: 10px; padding: 11px 15px; transition: transform 0.16s ease, box-shadow 0.16s ease; }
-a { color: #86efac; }
+a { color: #7dd3fc; }
 .password-field { display: flex; gap: 8px; }
-.password-field button, .secondary { color: #f8fafc; background: rgba(168, 85, 247, 0.22); border: 1px solid rgba(168, 85, 247, 0.32); }
+.password-field button, .secondary { color: #f1f5f9; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.28); }
 .primary, .google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 16px; font-weight: 700; }
-.primary { color: #071403; background: #53fc18; box-shadow: 0 10px 26px rgba(83, 252, 24, 0.28); }
-.primary:hover { transform: translateY(-1px); box-shadow: 0 12px 30px rgba(83, 252, 24, 0.42); }
-.google { color: #160c28; background: #ffffff; text-decoration: none; }
+.primary { color: #051402; background: linear-gradient(135deg, #5cff24 0%, #2ce200 100%); box-shadow: 0 10px 26px rgba(83, 252, 24, 0.26); }
+.primary:hover { transform: translateY(-1px); box-shadow: 0 12px 30px rgba(83, 252, 24, 0.4); }
+.google { color: #061020; background: #ffffff; text-decoration: none; }
 .google:hover { transform: translateY(-1px); }
 .forgot { display: inline-block; margin-top: 10px; font-size: 0.9rem; }
 button:disabled { opacity: .68; cursor: wait; }
