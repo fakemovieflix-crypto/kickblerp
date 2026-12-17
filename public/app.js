@@ -349,6 +349,7 @@ async function loadBootstrap() {
     $('overlayPreviewFrame').src = desiredPreviewSrc;
   }
 
+  renderFreeMode(st.free_mode);
   // Settings form
   $('setMasterVolume').value = st.master_volume;
   $('masterVolLabel').textContent = `${Math.round(st.master_volume * 100)}%`;
@@ -1668,6 +1669,50 @@ $('btnViewList')?.addEventListener('click', () => {
 $('setMasterVolume').addEventListener('input', () => {
   $('masterVolLabel').textContent = `${Math.round($('setMasterVolume').value * 100)}%`;
 });
+
+const freeChoices = [...$('freeOptions').querySelectorAll('input')];
+let freeUntil = 0;
+let freeSaving = false;
+function showFreeTime() {
+  const seconds = Math.max(0, Math.ceil((freeUntil - Date.now()) / 1000));
+  $('freeStatus').textContent = seconds ? 'On · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0') + ' left' : 'Off';
+  $('freeStatus').style.color = seconds ? '#53fc18' : '';
+  $('freeOptions').disabled = !!seconds || freeSaving;
+  $('freeToggle').disabled = freeSaving;
+  $('freeToggle').textContent = seconds ? 'Stop free redemptions' : 'Start free redemptions';
+  $('freeToggle').className = seconds ? 'btn btn-danger' : 'btn btn-kick';
+  if (!seconds) freeUntil = 0;
+}
+function renderFreeMode(mode) {
+  freeUntil = mode?.until || 0;
+  for (const c of freeChoices) c.checked = (mode?.roles || ['everyone']).includes(c.value);
+  $('freeHint').hidden = freeChoices[0].checked;
+  $('freeMinutes').value = mode ? (mode.until - mode.start) / 60000 : 15;
+  showFreeTime();
+}
+for (const c of freeChoices) c.onchange = () => {
+  if (c.checked && c === freeChoices[0]) freeChoices.slice(1).forEach(x => x.checked = false);
+  else if (c.checked) freeChoices[0].checked = false;
+  $('freeHint').hidden = freeChoices[0].checked;
+};
+setInterval(() => { if (freeUntil) showFreeTime(); }, 1000);
+$('freeToggle').onclick = async () => {
+  const roles = freeChoices.filter(c => c.checked).map(c => c.value);
+  if (!freeUntil && !roles.length) return showNotice('Choose at least one audience.', true);
+  const free_mode = freeUntil ? null : { roles, minutes: Number($('freeMinutes').value) };
+  freeSaving = true;
+  showFreeTime();
+  try {
+    const { streamer } = await api('/api/streamer/settings', {
+      method: 'PATCH', body: JSON.stringify({ free_mode })
+    });
+    if (state.me.streamer.id !== streamer.id) return;
+    state.me.streamer.free_mode = streamer.free_mode;
+    renderFreeMode(streamer.free_mode);
+    showNotice(streamer.free_mode ? 'Free redemptions started.' : 'Free redemptions stopped.');
+  } catch (e) { showNotice(e.message, true); }
+  finally { freeSaving = false; showFreeTime(); }
+};
 
 $('overlaySettingsForm').addEventListener('submit', async (e) => {
   e.preventDefault();

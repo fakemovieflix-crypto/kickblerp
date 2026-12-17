@@ -207,6 +207,29 @@
               <button id="btnQueueClear" class="btn btn-danger">Clear Queue</button>
             </div>
 
+            <section class="settings-form" style="border:1px solid #808a914d;border-radius:14px;padding:18px;margin:20px 0">
+              <h3 style="margin:0">Free Redemption Mode</h3>
+              <strong id="freeStatus">Off</strong>
+              <p style="font-size:14px;line-height:1.5;margin:0">Viewers need the listed points upfront. KickBlerp asks Kick to refund eligible pending rewards by rejecting them after triggering the alert. Keep rewards in the Kick request queue. Completed rewards cannot be refunded. Cooldowns still apply.</p>
+              <fieldset id="freeOptions" style="border:0;padding:0;margin:0;min-width:0">
+                <legend>Who gets refunds?</legend>
+                <div style="display:flex;gap:14px;flex-wrap:wrap;margin:12px 0">
+                  <label class="checkbox-row"><input type="checkbox" value="everyone" checked /> Everyone</label>
+                  <label class="checkbox-row"><input type="checkbox" value="vip" /> VIPs</label>
+                  <label class="checkbox-row"><input type="checkbox" value="subscriber" /> Subscribers</label>
+                  <label class="checkbox-row"><input type="checkbox" value="moderator" /> Moderators</label>
+                </div>
+                <p id="freeHint" hidden>Ask viewers to chat first. Without a matching Kick badge on the redemption or in chat in the last 10 minutes, normal charges apply.</p>
+                <label>Duration
+                  <select id="freeMinutes">
+                    <option value="5">5 minutes</option><option value="15" selected>15 minutes</option>
+                    <option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option>
+                  </select>
+                </label>
+              </fieldset>
+              <button id="freeToggle" type="button" class="btn btn-primary">Start free redemptions</button>
+              <small>Changes apply immediately. If a refund fails, check the pending requests in Kick.</small>
+            </section>
             <form id="overlaySettingsForm" class="settings-form">
               <label>
                 <span>Master Volume (<strong id="masterVolLabel">85%</strong>)</span>
@@ -608,6 +631,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=fx-save-3"></script>
+  <script src="/app.js?v=free-1"></script>
 </body>
 </html>

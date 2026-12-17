@@ -9,6 +9,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from './src/db.mjs';
 import { parseMultipart } from './src/multipart.mjs';
+import { configureFreeMode, activeFreeMode } from './src/free-mode.mjs';
 import { createAlertHub } from './src/queue.mjs';
 import { createR2Client } from './src/r2.mjs';
 import { keyedDigest, randomToken, tokenVault } from './src/auth-crypto.mjs';
@@ -809,6 +810,7 @@ export async function createApp({
 
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
+      free_mode: activeFreeMode(streamer),
       global_cooldown_sec: streamer.global_cooldown_sec,
       queue_mode: streamer.queue_mode,
       alert_style: streamer.alert_style,
@@ -1234,6 +1236,11 @@ export async function createApp({
       if (method === 'PATCH' && pathname === '/api/streamer/settings') {
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
+        if (body.free_mode !== undefined) {
+          const config = configureFreeMode(body.free_mode);
+          if (config === null) return sendError(res,400,'Select a duration and eligible audience.');
+          body.free_mode = config;
+        }
         if (body.default_overlay_position !== undefined) {
           body.default_overlay_position = cleanDefaultOverlayPos(body.default_overlay_position);
         }
@@ -1722,6 +1729,7 @@ export async function createApp({
         if (eventType === 'chat.message.sent') {
           const broadcasterId = payload?.broadcaster?.user_id || payload?.broadcaster_user_id;
           const streamer = broadcasterId ? await db.getStreamerByKickId(broadcasterId) : null;
+          if (streamer?.access_token && !streamer.kick_reconnect) hub.rememberBadges(streamer, payload.sender);
           if (!streamer?.access_token || streamer.kick_reconnect || !streamer.chat_commands_enabled) {
             return sendJson(res, 200, { ok: true, ignored: true });
           }

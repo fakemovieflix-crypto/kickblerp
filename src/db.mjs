@@ -188,6 +188,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       }
     }
   };
+  await addColumnIfMissing('streamers', 'free_mode', "TEXT DEFAULT ''");
   await addColumnIfMissing('streamers', 'user_id', "TEXT DEFAULT ''");
   await run('CREATE INDEX IF NOT EXISTS idx_streamers_user ON streamers(user_id);');
   await addColumnIfMissing('streamers', 'combo_enabled', 'INTEGER DEFAULT 1');
@@ -511,7 +512,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       const allowed = [
         'master_volume', 'global_cooldown_sec', 'queue_mode', 'alert_style',
         'default_overlay_position', 'auto_accept_redemptions', 'chat_commands_enabled',
-        'combo_enabled', 'combo_window_sec',
+        'combo_enabled', 'combo_window_sec', 'free_mode',
       ];
       const sets = [];
       const vals = [];
