@@ -6,6 +6,7 @@ const state = {
   previewSoundOn: false,
   rewardView: 'grid',
   kickBusy: false,
+  pendingVisualFile: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -56,7 +57,7 @@ function previewAudioUrl(audioUrl, volume = 1) {
 const TAB_META = {
   rewards: {
     title: 'Kick Channel Point Rewards',
-    sub: 'Upload, trim, drag & drop sounds directly into Channel Point Rewards, Mystery Boxes, TTS alerts, and Chat Commands.',
+    sub: 'Upload, trim, drag & drop sounds, MP4 clips & GIFs directly into Channel Point Rewards, Mystery Boxes, Combos, and Chat Commands.',
   },
   overlay: {
     title: 'OBS Browser Source & Alert Style',
@@ -209,10 +210,10 @@ async function loadBootstrap() {
   $('setMasterVolume').value = st.master_volume;
   $('masterVolLabel').textContent = `${Math.round(st.master_volume * 100)}%`;
   $('setAlertStyle').value = st.alert_style || 'neon-card';
+  if ($('setDefaultOverlayPos')) $('setDefaultOverlayPos').value = st.default_overlay_position || 'top-center';
   $('setQueueMode').value = st.queue_mode || 'queue';
   $('setGlobalCooldown').value = st.global_cooldown_sec ?? 2;
   if ($('setGlobalUserCooldown')) $('setGlobalUserCooldown').value = st.global_user_cooldown_sec ?? 0;
-  $('setTtsRate').value = st.tts_rate ?? 1.0;
   $('setComboEnabled').checked = st.combo_enabled !== false;
   $('setComboWindow').value = st.combo_window_sec ?? 20;
   $('setAutoAccept').checked = Boolean(st.auto_accept_redemptions);
@@ -303,17 +304,23 @@ function renderRewards() {
   }
   grid.innerHTML = list.map((r) => {
     const color = r.background_color || '#ff2e4c';
+    const mediaUrl = r.image_url || r.sound_image_url || '';
+    const isVideo = /\.(mp4|webm)(?:$|\?)/i.test(mediaUrl);
     return `
     <div class="card reward-card">
       <div class="card-accent" style="background: ${escapeHtml(color)};"></div>
       <div class="card-top">
         <div class="reward-head-left">
           <div class="reward-badge-icon" style="background: linear-gradient(145deg, ${escapeHtml(color)}, rgba(9, 14, 24, 0.92));">
-            ${r.image_url ? `<img src="${escapeHtml(r.image_url)}" alt="" loading="lazy" />` : (r.is_mystery ? '🎲' : '🔊')}
+            ${mediaUrl
+              ? (isVideo
+                ? `<video src="${escapeHtml(mediaUrl)}" muted loop playsinline preload="metadata"></video>`
+                : `<img src="${escapeHtml(mediaUrl)}" alt="" loading="lazy" />`)
+              : (r.is_mystery ? '🎲' : '🔊')}
           </div>
           <div style="min-width:0;">
             <h4 class="card-title">${escapeHtml(r.title)}</h4>
-            <div class="card-sub">${r.is_mystery ? `🎲 Mystery Box (${escapeHtml(r.mystery_category || 'All')})` : (r.sound_title ? `🔊 ${escapeHtml(r.sound_title)}` : '🔇 No sound linked')}</div>
+            <div class="card-sub">${r.is_mystery ? `🎲 Mystery Box (${escapeHtml(r.mystery_category || 'All')})` : (r.sound_title ? `🔊 ${escapeHtml(r.sound_title)}` : (isVideo ? '🎬 MP4 Video Alert' : (mediaUrl ? '🖼️ Visual Alert' : '🔇 No audio linked')))}</div>
           </div>
         </div>
         <span class="cost-pill">${Number(r.cost).toLocaleString()} pts</span>
@@ -325,8 +332,8 @@ function renderRewards() {
         ${r.overlay_position === 'fullscreen'
           ? '<span class="tag synced">👻 Full Screen</span>'
           : (r.overlay_position && r.overlay_position !== 'inherit' ? `<span class="tag">Pos: ${escapeHtml(r.overlay_position)}</span>` : '')}
+        ${isVideo ? '<span class="tag">🎬 MP4 Video</span>' : ''}
         ${r.is_mystery ? '<span class="tag">🎲 Roulette</span>' : ''}
-        ${r.tts_enabled ? '<span class="tag">TTS</span>' : ''}
         ${r.chat_command ? `<span class="tag">${escapeHtml(r.chat_command)}</span>` : ''}
         ${r.kick_reward_id ? '<span class="tag synced">Synced to Kick</span>' : '<span class="tag">Local / Ready</span>'}
       </div>
@@ -348,7 +355,6 @@ function renderRewards() {
         method: 'POST',
         body: JSON.stringify({
           rewardId: r.id,
-          userInput: r.tts_enabled ? 'Hello Kick chat, this sound alert is awesome!' : '',
         }),
       });
       showNotice(`Fired "${r.title}" to OBS (${res.overlayClients} overlay connected).`);
@@ -395,8 +401,9 @@ function syncMysteryToggleUi() {
   $('rwMysteryRow').classList.toggle('hidden', !isM);
 }
 
+let rwGifObjectUrl = '';
 function syncFullscreenMediaUi() {
-  const hasMedia = Boolean($('rwImageUrl')?.value.trim() || $('rwImageFile')?.files?.[0]);
+  const hasMedia = Boolean($('rwImageUrl')?.value.trim() || state.pendingVisualFile || $('rwImageFile')?.files?.[0]);
   const pos = $('rwOverlayPos')?.value || 'inherit';
   if ($('rwFullscreenRow')) {
     $('rwFullscreenRow').classList.toggle('hidden', !(hasMedia || pos === 'fullscreen'));
@@ -407,32 +414,50 @@ function syncFullscreenMediaUi() {
   syncGifPreviewBar();
 }
 
-let rwGifObjectUrl = '';
 function syncGifPreviewBar() {
   const bar = $('rwGifPreviewBar');
   const img = $('rwGifPreviewImg');
+  const vid = $('rwGifPreviewVideo');
   const lbl = $('rwGifPreviewUrl');
   if (!bar || !img || !lbl) return;
   const typedUrl = ($('rwImageUrl')?.value || '').trim();
-  const pickedFile = $('rwImageFile')?.files?.[0];
+  const pickedFile = state.pendingVisualFile || $('rwImageFile')?.files?.[0];
   if (rwGifObjectUrl) {
     try { URL.revokeObjectURL(rwGifObjectUrl); } catch {}
     rwGifObjectUrl = '';
   }
-  if (pickedFile) {
-    rwGifObjectUrl = URL.createObjectURL(pickedFile);
-    img.src = rwGifObjectUrl;
-    lbl.textContent = `📁 ${pickedFile.name} (${formatBytes(pickedFile.size)})`;
-    bar.classList.remove('hidden');
-  } else if (typedUrl) {
-    img.src = typedUrl;
-    lbl.textContent = typedUrl;
-    bar.classList.remove('hidden');
-  } else {
+  const srcUrl = pickedFile ? (rwGifObjectUrl = URL.createObjectURL(pickedFile)) : typedUrl;
+  if (!srcUrl) {
     img.removeAttribute('src');
+    img.classList.add('hidden');
+    if (vid) {
+      vid.pause();
+      vid.removeAttribute('src');
+      vid.classList.add('hidden');
+    }
     lbl.textContent = '';
     bar.classList.add('hidden');
+    return;
   }
+  const isVid = pickedFile
+    ? (pickedFile.type.startsWith('video/') || /\.(mp4|webm)$/i.test(pickedFile.name || ''))
+    : /\.(mp4|webm)(?:$|\?)/i.test(typedUrl);
+  if (isVid && vid) {
+    img.removeAttribute('src');
+    img.classList.add('hidden');
+    vid.src = srcUrl;
+    vid.classList.remove('hidden');
+  } else {
+    if (vid) {
+      vid.pause();
+      vid.removeAttribute('src');
+      vid.classList.add('hidden');
+    }
+    img.src = srcUrl;
+    img.classList.remove('hidden');
+  }
+  lbl.textContent = pickedFile ? `📁 ${pickedFile.name} (${formatBytes(pickedFile.size)})` : typedUrl;
+  bar.classList.remove('hidden');
 }
 
 function getChannelSavedGifs() {
@@ -533,9 +558,17 @@ async function saveGifApiKey() {
 }
 
 $('rwIsMystery').addEventListener('change', syncMysteryToggleUi);
-$('rwImageUrl')?.addEventListener('input', syncFullscreenMediaUi);
-$('rwImageFile')?.addEventListener('change', syncFullscreenMediaUi);
+$('rwImageUrl')?.addEventListener('input', () => {
+  state.pendingVisualFile = null;
+  if ($('rwImageFile')) $('rwImageFile').value = '';
+  syncFullscreenMediaUi();
+});
+$('rwImageFile')?.addEventListener('change', () => {
+  state.pendingVisualFile = $('rwImageFile')?.files?.[0] || null;
+  syncFullscreenMediaUi();
+});
 $('btnRwClearGif')?.addEventListener('click', () => {
+  state.pendingVisualFile = null;
   if ($('rwImageUrl')) $('rwImageUrl').value = '';
   if ($('rwImageFile')) $('rwImageFile').value = '';
   syncFullscreenMediaUi();
@@ -579,7 +612,6 @@ $('rwFullscreenMedia')?.addEventListener('change', () => {
 function clearModalAudioSelection() {
   resetTrimBox();
   if ($('rwAudioFile')) $('rwAudioFile').value = '';
-  if ($('rwImageFile')) $('rwImageFile').value = '';
   if ($('rwSelectedFileBar')) $('rwSelectedFileBar').classList.add('hidden');
   if ($('rwSelectedFileName')) $('rwSelectedFileName').textContent = '';
   if ($('rwFilePrompt')) $('rwFilePrompt').classList.remove('hidden');
@@ -637,11 +669,12 @@ async function openRewardModal(reward = null, presetFile = null) {
   $('rwMaxDur').value = reward?.max_duration_sec ?? 15;
   $('rwCommand').value = reward?.chat_command || '';
   if ($('rwOverlayPos')) $('rwOverlayPos').value = reward?.overlay_position || 'inherit';
-  $('rwImageUrl').value = reward?.image_url || '';
+  state.pendingVisualFile = null;
+  if ($('rwImageFile')) $('rwImageFile').value = '';
+  $('rwImageUrl').value = reward?.image_url || reward?.sound_image_url || '';
   if ($('rwGifPickerBox')) $('rwGifPickerBox').classList.add('hidden');
   if ($('rwGifQuery')) $('rwGifQuery').value = '';
   syncFullscreenMediaUi();
-  $('rwTtsEnabled').checked = Boolean(reward?.tts_enabled);
   $('rwUserInput').checked = Boolean(reward?.is_user_input_required);
   $('rwSyncKick').checked = true;
   if ($('btnRewardSubmit')) {
@@ -650,7 +683,12 @@ async function openRewardModal(reward = null, presetFile = null) {
   }
   $('rewardModal').showModal();
   if (presetFile) {
-    await selectModalAudioFile(presetFile);
+    if (isVisualMediaFile(presetFile)) {
+      state.pendingVisualFile = presetFile;
+      syncFullscreenMediaUi();
+    } else {
+      await selectModalAudioFile(presetFile);
+    }
   }
 }
 
@@ -701,9 +739,9 @@ $('rewardForm').addEventListener('submit', async (e) => {
         if (uploadSize > MAX_SOUND_UPLOAD_BYTES) {
           throw new Error('File is too large (over 50 MB). Please trim a shorter clip before uploading.');
         }
-        const imageFile = $('rwImageFile')?.files?.[0];
+        const imageFile = state.pendingVisualFile || $('rwImageFile')?.files?.[0];
         if (imageFile && uploadSize + imageFile.size > MAX_SOUND_UPLOAD_BYTES) {
-          throw new Error('The audio and image exceed 50 MB combined. Choose a smaller image or trim the audio.');
+          throw new Error('The audio and media file exceed 50 MB combined. Choose a smaller clip or trim the audio.');
         }
         if (imageFile) fd.append('image', imageFile);
         fd.append('title', title || rawFile.name.replace(/\.[^/.]+$/, '') || 'Custom Sound');
@@ -751,10 +789,10 @@ $('rewardForm').addEventListener('submit', async (e) => {
       }
     }
 
-    const standaloneImageFile = !trimState.file ? $('rwImageFile')?.files?.[0] : null;
+    const standaloneImageFile = !trimState.file ? (state.pendingVisualFile || $('rwImageFile')?.files?.[0]) : null;
     if (standaloneImageFile) {
-      if (standaloneImageFile.size > 15 * 1024 * 1024) {
-        throw new Error('Image or GIF exceeds 15 MB. Please choose a smaller file.');
+      if (standaloneImageFile.size > 25 * 1024 * 1024) {
+        throw new Error('Media file exceeds 25 MB. Please choose a smaller GIF, image, or MP4.');
       }
       const imgFd = new FormData();
       imgFd.append('image', standaloneImageFile);
@@ -762,7 +800,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
       uploadedImageUrl = imgRes.imageUrl || '';
     }
 
-    const finalImageUrl = $('rwImageUrl').value.trim() || uploadedImageUrl;
+    const finalImageUrl = uploadedImageUrl || $('rwImageUrl').value.trim();
     const rawOverlayPos = $('rwOverlayPos')?.value || 'inherit';
     const payload = {
       title,
@@ -778,7 +816,6 @@ $('rewardForm').addEventListener('submit', async (e) => {
       chat_command: $('rwCommand').value.trim(),
       overlay_position: (rawOverlayPos === 'fullscreen' && !finalImageUrl) ? 'inherit' : rawOverlayPos,
       image_url: finalImageUrl,
-      tts_enabled: $('rwTtsEnabled').checked,
       is_user_input_required: $('rwUserInput').checked,
       syncToKick: $('rwSyncKick').checked,
     };
@@ -1165,14 +1202,22 @@ function showUploadError(msg) {
   if (msg) showNotice(msg, true);
 }
 
-function isAudioUploadFile(file) {
+function isVisualMediaFile(file) {
   return Boolean(file && (
-    file.type.startsWith('audio/') ||
-    /\.(mp3|mpga|mpeg|wav|wave|ogg|oga|opus|webm|m4a|mp4|3gp|flac|aac)$/i.test(file.name)
+    file.type.startsWith('image/') ||
+    file.type.startsWith('video/') ||
+    /\.(gif|png|jpg|jpeg|webp|svg|mp4|webm)$/i.test(file.name)
   ));
 }
 
-function wireDropTarget(el, onFiles) {
+function isAudioUploadFile(file) {
+  return Boolean(file && (
+    file.type.startsWith('audio/') ||
+    /\.(mp3|mpga|mpeg|wav|wave|ogg|oga|opus|webm|m4a|3gp|flac|aac)$/i.test(file.name)
+  ));
+}
+
+function wireDropTarget(el, onFiles, allowVisual = false) {
   if (!el) return;
   ['dragenter', 'dragover'].forEach((ev) => el.addEventListener(ev, (e) => {
     e.preventDefault();
@@ -1184,8 +1229,15 @@ function wireDropTarget(el, onFiles) {
   }));
   el.addEventListener('drop', (e) => {
     e.stopPropagation();
-    const files = Array.from(e.dataTransfer.files || []).filter(isAudioUploadFile);
-    if (!files.length) return showNotice('Drop audio files (MP3, WAV, OGG, OPUS, M4A, WebM, FLAC).', true);
+    const files = Array.from(e.dataTransfer.files || []).filter((f) =>
+      allowVisual ? (isVisualMediaFile(f) || isAudioUploadFile(f)) : isAudioUploadFile(f)
+    );
+    if (!files.length) {
+      return showNotice(
+        allowVisual ? 'Drop audio, MP4 video, or GIF/image files.' : 'Drop audio files (MP3, WAV, OGG, OPUS, M4A, WebM, FLAC).',
+        true
+      );
+    }
     onFiles(files);
   });
 }
@@ -1364,8 +1416,26 @@ async function handleRewardDropFiles(files) {
   try {
     for (let idx = 0; idx < files.length; idx++) {
       const file = files[idx];
+      const baseTitle = (file.name.replace(/\.[^/.]+$/, '') || `Alert ${idx + 1}`).slice(0, 45);
+      if (isVisualMediaFile(file)) {
+        if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name} exceeds 25 MB.`);
+        const imgFd = new FormData();
+        imgFd.append('image', file);
+        const imgRes = await api('/api/media/upload-image', { method: 'POST', body: imgFd });
+        await api('/api/rewards', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: baseTitle,
+            cost: 100,
+            sound_id: null,
+            image_url: imgRes.imageUrl || '',
+            syncToKick: true,
+          }),
+        });
+        created += 1;
+        continue;
+      }
       if (file.size > MAX_SOUND_UPLOAD_BYTES) throw new Error(`${file.name} exceeds 50 MB. Drop it alone to trim it first.`);
-      const baseTitle = (file.name.replace(/\.[^/.]+$/, '') || `Sound ${idx + 1}`).slice(0, 45);
       const probedDur = await probeAudioDurationSec(file);
       const fd = new FormData();
       fd.append('audio', file);
@@ -1414,11 +1484,11 @@ dz?.addEventListener('keydown', (e) => {
   }
 });
 $('quickDropFileInput')?.addEventListener('change', async () => {
-  const files = Array.from($('quickDropFileInput').files || []).filter(isAudioUploadFile);
+  const files = Array.from($('quickDropFileInput').files || []).filter((f) => isVisualMediaFile(f) || isAudioUploadFile(f));
   $('quickDropFileInput').value = '';
   if (files.length) await handleRewardDropFiles(files);
 });
-wireDropTarget(dz, handleRewardDropFiles);
+wireDropTarget(dz, handleRewardDropFiles, true);
 
 // Filters
 
@@ -1449,10 +1519,10 @@ $('overlaySettingsForm').addEventListener('submit', async (e) => {
     body: JSON.stringify({
       master_volume: Number($('setMasterVolume').value),
       alert_style: $('setAlertStyle').value,
+      default_overlay_position: $('setDefaultOverlayPos')?.value || 'top-center',
       queue_mode: $('setQueueMode').value,
       global_cooldown_sec: Number($('setGlobalCooldown').value),
       global_user_cooldown_sec: Math.max(0, Number($('setGlobalUserCooldown')?.value || 0)),
-      tts_rate: Number($('setTtsRate').value),
       combo_enabled: $('setComboEnabled').checked ? 1 : 0,
       combo_window_sec: Number($('setComboWindow').value),
       auto_accept_redemptions: $('setAutoAccept').checked ? 1 : 0,
@@ -1490,7 +1560,7 @@ async function fireQuickTest() {
   const s = state.sounds[0];
   const res = await api('/api/alerts/test', {
     method: 'POST',
-    body: JSON.stringify(r ? { rewardId: r.id, userInput: r.tts_enabled ? 'Testing KickBlerp live!' : '' } : { soundId: s?.id }),
+    body: JSON.stringify(r ? { rewardId: r.id } : { soundId: s?.id }),
   });
   showNotice(`Test alert fired! (${res.overlayClients} OBS overlay connected)`);
 }

@@ -76,7 +76,7 @@
       <header class="topbar">
         <div>
           <h1 id="pageHeading" class="page-heading">Kick Channel Point Rewards</h1>
-          <div id="pageSub" class="brand-sub">Map unlimited sounds &amp; TTS alerts to Kick Channel Points. Works with Kick Webhooks, Polling, and optional Chat Commands.</div>
+          <div id="pageSub" class="brand-sub">Map unlimited sounds, MP4 video clips &amp; GIF alerts to Kick Channel Points. Works with Kick Webhooks, Polling, and optional Chat Commands.</div>
         </div>
         <div class="topbar-actions">
           <div id="obsStatusPill" class="status-pill offline">
@@ -131,8 +131,8 @@
           </div>
 
           <div id="dropZone" class="drop-zone" role="button" tabindex="0" title="Click or drop audio files to create rewards">
-            <input id="quickDropFileInput" type="file" accept="audio/*" multiple class="hidden" />
-            <div>🎵 Drag &amp; drop audio files anywhere here (MP3, WAV, OGG, OPUS, M4A, WebM, FLAC) — or click to upload &amp; create rewards directly</div>
+            <input id="quickDropFileInput" type="file" accept="audio/*,video/mp4,video/webm,image/*,.mp4,.webm,.gif" multiple class="hidden" />
+            <div>🎵🎬 Drag &amp; drop audio, MP4 video, or GIF files here — or click to create a reward directly</div>
             <div id="dropProgressBox" class="upload-progress-box hidden" style="margin-top:12px;">
               <div class="upload-progress-meta">
                 <span id="dropProgressLabel">Uploading...</span>
@@ -190,10 +190,22 @@
                 <label>
                   <span>Alert Visual Style</span>
                   <select id="setAlertStyle">
-                    <option value="neon-card">Neon Kick Card (Popup + Sound)</option>
+                    <option value="neon-card">Modern Prism Card (Popup + Sound)</option>
                     <option value="meme-banner">Meme Banner (Center Top)</option>
-                    <option value="minimal-toast">Minimal Bottom Toast</option>
+                    <option value="minimal-toast">Minimal Pill Toast</option>
                     <option value="audio-only">Audio Only (Hidden Visual)</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Default Alert Position</span>
+                  <select id="setDefaultOverlayPos" title="Default position for all rewards unless overridden on an individual reward">
+                    <option value="top-center">Top Center (Banner · Default)</option>
+                    <option value="bottom-left">Bottom Left</option>
+                    <option value="bottom-right">Bottom Right</option>
+                    <option value="bottom-center">Bottom Center</option>
+                    <option value="top-left">Top Left</option>
+                    <option value="top-right">Top Right</option>
+                    <option value="center">Screen Center</option>
                   </select>
                 </label>
                 <label>
@@ -213,10 +225,6 @@
                 <label>
                   <span>Per-User Sound Cooldown (sec)</span>
                   <input id="setGlobalUserCooldown" type="number" min="0" max="86400" value="0" title="Minimum seconds the same viewer must wait to redeem the same sound again across all rewards" />
-                </label>
-                <label>
-                  <span>TTS Speed (0.7 - 1.6)</span>
-                  <input id="setTtsRate" type="number" min="0.6" max="2" step="0.1" />
                 </label>
                 <label>
                   <span>Combo Window (seconds)</span>
@@ -449,40 +457,41 @@
           <input id="rwCommand" type="text" placeholder="e.g. !boom" />
         </label>
         <label>
-          <span>Overlay Position</span>
+          <span>Reward Overlay Position (This Reward Only)</span>
           <select id="rwOverlayPos">
-            <option value="inherit">Default (Auto by Style)</option>
+            <option value="inherit">Use Default Setting</option>
+            <option value="top-center">Top Center (Banner)</option>
             <option value="bottom-left">Bottom Left</option>
             <option value="bottom-right">Bottom Right</option>
             <option value="bottom-center">Bottom Center</option>
             <option value="top-left">Top Left</option>
             <option value="top-right">Top Right</option>
-            <option value="top-center">Top Center (Banner)</option>
             <option value="center">Screen Center (Pop)</option>
-            <option value="fullscreen">Full Screen (No UI — Jumpscare GIF)</option>
+            <option value="fullscreen">Full Screen (No UI — Jumpscare GIF/MP4)</option>
           </select>
         </label>
       </div>
       <div class="form-row">
         <label>
-          <span>Alert GIF / Image URL</span>
+          <span>Alert GIF / Image / MP4 URL</span>
           <div class="copy-row" style="align-items:center;">
-            <input id="rwImageUrl" type="url" placeholder="https://.../scary.gif" />
+            <input id="rwImageUrl" type="text" placeholder="https://.../clip.gif or /media/.../clip.mp4" />
             <button type="button" id="btnRwGifSearch" class="btn btn-ghost btn-sm" style="white-space:nowrap;">Search GIFs</button>
           </div>
         </label>
         <label>
-          <span>Or Upload Alert GIF / Image File</span>
-          <input id="rwImageFile" type="file" accept="image/*" />
+          <span>Or Upload Alert GIF / Image / MP4 Video</span>
+          <input id="rwImageFile" type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" />
         </label>
       </div>
       <div id="rwGifPreviewBar" class="gif-preview-bar hidden">
-        <img id="rwGifPreviewImg" alt="Selected alert GIF preview" />
+        <img id="rwGifPreviewImg" alt="Selected alert media preview" />
+        <video id="rwGifPreviewVideo" class="hidden" muted loop playsinline autoplay></video>
         <div class="gif-preview-meta">
-          <strong>Selected Alert GIF / Image</strong>
+          <strong>Selected Alert GIF / Image / Video</strong>
           <span id="rwGifPreviewUrl" class="muted"></span>
         </div>
-        <button type="button" id="btnRwClearGif" class="btn btn-ghost btn-sm">Clear GIF</button>
+        <button type="button" id="btnRwClearGif" class="btn btn-ghost btn-sm">Clear Media</button>
       </div>
       <div id="rwGifPickerBox" class="gif-picker-box hidden">
         <div class="gif-picker-head">
@@ -509,11 +518,7 @@
       </div>
       <label id="rwFullscreenRow" class="checkbox-row hidden">
         <input id="rwFullscreenMedia" type="checkbox" />
-        <span>👻 Full-Screen Jumpscare Mode (display GIF/Image full screen without card UI)</span>
-      </label>
-      <label class="checkbox-row">
-        <input id="rwTtsEnabled" type="checkbox" />
-        <span>Enable Text-to-Speech (TTS) when viewer enters a message</span>
+        <span>👻 Full-Screen Jumpscare Mode (display GIF / Image / MP4 full screen without card UI)</span>
       </label>
       <label class="checkbox-row">
         <input id="rwUserInput" type="checkbox" />

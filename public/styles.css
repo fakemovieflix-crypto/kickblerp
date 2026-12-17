@@ -1116,7 +1116,8 @@ dialog.modal::backdrop {
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.25);
 }
-.reward-badge-icon img {
+.reward-badge-icon img,
+.reward-badge-icon video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1200,7 +1201,8 @@ dialog.modal::backdrop {
   background: rgba(8, 7, 16, 0.56);
   border: 1px solid rgba(139, 92, 246, 0.28);
 }
-.gif-preview-bar img {
+.gif-preview-bar img,
+.gif-preview-bar video {
   width: 52px;
   height: 52px;
   border-radius: 9px;

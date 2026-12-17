@@ -161,40 +161,6 @@
       text-overflow: ellipsis;
       margin-top: 2px;
     }
-    .rd-tts {
-      margin-top: 7px;
-      font-size: 13.5px;
-      font-weight: 500;
-      font-style: italic;
-      color: #f8fafc;
-      opacity: 0.95;
-      background: rgba(255, 255, 255, 0.06);
-      border-left: 2.5px solid var(--rd-accent);
-      padding: 5px 10px;
-      border-radius: 4px 10px 10px 4px;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .rd-tts:empty {
-      display: none;
-    }
-    .rd-card.rd-speaking .rd-tts::before {
-      content: "";
-      flex: none;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--rd-accent);
-      animation: rdTtsPulse 0.75s ease-in-out infinite alternate;
-    }
-    @keyframes rdTtsPulse {
-      from { transform: scale(0.75); opacity: 0.5; }
-      to { transform: scale(1.18); opacity: 1; }
-    }
     .rd-chips {
       display: flex;
       flex-direction: column;
@@ -347,7 +313,8 @@
       background: transparent;
       box-shadow: none;
     }
-    .rd-media img.rd-media-fg {
+    .rd-media img.rd-media-fg,
+    .rd-media video.rd-media-fg {
       position: relative;
       z-index: 1;
       width: 100%;
@@ -357,7 +324,8 @@
       opacity: 0;
       transition: opacity 0.2s ease;
     }
-    .rd-media.rd-media-loaded img.rd-media-fg {
+    .rd-media.rd-media-loaded img.rd-media-fg,
+    .rd-media.rd-media-loaded video.rd-media-fg {
       opacity: 1;
     }
     .rd-ph {
@@ -436,7 +404,8 @@
       display: block;
       visibility: visible;
     }
-    .rd-fs img {
+    .rd-fs img,
+    .rd-fs video {
       width: 100%;
       height: 100%;
       object-fit: contain;
@@ -444,7 +413,8 @@
       opacity: 0;
       transition: opacity 0.08s ease-out;
     }
-    .rd-fs.rd-fs-loaded img {
+    .rd-fs.rd-fs-loaded img,
+    .rd-fs.rd-fs-loaded video {
       opacity: 1;
     }
     .rd-fs.rd-in { animation: rdFsIn 0.16s cubic-bezier(0.2, 1.35, 0.3, 1) forwards; }
@@ -488,7 +458,7 @@
 </head>
 <body>
   <div id="rd-root">
-    <div class="rd-slot" id="rd-slot" data-pos="bottom-left">
+    <div class="rd-slot" id="rd-slot" data-pos="top-center">
       <!-- Sound card -->
       <div class="rd-card rd-sound" id="rd-sound" role="status" aria-live="polite">
         <div class="rd-top">
@@ -504,7 +474,6 @@
           <div class="rd-text">
             <div class="rd-who" id="rd-s-who"></div>
             <div class="rd-name" id="rd-s-name"></div>
-            <div class="rd-tts" id="rd-s-tts"></div>
           </div>
           <div class="rd-chips">
             <div class="rd-chip" id="rd-s-chip"></div>
@@ -516,7 +485,7 @@
         <div class="rd-bar"><i></i></div>
       </div>
 
-      <!-- GIF / Image card -->
+      <!-- GIF / Image / Video card -->
       <div class="rd-card rd-gif" id="rd-gif" role="status" aria-live="polite">
         <div class="rd-media" id="rd-media">
           <div class="rd-ph" id="rd-ph"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2zm5 3v8l7-4-7-4z"/></svg></div>
@@ -526,7 +495,6 @@
           <div class="rd-text">
             <div class="rd-who" id="rd-g-who"></div>
             <div class="rd-name" id="rd-g-name"></div>
-            <div class="rd-tts" id="rd-g-tts"></div>
           </div>
           <div class="rd-chips">
             <div class="rd-chip" id="rd-g-chip"></div>

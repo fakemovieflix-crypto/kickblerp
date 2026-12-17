@@ -83,7 +83,8 @@ const ALLOWED_AUDIO_EXT = new Set([
   '.mp3', '.mpga', '.mpeg', '.wav', '.wave', '.ogg', '.oga', '.opus',
   '.webm', '.m4a', '.mp4', '.3gp', '.aac', '.flac',
 ]);
-const ALLOWED_IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg']);
+const ALLOWED_IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.mp4', '.webm']);
+const VIDEO_MEDIA_MIME = { '.mp4': 'video/mp4', '.webm': 'video/webm' };
 
 export async function createApp({
   dataDir = process.env.DATA_DIR || path.join(__dirname, 'data'),
@@ -407,14 +408,19 @@ export async function createApp({
     'inherit', 'bottom-left', 'bottom-right', 'bottom-center',
     'top-left', 'top-right', 'top-center', 'center', 'fullscreen',
   ]);
+  const DEFAULT_OVERLAY_POSITIONS = new Set([
+    'top-center', 'bottom-left', 'bottom-right', 'bottom-center',
+    'top-left', 'top-right', 'center',
+  ]);
   const cleanOverlayPos = (val) => (VALID_OVERLAY_POSITIONS.has(String(val || '').trim()) ? String(val).trim() : 'inherit');
+  const cleanDefaultOverlayPos = (val) => (DEFAULT_OVERLAY_POSITIONS.has(String(val || '').trim()) ? String(val).trim() : 'top-center');
 
   async function persistUploadedImage(imageFile) {
     if (!imageFile || !imageFile.data?.length) return '';
     const imgExt = path.extname(imageFile.filename || '').toLowerCase();
     if (!ALLOWED_IMAGE_EXT.has(imgExt)) return '';
     const imgFilename = `${crypto.randomUUID()}${imgExt}`;
-    const imgMime = imageFile.contentType || MIME_TYPES[imgExt] || 'application/octet-stream';
+    const imgMime = VIDEO_MEDIA_MIME[imgExt] || imageFile.contentType || MIME_TYPES[imgExt] || 'application/octet-stream';
     if (r2.enabled) {
       const r2ImgKey = `uploads/${imgFilename}`;
       const imgUp = await r2.putObject(r2ImgKey, imageFile.data, imgMime);
@@ -801,8 +807,7 @@ export async function createApp({
       global_user_cooldown_sec: streamer.global_user_cooldown_sec ?? 0,
       queue_mode: streamer.queue_mode,
       alert_style: streamer.alert_style,
-      tts_voice: streamer.tts_voice,
-      tts_rate: streamer.tts_rate,
+      default_overlay_position: cleanDefaultOverlayPos(streamer.default_overlay_position),
       auto_accept_redemptions: Boolean(streamer.auto_accept_redemptions),
       chat_commands_enabled: Boolean(streamer.chat_commands_enabled),
       combo_enabled: streamer.combo_enabled !== 0,
@@ -1205,6 +1210,9 @@ export async function createApp({
       if (method === 'PATCH' && pathname === '/api/streamer/settings') {
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
+        if (body.default_overlay_position !== undefined) {
+          body.default_overlay_position = cleanDefaultOverlayPos(body.default_overlay_position);
+        }
         const updated = await db.updateStreamerSettings(streamer.id, body);
         return sendJson(res, 200, { streamer: await sanitizeStreamer(updated, req, reqUser) });
       }
@@ -1308,7 +1316,7 @@ export async function createApp({
         return sendJson(res, 201, { sound });
       }
 
-      if (method === 'POST' && pathname === '/api/media/upload-image') {
+      if (method === 'POST' && (pathname === '/api/media/upload-image' || pathname === '/api/media/upload-media')) {
         const streamer = await getCurrentStreamer(req, reqUser);
         if (!streamer) {
           return sendError(res, 400, 'No active studio channel found. Please refresh and try again.');
@@ -1319,21 +1327,21 @@ export async function createApp({
         }
         let rawBuf;
         try {
-          rawBuf = await readBodyBuffer(req, 15 * 1024 * 1024);
+          rawBuf = await readBodyBuffer(req, 25 * 1024 * 1024);
         } catch (err) {
           if (err?.status === 413) {
-            return sendJson(res, 413, { error: 'Image or GIF exceeds 15 MB.' }, { Connection: 'close' });
+            return sendJson(res, 413, { error: 'Media file exceeds 25 MB.' }, { Connection: 'close' });
           }
           throw err;
         }
         const { files } = parseMultipart(rawBuf, contentType);
-        const imageFile = files.find((f) => f.fieldName === 'image') || files[0];
+        const imageFile = files.find((f) => f.fieldName === 'image' || f.fieldName === 'media') || files[0];
         if (!imageFile || !imageFile.data.length) {
-          return sendError(res, 400, 'No image or GIF file provided');
+          return sendError(res, 400, 'No GIF, image, or MP4 file provided');
         }
         const ext = path.extname(imageFile.filename).toLowerCase();
         if (!ALLOWED_IMAGE_EXT.has(ext)) {
-          return sendError(res, 400, `Unsupported image format (${ext || 'unknown'}). Use GIF, PNG, JPG, WebP, or SVG.`);
+          return sendError(res, 400, `Unsupported media format (${ext || 'unknown'}). Use GIF, MP4, WebM, PNG, JPG, WebP, or SVG.`);
         }
         const imageUrl = await persistUploadedImage(imageFile);
         rawBuf = null;
@@ -1451,8 +1459,7 @@ export async function createApp({
           background_color: body.background_color || '#53FC18',
           sound_id: body.sound_id || null,
           chat_command: String(body.chat_command || '').trim(),
-          tts_enabled: Boolean(body.tts_enabled),
-          tts_template: body.tts_template || '{user} says: {input}',
+          tts_enabled: false,
           is_user_input_required: Boolean(body.is_user_input_required),
           is_enabled: body.is_enabled !== false,
           cooldown_sec: Number(body.cooldown_sec ?? 5),
@@ -1639,7 +1646,7 @@ export async function createApp({
           },
           rewards: rewards.map((r) => ({
             id: r.id, title: r.title, description: r.description, cost: r.cost,
-            tts_enabled: r.tts_enabled, background_color: r.background_color, image_url: r.image_url,
+            background_color: r.background_color, image_url: r.image_url,
             sound_title: audioById.get(r.sound_id)?.title || '',
             sound_audio_url: audioById.get(r.sound_id)?.audio_url || '',
           })),

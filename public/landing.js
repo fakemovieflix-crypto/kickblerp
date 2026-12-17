@@ -96,7 +96,7 @@
         <polygon points="84,61 104,72 84,83" fill="#53fc18"/>
         <rect x="64" y="122" width="52" height="8" rx="4" fill="#00d2ff"/>
       </svg>`,
-      desc: 'One-click Kick Channel Point sync, custom corner or banner overlay placements, spoken viewer TTS quotes, and a live encrypted Cloud OBS source.',
+      desc: 'One-click Kick Channel Point sync, custom corner or banner overlay placements, MP4 video alerts, and a live encrypted Cloud OBS source.',
     },
   ];
 

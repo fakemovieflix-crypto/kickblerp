@@ -124,15 +124,6 @@ export function createAlertHub(db, getKickConfig) {
     return { allowed: true };
   }
 
-  function formatTtsText(template, username, userInput, rewardTitle) {
-    const cleanInput = String(userInput || '').trim();
-    if (!cleanInput) return '';
-    return String(template || '{user} says: {input}')
-      .replace(/\{user\}/gi, username || 'Viewer')
-      .replace(/\{input\}/gi, cleanInput)
-      .replace(/\{reward\}/gi, rewardTitle || 'Reward');
-  }
-
   async function pickMysterySound(streamerId, reward) {
     const rawCat = reward?.mystery_category || 'All';
     const scope = rawCat === 'Mine' ? 'mine' : 'all';
@@ -186,16 +177,12 @@ export function createAlertHub(db, getKickConfig) {
     const soundTitle = resolvedSound?.title || '';
     const finalCost = cost ?? reward?.cost ?? 0;
 
-    const ttsText = reward?.tts_enabled
-      ? formatTtsText(reward.tts_template, redeemerUsername, userInput, reward.title)
-      : '';
-
     const alertPayload = {
       id: redemptionId,
       rewardTitle,
       soundTitle,
       audioUrl: resolvedSound?.audio_url || '',
-      imageUrl: reward?.image_url || resolvedSound?.image_url || '',
+      imageUrl: reward ? (reward.image_url || '') : (resolvedSound?.image_url || ''),
       volume: Math.min(1.5, Math.max(0, Number(streamer.master_volume ?? 0.85) * Number(resolvedSound?.volume ?? 1.0))),
       maxDurationSec: Number(reward?.max_duration_sec || 15),
       redeemerUsername,
@@ -204,12 +191,10 @@ export function createAlertHub(db, getKickConfig) {
       accentColor: reward?.background_color || '#53FC18',
       alertStyle: reward?.alert_style && reward.alert_style !== 'inherit' ? reward.alert_style : (streamer.alert_style || 'neon-card'),
       overlayPosition: reward?.overlay_position || 'inherit',
+      defaultOverlayPosition: streamer.default_overlay_position || 'top-center',
       queueMode: streamer.queue_mode || 'queue',
       isMystery,
       comboCount,
-      ttsText,
-      ttsVoice: streamer.tts_voice || '',
-      ttsRate: Number(streamer.tts_rate || 1.0),
       source,
       createdAt,
     };

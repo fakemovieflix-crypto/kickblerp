@@ -30,7 +30,6 @@
             <span class="cost-pill">${Number(r.cost).toLocaleString()} pts</span>
           </div>
           <div class="meta-row">
-            ${r.tts_enabled ? '<span class="tag">Supports TTS</span>' : ''}
             ${r.chat_command ? `<span class="tag">${esc(r.chat_command)}</span>` : ''}
           </div>
           <div class="card-actions">

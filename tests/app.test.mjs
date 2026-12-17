@@ -86,8 +86,6 @@ test('Full KickBlerp API, unlimited upload, rewards, SSE overlay, and webhook fl
       cost: 350,
       sound_id: uploadData.sound.id,
       chat_command: '!hypehorn',
-      tts_enabled: true,
-      is_user_input_required: true,
       cooldown_sec: 0,
     }),
   });
@@ -851,14 +849,18 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
     try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   });
 
-  // UI exposes per-user cooldown controls, overlay position selector, and fullscreen GIF jumpscare option
+  // UI exposes per-user cooldown controls, default top-center position, MP4/GIF upload, and zero TTS UI
   const indexHtml = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../public/index.html'), 'utf8');
   assert.match(indexHtml, /id="rwUserCooldown"/);
   assert.match(indexHtml, /id="setGlobalUserCooldown"/);
+  assert.match(indexHtml, /id="setDefaultOverlayPos"/);
   assert.match(indexHtml, /id="rwOverlayPos"/);
   assert.match(indexHtml, /id="rwFullscreenRow"/);
   assert.match(indexHtml, /id="rwFullscreenMedia"/);
-  assert.match(indexHtml, /id="rwImageFile"/);
+  assert.match(indexHtml, /id="rwImageFile"[^>]*\.mp4/);
+  assert.match(indexHtml, /id="rwImageUrl"[^>]*type="text"/);
+  assert.match(indexHtml, /id="rwGifPreviewVideo"/);
+  assert.doesNotMatch(indexHtml, /id="rwTtsEnabled"|id="setTtsRate"/);
   assert.match(indexHtml, /id="btnRwGifSearch"/);
   assert.match(indexHtml, /id="rwGifPickerBox"/);
   assert.match(indexHtml, /id="rwGifQuery"/);
@@ -869,8 +871,32 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
   assert.match(overlayHtml, /rd-media-fg/);
   assert.doesNotMatch(overlayHtml, /rd-media-bg/);
   assert.match(overlayHtml, /\.rd-fs img[\s\S]*object-fit:\s*contain/);
-  assert.match(overlayHtml, /rd-speaking/);
+  assert.doesNotMatch(overlayHtml, /rd-tts|rd-speaking/);
   assert.match(overlayHtml, /id="rd-fs"/);
+
+  // Streamer defaults overlay position to top-center; editing a reward's position affects only that reward
+  const initialMe = await (await fetch(`${baseUrl}/api/me`)).json();
+  assert.equal(initialMe.streamer.default_overlay_position, 'top-center');
+
+  // Upload standalone MP4 video clip and verify video/mp4 MIME + 206 range playback
+  const mp4Boundary = '----KickBlerpMp4Boundary';
+  const fakeMp4 = Buffer.from('\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom', 'latin1');
+  const mp4Body = Buffer.concat([
+    Buffer.from(`--${mp4Boundary}\r\nContent-Disposition: form-data; name="image"; filename="clip.mp4"\r\nContent-Type: video/mp4\r\n\r\n`),
+    fakeMp4,
+    Buffer.from(`\r\n--${mp4Boundary}--\r\n`),
+  ]);
+  const mp4UpRes = await fetch(`${baseUrl}/api/media/upload-image`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/form-data; boundary=${mp4Boundary}` },
+    body: mp4Body,
+  });
+  assert.equal(mp4UpRes.status, 201);
+  const mp4Up = await mp4UpRes.json();
+  assert.match(mp4Up.imageUrl, /^\/media\/uploads\/.*\.mp4$/);
+  const mp4GetRes = await fetch(`${baseUrl}${mp4Up.imageUrl}`, { headers: { Range: 'bytes=0-7' } });
+  assert.equal(mp4GetRes.status, 206);
+  assert.match(mp4GetRes.headers.get('content-type') || '', /video\/mp4|audio\/mp4/);
 
   // Upload standalone GIF image and create a GIF-only fullscreen jumpscare reward
   const imgBoundary = '----KickBlerpGifUploadBoundary';
@@ -913,6 +939,30 @@ test('Per-user sound cooldown prevents repeat spam by the same viewer while allo
   assert.equal(gifAlert.alert.imageUrl, gifUp.imageUrl);
   assert.equal(gifAlert.alert.audioUrl, '');
   assert.equal(gifAlert.alert.overlayPosition, 'fullscreen');
+  assert.equal(gifAlert.alert.defaultOverlayPosition, 'top-center');
+  assert.equal('ttsText' in gifAlert.alert, false);
+
+  // Editing this reward updates only this reward's position & media without affecting streamer default
+  const editGifRes = await fetch(`${baseUrl}/api/rewards/${gifRw.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image_url: mp4Up.imageUrl, overlay_position: 'bottom-left' }),
+  });
+  assert.equal(editGifRes.status, 200);
+  const editedGifRw = (await editGifRes.json()).reward;
+  assert.equal(editedGifRw.image_url, mp4Up.imageUrl);
+  assert.equal(editedGifRw.overlay_position, 'bottom-left');
+  const meAfterRewardEdit = await (await fetch(`${baseUrl}/api/me`)).json();
+  assert.equal(meAfterRewardEdit.streamer.default_overlay_position, 'top-center');
+
+  // Streamer can change global default position independently
+  const setPosRes = await fetch(`${baseUrl}/api/streamer/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ default_overlay_position: 'bottom-right' }),
+  });
+  assert.equal(setPosRes.status, 200);
+  assert.equal((await setPosRes.json()).streamer.default_overlay_position, 'bottom-right');
 
   const sounds = await (await fetch(`${baseUrl}/api/sounds`)).json();
   const soundA = sounds.sounds[0];

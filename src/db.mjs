@@ -94,8 +94,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       global_cooldown_sec INTEGER DEFAULT 0,
       queue_mode TEXT DEFAULT 'queue',
       alert_style TEXT DEFAULT 'neon-card',
-      tts_voice TEXT DEFAULT '',
-      tts_rate REAL DEFAULT 1.0,
+      default_overlay_position TEXT DEFAULT 'top-center',
       auto_accept_redemptions INTEGER DEFAULT 1,
       chat_commands_enabled INTEGER DEFAULT 1,
       combo_enabled INTEGER DEFAULT 1,
@@ -189,6 +188,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await addColumnIfMissing('streamers', 'combo_enabled', 'INTEGER DEFAULT 1');
   await addColumnIfMissing('streamers', 'combo_window_sec', 'INTEGER DEFAULT 20');
   await addColumnIfMissing('streamers', 'global_user_cooldown_sec', 'INTEGER DEFAULT 0');
+  await addColumnIfMissing('streamers', 'default_overlay_position', "TEXT DEFAULT 'top-center'");
   await addColumnIfMissing('rewards', 'user_cooldown_sec', 'INTEGER DEFAULT 0');
   await addColumnIfMissing('rewards', 'overlay_position', "TEXT DEFAULT 'inherit'");
   await addColumnIfMissing('rewards', 'is_mystery', 'INTEGER DEFAULT 0');
@@ -261,17 +261,6 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
         cmd: '!boom',
         tts: 0,
         input: 0,
-      },
-      {
-        id: useFixedDemoIds ? 'reward-demo-tts' : 'rew-' + crypto.randomUUID(),
-        title: 'Ping + TTS Message',
-        cost: 500,
-        description: 'Play a clean ping and read your message out loud with TTS!',
-        color: '#00D2FF',
-        soundId: 'builtin-ping',
-        cmd: '!tts',
-        tts: 1,
-        input: 1,
       },
     ];
     for (const r of seedRewards) {
@@ -512,7 +501,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     async updateStreamerSettings(streamerId, patch) {
       const allowed = [
         'master_volume', 'global_cooldown_sec', 'global_user_cooldown_sec', 'queue_mode', 'alert_style',
-        'tts_voice', 'tts_rate', 'auto_accept_redemptions', 'chat_commands_enabled',
+        'default_overlay_position', 'auto_accept_redemptions', 'chat_commands_enabled',
         'combo_enabled', 'combo_window_sec',
       ];
       const sets = [];
