@@ -1,3 +1,4 @@
+import { createMediaCleanup } from './src/media-cleanup.mjs';
 import { createClips } from './src/clips.mjs';
 import http from 'node:http';
 import { isIP } from 'node:net';
@@ -592,6 +593,7 @@ export async function createApp({
     mediaCacheBytes -= entry.size;
   }
 
+  const cleanup = createMediaCleanup(db,r2,deleteCachedMedia);
   function serveBufferWithRange(req, res, buffer, contentType, cacheControl, extraHeaders = {}) {
     const range = req.headers.range;
     if (range) {
@@ -1274,7 +1276,8 @@ export async function createApp({
           scope,
           userId: reqUser?.id || '',
         });
-        return sendJson(res, 200, { sounds });
+        const pending=(await db.raw.execute({sql:'SELECT count(*) AS total FROM media_cleanup WHERE streamer_id=?',args:[streamer.id]})).rows[0].total;
+        return sendJson(res, 200, { sounds, pendingCleanup:Number(pending) });
       }
 
       if (method === 'POST' && pathname === '/api/sounds/upload') {
@@ -1426,27 +1429,16 @@ export async function createApp({
       if (method === 'DELETE' && pathname.startsWith('/api/sounds/')) {
         const streamer = await getCurrentStreamer(req, reqUser);
         const soundId = pathname.slice('/api/sounds/'.length);
-        const deleted = await db.deleteSound(soundId, streamer.id, !reqUser && isLocalRequest(req), reqUser?.id || '');
+        const deleted = await db.deleteSound(soundId, streamer.id, !reqUser && isLocalRequest(req), reqUser?.id || '', cleanup.prepare);
         if (!deleted) return sendError(res, 404, 'Sound not found or cannot delete built-in sound');
-        if ((await db.countSoundsByAudioUrl(deleted.audio_url)) === 0) {
-          const r2Key = r2.extractKeyFromUrl(deleted.audio_url);
-          if (r2Key && r2.enabled) {
-            deleteCachedMedia(r2Key);
-            await r2.deleteObject(r2Key).catch(() => {});
-          } else if (deleted.audio_url?.startsWith('/media/uploads/')) {
-            const fp = safeResolve(uploadsDir, deleted.audio_url.slice('/media/uploads/'.length));
-            if (fp && fs.existsSync(fp)) fs.unlinkSync(fp);
-          }
+        const outcomes=await Promise.all(deleted.jobs.map(cleanup.processJob));
+        for (const url of new Set([deleted.audio_url,deleted.image_url])) {
+          if (!url?.startsWith('/media/uploads/') || await cleanup.shared(url)) continue;
+          const file=safeResolve(uploadsDir,url.slice('/media/uploads/'.length));
+          if(file && fs.existsSync(file)) fs.unlinkSync(file);
         }
-        const imgR2Key = r2.extractKeyFromUrl(deleted.image_url);
-        if (imgR2Key && r2.enabled) {
-          deleteCachedMedia(imgR2Key);
-          await r2.deleteObject(imgR2Key).catch(() => {});
-        } else if (deleted.image_url?.startsWith('/media/uploads/')) {
-          const imgFp = safeResolve(uploadsDir, deleted.image_url.slice('/media/uploads/'.length));
-          if (imgFp && fs.existsSync(imgFp)) fs.unlinkSync(imgFp);
-        }
-        return sendJson(res, 200, { ok: true });
+        return sendJson(res, 200, {ok:true, cleanup:outcomes.includes('pending')?'pending':
+          outcomes.includes('shared')?'shared':outcomes.length?'verified':'none'});
       }
 
       function validEffects(body) {
@@ -1794,6 +1786,7 @@ export async function createApp({
     hub,
     close: async () => {
       hub.stopBackgroundPoller();
+      await cleanup.stop();
       if (typeof server.closeAllConnections === 'function') {
         server.closeAllConnections();
       }

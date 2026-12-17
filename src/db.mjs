@@ -103,6 +103,11 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       created_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS media_cleanup (
+      id TEXT PRIMARY KEY, streamer_id TEXT NOT NULL, object_key TEXT NOT NULL,
+      storage_id TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS media_cleanup_due ON media_cleanup(due);
     CREATE TABLE IF NOT EXISTS sounds (
       id TEXT PRIMARY KEY,
       streamer_id TEXT,
@@ -636,7 +641,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       await run(`UPDATE sounds SET ${sets.join(', ')} WHERE id = ?`, vals);
       return this.getSoundById(id);
     },
-    async deleteSound(id, streamerId, allowAnyUploaded = false, userId = '') {
+    async deleteSound(id, streamerId, allowAnyUploaded = false, userId = '', prepareCleanup = () => []) {
       const existing = await this.getSoundById(id);
       if (!existing || existing.is_builtin) return false;
       if (userId) {
@@ -645,8 +650,14 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       } else if (!allowAnyUploaded && existing.streamer_id !== streamerId) {
         return false;
       }
-      await run('DELETE FROM sounds WHERE id = ?', [id]);
-      return existing;
+      const jobs = prepareCleanup(existing);
+      const ops = jobs.map(job => ({
+        sql: 'INSERT INTO media_cleanup(id,streamer_id,object_key,storage_id,due) SELECT ?,?,?,?,? FROM sounds WHERE id=? AND audio_url=? AND COALESCE(image_url,\'\')=?',
+        args: [job.id,streamerId,job.object_key,job.storage_id,Date.now()+60000,id,existing.audio_url,existing.image_url || '']
+      }));
+      ops.push({sql:"DELETE FROM sounds WHERE id=? AND audio_url=? AND COALESCE(image_url,'')=?",args:[id,existing.audio_url,existing.image_url||'']});
+      const results=await client.batch(ops,'write');
+      return results.at(-1).rowsAffected ? {...existing,jobs} : false;
     },
     async countSoundsByAudioUrl(audioUrl) {
       if (!audioUrl) return 0;

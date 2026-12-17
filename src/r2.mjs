@@ -119,14 +119,21 @@ export function createR2Client({
   }
 
   async function deleteObject(key) {
-    if (!enabled) return;
+    if (!enabled) throw new Error('R2 unavailable');
     const cleanKey = key.replace(/^\/+/, '');
     const { url, headers } = signHeaders({ method: 'DELETE', key: cleanKey });
-    const res = await fetch(url, { method: 'DELETE', headers, signal: AbortSignal.timeout(20000) });
+    const res = await fetch(url, { method: 'DELETE', headers, redirect: 'error', signal: AbortSignal.timeout(6000) });
     if (!res.ok && res.status !== 404) {
       const txt = await res.text().catch(() => '');
       throw new Error(`R2 delete failed (${res.status}): ${txt.slice(0, 200)}`);
     }
+  }
+
+  async function verifyDeleted(key) {
+    if (!enabled) throw new Error('R2 unavailable');
+    const { url, headers } = signHeaders({ method: 'HEAD', key });
+    const res = await fetch(url, { method: 'HEAD', headers, redirect: 'error', signal: AbortSignal.timeout(5000) });
+    if (res.status !== 404) throw new Error('R2 absence unconfirmed (' + res.status + ')');
   }
 
   async function getObject(key, rangeHeader = '') {
@@ -153,6 +160,8 @@ export function createR2Client({
     hasPublicBaseUrl: Boolean(cleanPublicBase),
     putObject,
     deleteObject,
+    verifyDeleted,
+    storageId: accountId && bucket ? sha256Hex(accountId + '/' + bucket) : '',
     getObject,
     extractKeyFromUrl,
     // Exposed for unit testing SigV4 deterministically

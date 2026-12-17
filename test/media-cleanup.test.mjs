@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {createDatabase} from '../src/db.mjs';
+import {createMediaCleanup} from '../src/media-cleanup.mjs';
+import {createR2Client} from '../src/r2.mjs';
+
+const key='uploads/12345678-abcd-4abc-aabc-123456789012.mp3';
+const url='/media/r2/'+key;
+const r2=createR2Client({accountId:'test',bucket:'test',accessKeyId:'mock',secretAccessKey:'mock',publicBaseUrl:'https://media.example.org'});
+test('signed DELETE is followed by an authenticated HEAD that requires 404',async t=>{
+  const calls=[];
+  let status=200;
+  t.mock.method(globalThis,'fetch',async (url,opt)=>{
+    assert.match(opt.headers.Authorization,/AWS4-HMAC/);
+    calls.push(opt.method);
+    return new Response(null,{status:opt.method==='DELETE'?204:status});
+  });
+  await r2.deleteObject(key);
+  for(status of [200,403,500])await assert.rejects(()=>r2.verifyDeleted(key));
+  status=404;
+  await r2.verifyDeleted(key);
+  assert.deepEqual(calls,['DELETE','HEAD','HEAD','HEAD','HEAD']);
+});
+test('atomic deletion, shared references and retry after restarting cleanup',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kb-cleanup-'));
+  const db=await createDatabase({dataDir:dir,audioDir:dir,uploadsDir:dir,tursoUrl:'',tursoAuthToken:'',vault:{open:v=>v,seal:v=>v}});
+  const {id}=await db.getDemoStreamer();
+  const calls=[];
+  let fail=true;
+  const storage={...r2,deleteObject:async k=>{calls.push(k);if(fail)throw Error('offline')},verifyDeleted:async()=>calls.push('HEAD')};
+  const start=()=>createMediaCleanup(db,storage,()=>calls.push('evicted'));
+  let worker=start();
+  t.after(async()=>{await worker.stop();await db.close();fs.rmSync(dir,{recursive:true,force:true})});
+  const add=audio_url=>db.createSound({streamer_id:id,title:'sample',audio_url});
+  const remove=s=>db.deleteSound(s.id,id,false,'',worker.prepare);
+  const a=await add(url), b=await add('https://media.example.org/'+key);
+  assert.equal(await db.deleteSound(a.id,'wrong',false,'',worker.prepare),false);
+  assert.equal(await worker.processJob((await remove(a)).jobs[0]),'shared');
+  assert.equal(calls.length,0);
+  assert.equal((await remove(await add('https://external.example.org/'+key))).jobs.length,0);
+  const deleted=await remove(b);
+  assert.equal(await worker.processJob(deleted.jobs[0]),'pending');
+  assert.equal((await db.raw.execute('SELECT attempts FROM media_cleanup')).rows[0].attempts,1);
+  await worker.stop();
+  worker=start();
+  await db.raw.execute('UPDATE media_cleanup SET due=0');
+  fail=false;
+  await worker.retry();
+  assert.deepEqual(calls,[key,key,'HEAD','evicted']);
+  assert.equal((await db.raw.execute('SELECT * FROM media_cleanup')).rows.length,0);
+  await db.createReward({streamer_id:id,title:'linked',image_url:url});
+  assert.equal(await worker.shared(key),true);
+});

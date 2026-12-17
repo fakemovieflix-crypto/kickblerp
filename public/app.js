@@ -322,6 +322,15 @@ function syncSelectedRewardSoundUi() {
 async function loadSounds() {
   const data = await api('/api/sounds?scope=all');
   state.sounds = data.sounds || [];
+  let pending=$('cleanupNotice');
+  if(!pending){
+    pending=document.createElement('p');
+    pending.id='cleanupNotice';
+    pending.setAttribute('role','status');
+    $('communityStatus').before(pending);
+  }
+  pending.hidden=!data.pendingCleanup;
+  pending.textContent=data.pendingCleanup+' cloud file(s) awaiting deletion verification. KickBlerp retries automatically. Reopen this tab to refresh.';
   populateSoundSelect();
   renderCommunity();
   if (!$('rewardModal').open) syncSelectedRewardSoundUi();
@@ -706,6 +715,7 @@ async function selectModalAudioFile(file) {
 }
 
 async function openRewardModal(reward = null, presetFile = null) {
+  $('cloudDeleteReport')?.remove();
   stopPreview();
   populateSoundSelect();
   clearModalAudioSelection();
@@ -1372,9 +1382,18 @@ $('btnRwDeleteSound')?.addEventListener('click', async () => {
   if (!selected || !isOwnedCustomSound(selected)) return;
   if (!window.confirm(`Delete custom sound "${selected.title}"? Rewards using it will keep working without audio until reassigned.`)) return;
   try {
-    await api(`/api/sounds/${encodeURIComponent(soundId)}`, { method: 'DELETE' });
+    const result=await api(`/api/sounds/${encodeURIComponent(soundId)}`, { method: 'DELETE' });
     $('rwSoundId').value = '';
-    showNotice(`Deleted "${selected.title}".`);
+    const message = {pending:'Cloud deletion pending. Retrying automatically.',shared:'Shared files were kept.',verified:'Cloud deletion verified.'};
+    let report=$('cloudDeleteReport');
+    if(!report){
+      report=document.createElement('p');
+      report.id='cloudDeleteReport';
+      report.setAttribute('role','status');
+      $('rwSoundId').parentElement.after(report);
+    }
+    report.textContent='Removed "' + selected.title + '". ' + (message[result.cleanup] || '');
+    showNotice('Removed "' + selected.title + '". ' + (message[result.cleanup] || ''),result.cleanup==='pending');
     await Promise.all([loadSounds(), loadRewards()]);
   } catch (err) {
     showUploadError(err.message);
