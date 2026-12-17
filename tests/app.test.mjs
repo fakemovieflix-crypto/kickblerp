@@ -325,6 +325,22 @@ test('Full KickBlerp API, unlimited upload, rewards, SSE overlay, and webhook fl
   assert.equal(logoHtmlRes.status, 200);
   assert.match(await logoHtmlRes.text(), /background: transparent/);
 
+  // Public Kamui-style showcase landing & assets
+  const showcaseRes = await fetch(`${baseUrl}/showcase`);
+  assert.equal(showcaseRes.status, 200);
+  const showcaseHtml = await showcaseRes.text();
+  assert.match(showcaseHtml, /KICKBLERP/);
+  assert.match(showcaseHtml, /id="activeFeatureCard"/);
+  assert.match(showcaseHtml, /id="btnToggleMascotDemo"/);
+
+  const landingCssRes = await fetch(`${baseUrl}/landing.css`);
+  assert.equal(landingCssRes.status, 200);
+  assert.match(await landingCssRes.text(), /kb-flip-card/);
+
+  const landingJsRes = await fetch(`${baseUrl}/landing.js`);
+  assert.equal(landingJsRes.status, 200);
+  assert.match(await landingJsRes.text(), /JUMPSCARE GIFS/);
+
   // Remote management requires an account. The old OAuth link no longer works.
   const remoteHostStatus = await new Promise((resolve, reject) => {
     const req = http.request(
@@ -465,8 +481,17 @@ test('Multi-user email/password signup, login, and strict per-user dashboard iso
     try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   });
 
-  // 1. Remote root page without session renders Email + Password Login / Create Account gate
-  const authHtmlRes = await fetch(`${baseUrl}/`, {
+  // 1. Remote root page renders Kamui-style showcase landing linking to /login and /register
+  const landingRes = await fetch(`${baseUrl}/`, {
+    headers: { 'X-Forwarded-For': '198.51.100.20' },
+  });
+  assert.equal(landingRes.status, 200);
+  const landingHtml = await landingRes.text();
+  assert.match(landingHtml, /KICKBLERP/);
+  assert.match(landingHtml, /href="\/login"/);
+  assert.match(landingHtml, /href="\/register"/);
+
+  const authHtmlRes = await fetch(`${baseUrl}/login`, {
     headers: { 'X-Forwarded-For': '198.51.100.20' },
   });
   assert.equal(authHtmlRes.status, 200);

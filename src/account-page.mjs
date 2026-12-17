@@ -49,6 +49,6 @@ export function renderAccountPage(route, google, status = '') {
   </form>
   ${resend ? `<button type="button" class="secondary" id="resend" data-endpoint="${resend}">Resend code</button>` : ''}
   ${google && (login || registration) ? `<a class="google" href="/api/auth/google/start"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.4a4.6 4.6 0 0 1-2 3v2.5h3.3a10 10 0 0 0 2.9-7.4Z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.7-2.4l-3.3-2.5a6 6 0 0 1-9-3.4H3v2.6A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 13.7a6 6 0 0 1 0-3.4V7.7H3a10 10 0 0 0 0 8.6l3.4-2.6Z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.9 1.5l2.9-2.9A9.7 9.7 0 0 0 12 2a10 10 0 0 0-9 5.7l3.4 2.6A6 6 0 0 1 12 6Z"/></svg>${route === '/' ? 'Continue with Google' : login ? 'Sign in with Google' : 'Sign up with Google'}</a>` : ''}
-  <nav aria-label="Account navigation">${login ? '<a href="/register">Create an account</a>' : '<a href="/login">Back to sign in</a>'}</nav>
+  <nav aria-label="Account navigation">${login ? '<a href="/register">Create an account</a>' : '<a href="/login">Back to sign in</a>'}<a href="/">← Home</a></nav>
 </main></body></html>`;
 }

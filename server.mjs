@@ -343,6 +343,10 @@ export async function createApp({
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(renderAccountPage(route, googleEnabled, status));
   }
+  function landingPage(req, res) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    return serveFile(req, res, path.join(publicDir, 'landing.html'), 'no-store');
+  }
 
   const accounts = createAccountRoutes({
     db, secret: process.env.OTP_SECRET || keyedDigest(modCookieSecret, 'account-otp'), mailer, google, allowAccounts,
@@ -854,11 +858,14 @@ export async function createApp({
         res.writeHead(204, OVERLAY_CORS_HEADERS);
         return res.end();
       }
-      if (method === 'GET' && ['/logo.svg', '/logo-red.svg', '/styles.css', '/auth.css', '/auth.js', '/overlay.js', '/board.js'].includes(pathname)) {
+      if (method === 'GET' && ['/logo.svg', '/logo-red.svg', '/styles.css', '/landing.css', '/landing.js', '/auth.css', '/auth.js', '/overlay.js', '/board.js'].includes(pathname)) {
         const staticPath = safeResolve(publicDir, pathname.slice(1));
         if (staticPath && fs.existsSync(staticPath)) {
           return serveFile(req, res, staticPath, 'no-cache');
         }
+      }
+      if (method === 'GET' && pathname === '/showcase') {
+        return landingPage(req, res);
       }
       if ((method === 'GET' || method === 'HEAD') && pathname.startsWith('/media/builtin/')) {
         const fp = safeResolve(audioDir, pathname.slice('/media/builtin/'.length));
@@ -918,7 +925,10 @@ export async function createApp({
         pathname === '/api/auth/kick/callback' ||
         pathname === '/logo.svg' ||
         pathname === '/logo-red.svg' ||
-        pathname === '/styles.css';
+        pathname === '/styles.css' ||
+        pathname === '/landing.css' ||
+        pathname === '/landing.js' ||
+        pathname === '/showcase';
 
       if (!isPublicRemoteRoute && !(await isAuthorizedDashboard(req, reqUser, hasAnyUsers))) {
         if (!isLocalRequest(req) && !allowRemoteDashboard) {
@@ -929,7 +939,7 @@ export async function createApp({
           return sendJson(res, 401, { error: 'Account login required', authRequired: true });
         }
         if (method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-          if (!resolvedPasscode || (production && allowAccounts)) return accountPage(res, '/');
+          if (!resolvedPasscode || (production && allowAccounts)) return landingPage(req, res);
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
           return res.end(buildModLoginHtml());
         }

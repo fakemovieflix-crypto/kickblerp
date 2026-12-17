@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KickBlerp — Interactive Kick Sound Alerts &amp; OBS Overlay Studio</title>
+  <link id="landingFavicon" rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="/landing.css" />
+</head>
+<body>
+  <!-- Sticky Top Navigation (Kamui Layout) -->
+  <header class="kb-nav" id="kbNav">
+    <a class="kb-nav-brand" href="/">
+      <img src="/logo.svg" alt="KickBlerp" width="34" height="34" />
+      <span>KICKBLERP</span>
+    </a>
+    <nav class="kb-nav-links" aria-label="Landing sections">
+      <a href="#powerhouse">Engine</a>
+      <a href="#cards">Alert Cards</a>
+      <a href="#summon">OBS &amp; Kick</a>
+      <a href="/register">Sign Up</a>
+    </nav>
+    <a class="kb-nav-cta" href="/login">
+      <span>Open Studio</span>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>
+      </svg>
+    </a>
+  </header>
+
+  <!-- Floating Particles Container -->
+  <div class="kb-particles" id="kbParticles" aria-hidden="true"></div>
+
+  <!-- SECTION 1: ATMOSPHERIC TWILIGHT HERO -->
+  <section class="kb-hero" id="hero">
+    <div class="kb-hero-sky"></div>
+    <div class="kb-hero-sun" data-parallax="0.12"></div>
+
+    <!-- Parallax Illustrated Stage & Mountains -->
+    <svg class="kb-hero-scene" viewBox="0 0 1440 760" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="mtFar" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3f2459" />
+          <stop offset="100%" stop-color="#1b0e2e" />
+        </linearGradient>
+        <linearGradient id="mtMid" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#25133b" />
+          <stop offset="100%" stop-color="#0f081c" />
+        </linearGradient>
+        <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#160c28" />
+          <stop offset="100%" stop-color="#07040e" />
+        </linearGradient>
+        <radialGradient id="shrineGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#53fc18" stop-opacity="0.72" />
+          <stop offset="60%" stop-color="#00d2ff" stop-opacity="0.18" />
+          <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+
+      <!-- Far ridges -->
+      <path d="M0,450 L180,350 L360,415 L590,295 L820,400 L1060,305 L1290,380 L1440,320 L1440,760 L0,760 Z" fill="url(#mtFar)" opacity="0.78" />
+      <!-- Mid pine & tower ridge -->
+      <path d="M0,530 Q220,460 440,515 T920,490 T1440,520 L1440,760 L0,760 Z" fill="url(#mtMid)" />
+      <!-- Calm reflective foreground lake -->
+      <rect x="0" y="590" width="1440" height="170" fill="url(#waterGrad)" />
+      <ellipse cx="380" cy="645" rx="190" ry="14" fill="#53fc18" opacity="0.12" />
+      <ellipse cx="980" cy="655" rx="220" ry="16" fill="#00d2ff" opacity="0.1" />
+
+      <!-- Glowing Broadcast Shrine Pavilion (Left Focal Art) -->
+      <g transform="translate(175, 290)">
+        <circle cx="155" cy="185" r="145" fill="url(#shrineGlow)" />
+        <!-- Stone base & steps -->
+        <polygon points="45,270 265,270 295,315 15,315" fill="#130921" stroke="#3a205c" stroke-width="1.5" />
+        <rect x="85" y="190" width="140" height="80" fill="#0c0617" stroke="#53fc18" stroke-opacity="0.45" stroke-width="2" />
+        <!-- Glowing studio window portal inside shrine -->
+        <rect x="115" y="205" width="80" height="52" rx="6" fill="#53fc18" opacity="0.22" />
+        <!-- Soundwave equalizer inside shrine window -->
+        <g fill="#53fc18">
+          <rect x="128" y="226" width="6" height="22" rx="3" />
+          <rect x="139" y="216" width="6" height="32" rx="3" />
+          <rect x="150" y="210" width="6" height="38" rx="3" />
+          <rect x="161" y="220" width="6" height="28" rx="3" />
+          <rect x="172" y="224" width="6" height="24" rx="3" />
+        </g>
+        <!-- Sweeping curved roof eaves -->
+        <path d="M22,190 Q155,155 288,190 L262,162 Q155,126 48,162 Z" fill="#1b0e32" stroke="#00d2ff" stroke-opacity="0.55" stroke-width="2" />
+        <path d="M58,154 Q155,112 252,154 L220,120 Q155,90 90,120 Z" fill="#231240" stroke="#53fc18" stroke-opacity="0.55" stroke-width="2" />
+        <!-- Top antenna spire -->
+        <line x1="155" y1="62" x2="155" y2="98" stroke="#53fc18" stroke-width="3" stroke-linecap="round" />
+        <circle cx="155" cy="58" r="6" fill="#53fc18" />
+        <circle cx="155" cy="58" r="14" fill="none" stroke="#00d2ff" stroke-width="1.5" opacity="0.65" />
+      </g>
+
+      <!-- Bridge & Neon Lanterns (Center-Right) -->
+      <path d="M520,635 Q690,565 860,635" fill="none" stroke="#2c1747" stroke-width="14" stroke-linecap="round" />
+      <path d="M520,625 Q690,555 860,625" fill="none" stroke="#53fc18" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round" />
+      <g transform="translate(1150, 470)">
+        <rect x="12" y="42" width="16" height="90" fill="#120822" />
+        <rect x="0" y="18" width="40" height="32" rx="6" fill="#1b0d31" stroke="#53fc18" stroke-width="1.8" />
+        <rect x="9" y="25" width="22" height="18" rx="3" fill="#53fc18" opacity="0.78" />
+      </g>
+      <!-- Foreground dark silhouettes -->
+      <path d="M0,695 Q350,655 720,700 T1440,685 L1440,760 L0,760 Z" fill="#07040d" />
+    </svg>
+
+    <div class="kb-hero-content">
+      <div class="kb-hero-crest">
+        <img src="/logo.svg" alt="" class="kb-hero-orb" />
+      </div>
+      <h1 class="kb-hero-title">KICKBLERP</h1>
+      <p class="kb-hero-sub">Real-Time Kick Channel Point Sounds, Jumpscare GIFs &amp; OBS Overlays</p>
+      <div class="kb-hero-actions">
+        <a class="kb-btn-primary" href="/login">Launch Studio</a>
+        <a class="kb-btn-outline" href="/register">Create Free Account</a>
+      </div>
+      <p class="kb-hero-hint">100% Free · Unlimited Uploads · Zero OBS Delay</p>
+    </div>
+  </section>
+
+  <!-- SECTION 2: STREAMING POWERHOUSE SHOWCASE -->
+  <section class="kb-section kb-power" id="powerhouse">
+    <div class="kb-container kb-power-grid">
+      <div class="kb-reveal">
+        <span class="kb-kicker">Powered by Kick + Cloudflare R2</span>
+        <h2 class="kb-display">AN INTERACTIVE<br />STREAM STUDIO</h2>
+        <p class="kb-lead">
+          Turn every Kick Channel Point redeem into instant chaos. Upload and trim sounds straight in your browser, search live GIPHY/KLIPY memes with zero server lag, and fire borderless full-screen jumpscares right into OBS.
+        </p>
+        <div class="kb-plat-row" aria-label="Supported stack">
+          <span class="kb-plat">OBS Studio</span>
+          <span class="kb-plat">Kick Live</span>
+          <span class="kb-plat">Web Audio</span>
+          <span class="kb-plat">Full-Screen GIF</span>
+          <span class="kb-plat">Mystery Box</span>
+          <span class="kb-plat">Per-User Cooldown</span>
+        </div>
+      </div>
+
+      <!-- Illustrated Streamer Desk Scene (Right) -->
+      <div class="kb-desk-art kb-reveal">
+        <svg viewBox="0 0 600 460" width="100%" role="img" aria-label="Illustrated KickBlerp streamer controlling glowing sound cards">
+          <defs>
+            <radialGradient id="deskAura" cx="56%" cy="42%" r="54%">
+              <stop offset="0%" stop-color="#53fc18" stop-opacity="0.26" />
+              <stop offset="45%" stop-color="#7c3aed" stop-opacity="0.24" />
+              <stop offset="100%" stop-color="#090612" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="cardGlowL" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#22d3ee" />
+              <stop offset="100%" stop-color="#6366f1" />
+            </linearGradient>
+            <linearGradient id="cardGlowG" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#a3ff33" />
+              <stop offset="100%" stop-color="#16a34a" />
+            </linearGradient>
+            <linearGradient id="cardGlowR" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#fb7185" />
+              <stop offset="100%" stop-color="#e11d48" />
+            </linearGradient>
+          </defs>
+          <rect width="600" height="460" fill="url(#deskAura)" rx="24" />
+
+          <!-- Hanging Neon Studio Lamp -->
+          <line x1="510" y1="0" x2="510" y2="95" stroke="#3c265c" stroke-width="3" />
+          <path d="M482,95 L538,95 L548,140 L472,140 Z" fill="#170d2b" stroke="#53fc18" stroke-width="2" />
+          <ellipse cx="510" cy="142" rx="34" ry="8" fill="#53fc18" opacity="0.7" />
+
+          <!-- Stylized Streamer Silhouette & Headphones -->
+          <g transform="translate(260, 62)">
+            <!-- Hood & torso -->
+            <path d="M35,190 C40,120 95,105 140,110 C190,115 230,155 240,220 L25,220 Z" fill="#1b1236" stroke="#4c3185" stroke-width="2" />
+            <!-- Glowing shoulder armor accent -->
+            <path d="M18,165 C45,142 84,148 92,182 L32,195 Z" fill="#132b1f" stroke="#53fc18" stroke-width="2" />
+            <!-- Head -->
+            <circle cx="132" cy="82" r="38" fill="#2a1c4f" stroke="#7c3aed" stroke-width="2" />
+            <!-- Neon visor glasses -->
+            <rect x="103" y="72" width="52" height="15" rx="7" fill="#090612" stroke="#53fc18" stroke-width="2.5" />
+            <line x1="112" y1="79" x2="146" y2="79" stroke="#00d2ff" stroke-width="3" stroke-linecap="round" />
+            <!-- Headset cup -->
+            <rect x="163" y="64" width="16" height="36" rx="8" fill="#53fc18" />
+          </g>
+
+          <!-- Desk Surface -->
+          <polygon points="40,385 560,385 590,445 10,445" fill="#120923" stroke="#3c265c" stroke-width="2" />
+
+          <!-- 4 Floating Holographic Sound Alert Cards on Desk -->
+          <g class="kb-holo-card" transform="translate(75, 295) rotate(-14)">
+            <rect width="92" height="118" rx="12" fill="#160f2d" stroke="url(#cardGlowL)" stroke-width="2.5" />
+            <circle cx="46" cy="52" r="20" fill="none" stroke="#22d3ee" stroke-width="2.5" />
+            <polygon points="41,42 58,52 41,62" fill="#22d3ee" />
+            <rect x="20" y="90" width="52" height="7" rx="3.5" fill="#22d3ee" opacity="0.7" />
+          </g>
+
+          <g class="kb-holo-card kb-holo-delay1" transform="translate(188, 275) rotate(-5)">
+            <rect width="98" height="124" rx="12" fill="#102116" stroke="url(#cardGlowG)" stroke-width="2.8" />
+            <circle cx="49" cy="54" r="22" fill="#53fc18" opacity="0.18" stroke="#53fc18" stroke-width="2.5" />
+            <path d="M40,62 L40,48 M49,66 L49,40 M58,60 L58,46" stroke="#53fc18" stroke-width="4" stroke-linecap="round" />
+            <rect x="20" y="94" width="58" height="8" rx="4" fill="#53fc18" />
+          </g>
+
+          <g class="kb-holo-card kb-holo-delay2" transform="translate(310, 278) rotate(7)">
+            <rect width="98" height="124" rx="12" fill="#230b14" stroke="url(#cardGlowR)" stroke-width="2.5" />
+            <circle cx="49" cy="54" r="20" fill="none" stroke="#fb7185" stroke-width="2.5" />
+            <path d="M39,46 L59,62 M59,46 L39,62" stroke="#fb7185" stroke-width="3" stroke-linecap="round" />
+            <rect x="22" y="94" width="54" height="7" rx="3.5" fill="#fb7185" opacity="0.85" />
+          </g>
+
+          <g class="kb-holo-card kb-holo-delay3" transform="translate(425, 302) rotate(16)">
+            <rect width="90" height="114" rx="12" fill="#191032" stroke="#a855f7" stroke-width="2.2" />
+            <text x="45" y="64" text-anchor="middle" fill="#c084fc" font-size="30" font-weight="900">?</text>
+            <rect x="20" y="88" width="50" height="6" rx="3" fill="#c084fc" opacity="0.7" />
+          </g>
+
+          <!-- Desk Glow Candles / RGB Tubes -->
+          <rect x="52" y="340" width="16" height="46" rx="4" fill="#53fc18" opacity="0.85" />
+          <rect x="526" y="336" width="16" height="50" rx="4" fill="#00d2ff" opacity="0.85" />
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: INTERACTIVE 3D-FLIPPING FEATURE CARD DECK (KAMUI CAROUSEL) -->
+  <section class="kb-section kb-deck-section" id="cards">
+    <div class="kb-container">
+      <div class="kb-deck-stage">
+        <button class="kb-deck-side kb-deck-prev" id="btnCardPrev" type="button" aria-label="Previous Feature Card">
+          <div class="kb-card-shell kb-card-mini" id="cardMiniPrev"></div>
+        </button>
+
+        <div class="kb-deck-center">
+          <button class="kb-flip-card" id="activeFeatureCard" type="button" aria-label="Flip feature card">
+            <div class="kb-flip-inner">
+              <!-- Card Front (Metallic Geometric Emblem) -->
+              <div class="kb-face kb-face-front">
+                <div class="kb-card-bevel">
+                  <div class="kb-card-emblem">
+                    <img id="frontCardCrest" src="/logo.svg" alt="" width="68" height="68" />
+                  </div>
+                  <div class="kb-card-front-num" id="frontCardNum">01 / 04</div>
+                  <div class="kb-card-front-hint">Click to Reveal Power</div>
+                </div>
+              </div>
+              <!-- Card Back (Revealed Feature Art & Description) -->
+              <div class="kb-face kb-face-back">
+                <div class="kb-card-back-art" id="backCardArt"></div>
+                <div class="kb-card-back-body">
+                  <span class="kb-card-index" id="backCardNum">01 / 04</span>
+                  <h3 id="backCardTitle">SOUND ENGINE</h3>
+                  <p id="backCardDesc">Drop MP3, WAV, OGG, or OPUS audio straight into rewards, trim on the waveform canvas, and layer multi-redeem audio with zero lag.</p>
+                </div>
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <button class="kb-deck-side kb-deck-next" id="btnCardNext" type="button" aria-label="Next Feature Card">
+          <div class="kb-card-shell kb-card-mini" id="cardMiniNext"></div>
+        </button>
+      </div>
+
+      <div class="kb-deck-controls">
+        <button class="kb-ctrl-btn" id="btnDeckPrev" type="button">
+          <span class="kb-ctrl-pill">◀</span>
+          <span>PREVIOUS</span>
+        </button>
+        <div class="kb-dots" id="deckDots" aria-label="Card indicators"></div>
+        <button class="kb-ctrl-btn" id="btnDeckNext" type="button">
+          <span>NEXT</span>
+          <span class="kb-ctrl-pill">▶</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: SUMMON STREAM CHAOS + LIVE ORB PREVIEW -->
+  <section class="kb-section kb-summon" id="summon">
+    <div class="kb-container kb-summon-grid">
+      <div class="kb-reveal">
+        <span class="kb-kicker">100% Free Studio · Instant Setup</span>
+        <h2 class="kb-display">SUMMON LIVE<br />STREAM CHAOS</h2>
+        <p class="kb-lead">
+          Link your Kick channel in seconds, paste one transparent Browser Source URL into OBS Studio, and let viewers trigger sounds, full-screen jumpscares, combos, and TTS alerts automatically.
+        </p>
+        <div class="kb-hero-actions kb-actions-left">
+          <a class="kb-btn-primary" href="/register">Create Studio</a>
+          <a class="kb-btn-outline" href="/login">Sign In</a>
+          <a class="kb-btn-google" href="/api/auth/google/start">Continue with Google</a>
+        </div>
+      </div>
+
+      <!-- Interactive Mascot Portal Showcase -->
+      <div class="kb-portal-wrap kb-reveal">
+        <div class="kb-portal-frame">
+          <div class="kb-portal-sky"></div>
+          <img id="summonMascotImg" src="/logo.svg" alt="KickBlerp Interactive Orb Mascot" class="kb-portal-orb" />
+          <div class="kb-portal-badge" id="summonMascotState">ACTIVE · KICK &amp; OBS ONLINE</div>
+          <button type="button" id="btnToggleMascotDemo" class="kb-portal-toggle">Preview Disconnected State</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="kb-footer">
+    <span>KickBlerp Studio · Built for Kick Creators</span>
+    <div>
+      <a href="/login">Sign In</a>
+      <a href="/register">Create Account</a>
+    </div>
+  </footer>
+
+  <script src="/landing.js" defer></script>
+</body>
+</html>
