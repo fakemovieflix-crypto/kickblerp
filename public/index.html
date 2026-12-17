@@ -150,6 +150,19 @@
 
       <!-- TAB 3: OBS BROWSER SOURCE & OVERLAY -->
       <section id="tab-overlay" class="tab-panel">
+        <div class="panel-card" style="margin-bottom:20px">
+          <h3>Auto Clips · Windows x64</h3>
+          <p class="muted">Enable Chat Commands. Set OBS Replay Buffer to 60 seconds, start it and enable WebSocket on port 4455. Run your PC’s agent and enter a private Google Drive sync folder and your OBS password locally.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0">
+            <a class="btn btn-ghost" href="/downloads/KickBlerp-Agent-01.exe" download>Download PC 01</a>
+            <button class="btn btn-kick" id="clipPair01">Pair PC 01</button>
+            <a class="btn btn-ghost" href="/downloads/KickBlerp-Agent-02.exe" download>Download PC 02</a>
+            <button class="btn btn-kick" id="clipPair02">Pair PC 02</button>
+            <button class="btn btn-ghost" id="clipRevoke">Disconnect agent</button>
+          </div>
+          <p id="clipResult" role="status" style="overflow-wrap:anywhere"></p>
+          <p class="muted">One agent per channel. Pairing replaces the current connection. Keep the agent open while live. Anyone can send !clip once per minute per channel. Originals stay on disk. Check Google Drive for sync status. To change settings, run the agent with --reset.</p>
+        </div>
         <div class="two-col">
           <div class="panel-card">
             <h3>1. Your Unique OBS Browser Source URL</h3>

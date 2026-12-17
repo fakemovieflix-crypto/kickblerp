@@ -1727,3 +1727,23 @@ $('channelSwitcher').addEventListener('change', async () => {
     if (!document.hidden) loadBootstrap();
   }, 30000);
 })();
+
+let clipHideTimer;
+async function clipManage(slot) {
+  const st = state.me?.streamer;
+  const out = $('clipResult');
+  if (!st) return;
+  const label = slot ? 'Pair PC '+slot+' with ' : 'Disconnect agent from ';
+  if (!confirm(label + st.username + '?')) return;
+  clearTimeout(clipHideTimer);
+  out.textContent = 'Working…';
+  try {
+    const result = await api('/api/clips/manage', {method:'POST',body:JSON.stringify({
+      id:st.id, slot, action:slot?'pair':'disconnect'
+    })});
+    out.textContent = result.message || (result.channel+' · PC '+slot+' · Private code, valid for 5 minutes: '+result.code);
+    clipHideTimer = setTimeout(()=>{out.textContent=''},300000);
+  } catch(e) { out.textContent=e.message; }
+}
+for(const pc of ['01','02']) $('clipPair'+pc)?.addEventListener('click',()=>clipManage(pc));
+$('clipRevoke')?.addEventListener('click',()=>clipManage(null));

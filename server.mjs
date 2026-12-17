@@ -1,3 +1,4 @@
+import { createClips } from './src/clips.mjs';
 import http from 'node:http';
 import { isIP } from 'node:net';
 import crypto from 'node:crypto';
@@ -822,6 +823,7 @@ export async function createApp({
     };
   }
 
+  const clips = createClips(db, modCookieSecret, sendJson);
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -886,6 +888,18 @@ export async function createApp({
         return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
       }
 
+      const clipEndpoint = /^\/api\/clips\/(pair|listen)\/(01|02)$/.exec(pathname);
+      if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2]);
+      const download = /^\/downloads\/KickBlerp-Agent-(01|02)\.exe$/.exec(pathname);
+      if ((method === 'GET' || method === 'HEAD') && download) {
+        const name = 'KickBlerp-Agent-' + download[1] + '.exe';
+        const file = path.join(__dirname, 'desktop', name);
+        if (!fs.existsSync(file)) return sendError(res,404,'Build unavailable');
+        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':fs.statSync(file).size,
+          'Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store'});
+        if(method==='HEAD') return res.end();
+        return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+      }
       const reqUser = await getAuthenticatedUser(req);
       if ((await accounts.handle(req, res, url, reqUser)) !== false) return;
       const hasAnyUsers = !production && !reqUser && await getHasAnyUsers();
@@ -1000,6 +1014,9 @@ export async function createApp({
         return serveFile(req, res, path.join(publicDir, 'board.html'), 'no-store');
       }
 
+      if (method === 'POST' && pathname === '/api/clips/manage') {
+        return await clips.manage(req,res,reqUser,await readJsonBody(req,2048));
+      }
       // Current session / bootstrap state
       if (method === 'GET' && pathname === '/api/me') {
         const streamer = await getCurrentStreamer(req, reqUser);
@@ -1703,6 +1720,10 @@ export async function createApp({
             return sendJson(res, 200, { ok: true, ignored: true });
           }
           const content = String(payload?.content || '').trim();
+          if (content.toLowerCase() === '!clip' && clips.trigger(streamer,
+            req.headers['kick-event-message-id'], req.headers['kick-event-message-timestamp'])) {
+            return sendJson(res,200,{ok:true});
+          }
           const firstWord = content.split(/\s+/)[0];
           const rest = content.slice(firstWord.length).trim();
           if (firstWord.startsWith('!')) {

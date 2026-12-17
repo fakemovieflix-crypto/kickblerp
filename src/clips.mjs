@@ -1,0 +1,80 @@
+import crypto from 'node:crypto';
+
+export function createClips(db, secret, send) {
+  const recent = new Map(), pending = new Map(), codes = new Map(), waiting = new Map(), last = new Map(), seen = new Map();
+  const binding = s => JSON.stringify([s.id, s.user_id, String(s.kick_user_id)]);
+  const mac = value => crypto.createHmac('sha256', secret).update(value).digest('base64url');
+  const key = id => 'clipAgent:' + id;
+  const end = (id, event='idle') => waiting.get(id)?.finish(event);
+
+  async function manage(req, res, user, body) {
+    if (!user) return send(res,403,{error:'Sign in first'});
+    const s = await db.getStreamerByIdForUser(String(body.id || ''), user.id);
+    if (!s?.kick_user_id || !s.user_id || String(s.user_id)!==String(user.id)) return send(res,403,{error:'Connect your own Kick channel first'});
+    const id = String(s.id);
+    for(const [k,v] of codes) if(v.id===id || v.expires<Date.now()) codes.delete(k);
+    if(body.action==='disconnect'){
+      await db.setSetting(key(id),'');
+      recent.delete(id); pending.delete(id); end(id,'revoked');
+      return send(res,200,{message:'Disconnected'});
+    }
+    if(!['01','02'].includes(body.slot)) return send(res,400,{error:'Invalid PC'});
+    if(!s.chat_commands_enabled || !s.access_token || s.kick_reconnect) return send(res,400,{error:'Reconnect Kick and enable Chat Commands first'});
+    const code=crypto.randomBytes(18).toString('base64url');
+    codes.set(code,{id,slot:body.slot,owner:user.id,channel:s.username,binding:binding(s),expires:Date.now()+300000});
+    return send(res,200,{code,channel:s.username});
+  }
+
+  async function agent(req,res,action,slot) {
+    const deny=()=>send(res,403,{error:'Pair again'});
+    const auth=/^Bearer ([A-Za-z0-9_.-]{20,1024})$/.exec(req.headers.authorization||'')?.[1];
+    if(!auth) return deny();
+    if(action==='pair'){
+      const p=codes.get(auth);
+      if(!p || p.slot!==slot || p.expires<Date.now()) return deny();
+      codes.delete(auth);
+      const s=await db.getStreamerByIdForUser(p.id,p.owner);
+      if(!s || binding(s)!==p.binding) return deny();
+      const part=Buffer.from(JSON.stringify([p.id,slot,p.binding,crypto.randomUUID()])).toString('base64url');
+      const token=part+'.'+mac(part);
+      await db.setSetting(key(p.id),mac(token));
+      recent.delete(p.id); pending.delete(p.id); end(p.id,'revoked');
+      return send(res,200,{token,channel:p.channel});
+    }
+    const [part,sig,...rest]=auth.split('.');
+    if(rest.length || !sig || mac(part)!==sig) return deny();
+    const [id,pc,owner]=JSON.parse(Buffer.from(part,'base64url').toString());
+    if(pc!==slot || await db.getSetting(key(id))!==mac(auth)) return deny();
+    if(waiting.has(id)) return send(res,409,{error:'Already listening'});
+    const queued=pending.get(id);
+    pending.delete(id);
+    if(queued && queued.owner===owner && queued.until>Date.now()) return send(res,200,{event:'clip'});
+    const finish=event=>{
+      if(waiting.get(id)?.finish!==finish) return;
+      waiting.delete(id);
+      if(event==='idle') recent.set(id,{owner,until:Date.now()+3000});
+      clearTimeout(timer);
+      if(!res.destroyed) send(res,200,{event});
+    };
+    const timer=setTimeout(()=>finish('idle'),23000);
+    waiting.set(id,{owner,finish});
+    res.once('close',()=>finish('idle'));
+  }
+
+  function trigger(s, msgId, timestamp) {
+    const id=String(s.id), now=Date.now();
+    const client=waiting.get(id);
+    const prev=recent.get(id);
+    if(!client && !(prev?.until>now)) return false;
+    if((client||prev).owner!==binding(s)) return false;
+    if(!msgId || !(Math.abs(now-Date.parse(timestamp))<30000)) return false;
+    if(now-(last.get(id)||0)<60000 || seen.has(msgId)) return false;
+    for(const [k,v] of seen) if(v<now) seen.delete(k);
+    seen.set(msgId,now+60000);
+    last.set(id,now);
+    if(client) end(id,'clip');
+    else pending.set(id,{owner:prev.owner,until:now+3000});
+    return true;
+  }
+  return {manage,agent,trigger};
+}

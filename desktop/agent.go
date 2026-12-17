@@ -131,10 +131,12 @@ func run()error{
  raw,e:=protect(b,false);if e!=nil||json.Unmarshal(raw,&cfg)!=nil{return errors.New("Use --reset to pair again")}
  }
  fmt.Println("Channel:",cfg.Channel,"| Sync folder:",cfg.Folder)
+ fmt.Println("Keep OBS Replay Buffer at 60s. Stream must be live. Original files retained.")
  var last time.Time
  connected:=false
  for {
  data,e:=api("listen",cfg.Token)
+ if e!=nil && strings.Contains(e.Error(),"KickBlerp 403") || data["event"]=="revoked" {return errors.New("Pairing expired or revoked. Run with --reset to pair again.")}
  if e!=nil{fmt.Println(e);connected=false;time.Sleep(8*time.Second);continue}
  if !connected {fmt.Println("Connected. Waiting for !clip");connected=true}
  if data["event"]!="clip"||time.Since(last)<60*time.Second{continue}

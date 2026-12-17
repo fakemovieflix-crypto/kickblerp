@@ -14,6 +14,9 @@ JS
   tar -C "$tmp" -xzf "$tmp/go.tar.gz"
   export PATH="$tmp/go/bin:$PATH"
 fi
+node --check ../server.mjs
+node --check ../public/app.js
+node --test ../test/clips.test.mjs
 export GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=auto
 go version
 for slot in 01 02; do
@@ -21,3 +24,11 @@ for slot in 01 02; do
   go build -mod=mod -buildvcs=false -trimpath -ldflags="-s -w -X main.slot=$slot" -o "$out" .
   sha256sum "$out"
 done
+node --input-type=module <<'JS'
+import fs from 'node:fs'
+for(const pc of ['01','02']){
+ const b=fs.readFileSync('KickBlerp-Agent-'+pc+'.exe')
+ if(b.toString('ascii',0,2)!=='MZ'||b.readUInt16LE(b.readUInt32LE(60)+4)!==0x8664) throw Error('Invalid executable')
+ console.log('Verified Windows x64 PC '+pc+' bytes '+b.length)
+}
+JS
