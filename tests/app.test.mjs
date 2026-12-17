@@ -1062,6 +1062,7 @@ test('Built-in GIF search validates owner config, queries provider without stori
   assert.equal(initRes.status, 200);
   const initJson = await initRes.json();
   assert.equal(initJson.configured, false);
+  assert.equal(initJson.canConfigure, true);
   assert.deepEqual(initJson.items, []);
 
   // Rejects whitespace or short keys

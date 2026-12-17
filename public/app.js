@@ -460,18 +460,21 @@ function renderGifGrid(items) {
 async function runGifSearch() {
   const status = $('rwGifStatus');
   const setupRow = $('rwGifSetupRow');
+  const changeBtn = $('btnRwGifChangeKey');
   const q = ($('rwGifQuery')?.value || '').trim();
   if (status) status.textContent = q ? `Searching GIFs for "${q}"...` : 'Loading trending GIFs...';
   try {
     const res = await api(`/api/gifs/search?q=${encodeURIComponent(q)}&limit=18`);
     const saved = q ? [] : getChannelSavedGifs();
+    const canConfig = Boolean(res.canConfigure ?? (res.isOwner && !res.envLocked));
+    if (changeBtn) changeBtn.classList.toggle('hidden', !canConfig || !res.configured);
     if (!res.configured) {
-      if (setupRow) setupRow.classList.toggle('hidden', !res.isOwner || Boolean(res.envLocked));
+      if (setupRow) setupRow.classList.toggle('hidden', !canConfig);
       const fallback = getChannelSavedGifs();
       renderGifGrid(fallback);
       if (status) {
-        status.textContent = res.isOwner && !res.envLocked
-          ? (fallback.length ? 'Showing your existing channel GIFs below. Save a free GIPHY/KLIPY API key above for live search.' : 'Enter a free GIPHY or KLIPY API key above to search GIFs.')
+        status.textContent = canConfig
+          ? (fallback.length ? 'Showing your existing channel GIFs below. Save a free GIPHY/KLIPY API key above for live search.' : 'Paste a free GIPHY or KLIPY API key above to search GIFs (takes 30 sec, 0 MB server RAM).')
           : 'Live GIF search is not configured on this server yet — paste any GIF URL or upload a file instead.';
       }
       return;
@@ -542,6 +545,10 @@ $('rwGifQuery')?.addEventListener('keydown', (e) => {
   }
 });
 $('btnRwGifSaveKey')?.addEventListener('click', saveGifApiKey);
+$('btnRwGifChangeKey')?.addEventListener('click', () => {
+  $('rwGifSetupRow')?.classList.toggle('hidden');
+  $('rwGifApiKeyInput')?.focus();
+});
 $('rwGifApiKeyInput')?.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();

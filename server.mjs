@@ -160,12 +160,25 @@ export async function createApp({
     return /^https:\/\//i.test(s) ? s : '';
   }
 
-  async function resolveGifConfig() {
+  async function resolveGifConfig(reqUser = null) {
     const envGiphy = String(process.env.GIPHY_API_KEY || '').trim();
     const envKlipy = String(process.env.KLIPY_API_KEY || '').trim();
     const envLocked = Boolean(envGiphy || envKlipy);
     if (envGiphy) return { provider: 'giphy', apiKey: envGiphy, envLocked };
     if (envKlipy) return { provider: 'klipy', apiKey: envKlipy, envLocked };
+    if (reqUser?.id) {
+      const userRaw = await db.getSetting(`gifConfig:user:${reqUser.id}`);
+      if (userRaw) {
+        try {
+          const parsed = JSON.parse(userRaw);
+          const uProv = String(parsed?.provider || '').trim().toLowerCase();
+          const uKey = String(parsed?.apiKey || '').trim();
+          if ((uProv === 'giphy' || uProv === 'klipy') && uKey) {
+            return { provider: uProv, apiKey: uKey, envLocked: false };
+          }
+        } catch {}
+      }
+    }
     const savedProvider = String((await db.getSetting('gifProvider')) || '').trim().toLowerCase();
     const dbGiphy = String((await db.getSetting('giphyApiKey')) || '').trim();
     const dbKlipy = String((await db.getSetting('klipyApiKey')) || '').trim();
@@ -175,8 +188,8 @@ export async function createApp({
     return { provider: null, apiKey: '', envLocked: false };
   }
 
-  async function searchExternalGifs({ query = '', limit = 18 } = {}) {
-    const cfg = await resolveGifConfig();
+  async function searchExternalGifs({ query = '', limit = 18, reqUser = null } = {}) {
+    const cfg = await resolveGifConfig(reqUser);
     if (!cfg.provider || !cfg.apiKey) {
       return { configured: false, provider: null, envLocked: cfg.envLocked, items: [] };
     }
@@ -1061,8 +1074,9 @@ export async function createApp({
       }
 
       if (method === 'POST' && pathname === '/api/settings/gifs') {
-        if (!(await isOwnerUser(req, reqUser))) {
-          return sendError(res, 403, 'GIF API keys are managed by the server owner.');
+        const isOwner = await isOwnerUser(req, reqUser);
+        if (!reqUser && !isOwner) {
+          return sendError(res, 403, 'Sign in to save a GIF API key.');
         }
         if (process.env.GIPHY_API_KEY || process.env.KLIPY_API_KEY) {
           return sendError(res, 400, 'GIF API key is locked by Render environment variables.');
@@ -1076,14 +1090,20 @@ export async function createApp({
         if (apiKey && (apiKey.length < 8 || apiKey.length > 200 || /\s/.test(apiKey))) {
           return sendError(res, 400, 'Please enter a valid GIF API key.');
         }
-        await db.setSetting(provider === 'klipy' ? 'klipyApiKey' : 'giphyApiKey', apiKey);
-        if (apiKey) await db.setSetting('gifProvider', provider);
-        const cfg = await resolveGifConfig();
+        if (reqUser?.id) {
+          await db.setSetting(`gifConfig:user:${reqUser.id}`, apiKey ? JSON.stringify({ provider, apiKey }) : '');
+        }
+        if (isOwner) {
+          await db.setSetting(provider === 'klipy' ? 'klipyApiKey' : 'giphyApiKey', apiKey);
+          if (apiKey) await db.setSetting('gifProvider', provider);
+        }
+        const cfg = await resolveGifConfig(reqUser);
         return sendJson(res, 200, {
           ok: true,
           configured: Boolean(cfg.provider),
           provider: cfg.provider,
           envLocked: cfg.envLocked,
+          canConfigure: !cfg.envLocked,
         });
       }
 
@@ -1316,10 +1336,11 @@ export async function createApp({
         const q = url.searchParams.get('q') || '';
         const limit = Number(url.searchParams.get('limit') || 18);
         try {
-          const result = await searchExternalGifs({ query: q, limit });
+          const result = await searchExternalGifs({ query: q, limit, reqUser });
           return sendJson(res, 200, {
             ...result,
             isOwner: await isOwnerUser(req, reqUser),
+            canConfigure: !result.envLocked && Boolean(reqUser || isLocalRequest(req)),
           });
         } catch (err) {
           return sendError(res, err?.status || 502, err?.message || 'Unable to search GIFs right now.');

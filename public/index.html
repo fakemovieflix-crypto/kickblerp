@@ -483,7 +483,7 @@
           <button type="button" id="btnRwGifClose" class="btn btn-ghost btn-sm">Close</button>
         </div>
         <div id="rwGifSetupRow" class="gif-setup-row hidden">
-          <p class="muted" id="rwGifSetupHint">Add a free GIPHY or KLIPY API key once to search trending meme GIFs directly here (0 MB server RAM).</p>
+          <p class="muted" id="rwGifSetupHint">Get a free API key from <a href="https://developers.giphy.com/dashboard/?create=true" target="_blank" rel="noopener noreferrer">developers.giphy.com</a> (or <a href="https://partner.klipy.com" target="_blank" rel="noopener noreferrer">klipy.com</a>) and paste it below once:</p>
           <div class="gif-setup-inputs">
             <select id="rwGifProvider" title="GIF Search Provider">
               <option value="giphy">GIPHY</option>
@@ -493,7 +493,10 @@
             <button type="button" id="btnRwGifSaveKey" class="btn btn-kick btn-sm">Save Key</button>
           </div>
         </div>
-        <div id="rwGifStatus" class="muted gif-picker-status"></div>
+        <div class="copy-row" style="align-items:center;justify-content:space-between;">
+          <div id="rwGifStatus" class="muted gif-picker-status"></div>
+          <button type="button" id="btnRwGifChangeKey" class="btn btn-ghost btn-sm hidden">API Key</button>
+        </div>
         <div id="rwGifGrid" class="gif-grid"></div>
       </div>
       <label id="rwFullscreenRow" class="checkbox-row hidden">
