@@ -1,0 +1,23 @@
+name: Windows clip agents
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/agents.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          if (Test-Path desktop/Agent.cs) { ./desktop/build.ps1 }
+          else { Write-Output "Windows runner ready" }
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('desktop/Agent.cs') != ''
+        with:
+          name: KickBlerp-Agents
+          path: desktop/*.exe
+          if-no-files-found: error
