@@ -1640,6 +1640,19 @@ $('channelSwitcher').addEventListener('change', async () => {
 
   await loadBootstrap();
   await Promise.all([loadSounds(), loadRewards()]);
+
+  const particlesEl = $('studioParticles');
+  if (particlesEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (let i = 0; i < 10; i += 1) {
+      const sp = document.createElement('span');
+      sp.className = 'studio-spark' + (i % 2 === 0 ? ' emerald' : '');
+      sp.style.left = ((i * 11 + (i % 4) * 5) % 96) + '%';
+      sp.style.animationDuration = (12 + (i % 5) * 2.5) + 's';
+      sp.style.animationDelay = (-i * 1.4) + 's';
+      particlesEl.appendChild(sp);
+    }
+  }
+
   setInterval(() => {
     if (!document.hidden) loadBootstrap();
   }, 30000);

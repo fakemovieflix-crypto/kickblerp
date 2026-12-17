@@ -5,9 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KickBlerp — Unlimited Free Kick Sound Alerts & Channel Points</title>
   <link id="appFavicon" rel="icon" type="image/svg+xml" href="/logo-red.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
+  <div class="studio-horizon" aria-hidden="true"></div>
   <div class="dashboard-layout">
     <!-- LEFT SIDEBAR -->
     <aside class="sidebar">
@@ -29,6 +34,9 @@
         <button class="tab hidden" data-tab="guide">
           <span class="nav-ico">📖</span><span>Kick &amp; Hosting Guide</span>
         </button>
+        <a class="nav-link-showcase" href="/showcase">
+          <span class="nav-ico">✨</span><span>Showcase</span>
+        </a>
       </nav>
 
       <div class="sidebar-bottom">
