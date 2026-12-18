@@ -883,7 +883,7 @@ export async function createApp({
 
       // Public version metadata only. The desktop app never runs remote code.
       if (method === 'GET' && pathname === '/api/desktop/version') {
-        return sendJson(res, 200, { version: '2.0.1', download: 'https://kickblerp.onrender.com/downloads/KickBlerp-Setup.exe' });
+        return sendJson(res, 200, { version: '2.0.3', download: 'https://kickblerp.onrender.com/downloads/KickBlerp-Setup.exe' });
       }
 
       // Healthcheck
@@ -952,7 +952,7 @@ export async function createApp({
         const name = 'KickBlerp-Setup.exe';
         const file = path.join(__dirname, 'desktop', name);
         const size = fs.statSync(file,{throwIfNoEntry:false})?.size;
-        if (size !== 113519616) return sendError(res,503,'Desktop installer unavailable');
+        if (size !== 113522176) return sendError(res,503,'Desktop installer unavailable');
         res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':size,
           'Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'private, no-store',
           'X-Content-Type-Options':'nosniff'});
