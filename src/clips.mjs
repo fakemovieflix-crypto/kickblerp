@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
-export function createClips(db, secret, send) {
+export function createClips(db, secret, send, confirm) {
+  const receipts = new Map();
   const recent = new Map(), pending = new Map(), codes = new Map(), waiting = new Map(), last = new Map(), seen = new Map();
   const binding = s => JSON.stringify([s.id, s.user_id, String(s.kick_user_id)]);
   const mac = value => crypto.createHmac('sha256', secret).update(value).digest('base64url');
@@ -47,23 +48,49 @@ export function createClips(db, secret, send) {
     if(rest.length || !sig || mac(part)!==sig) return deny();
     const [id,pc,owner]=JSON.parse(Buffer.from(part,'base64url').toString());
     if(pc!==slot || !(await allowed(JSON.parse(owner)[1],slot)) || await db.getSetting(key(id))!==mac(auth)) return deny();
+    if(action==='saved'){
+      const job=req.headers['x-clip-job'];
+      const item=receipts.get(job);
+      if(!item || item.owner!==owner || item.token!==mac(auth) || item.until<=Date.now())
+        return send(res,409,{error:'Unknown or expired clip'});
+      receipts.delete(job);
+      const s=await db.getStreamerByIdForUser(id,JSON.parse(owner)[1]);
+      if(!s || binding(s)!==owner || !s.chat_commands_enabled || s.kick_reconnect || !s.access_token) return deny();
+      try {
+        await confirm(s,item.viewer,item.reply);
+        return send(res,200,{chat:'sent'});
+      } catch(error) {
+        const reason=Number.isInteger(error.status)?String(error.status):'unconfirmed';
+        console.warn('Clip saved but Kick bot delivery failed',reason);
+        return send(res,200,{chat:reason});
+      }
+    }
     if(waiting.has(id)) return send(res,409,{error:'Already listening'});
+    function deliver(clip) {
+      const job=crypto.randomUUID();
+      receipts.set(job,{owner,token:mac(auth),viewer:clip.viewer,reply:clip.reply,until:Date.now()+300000});
+      setTimeout(()=>receipts.delete(job),300000).unref();
+      return send(res,200,{event:'clip',job,title:clip.title});
+    }
     const queued=pending.get(id);
     pending.delete(id);
-    if(queued && queued.owner===owner && queued.until>Date.now()) return send(res,200,{event:'clip'});
+    if(queued && queued.owner===owner && queued.until>Date.now()) return deliver(queued.clip);
     const finish=event=>{
       if(waiting.get(id)?.finish!==finish) return;
       waiting.delete(id);
       if(event==='idle') recent.set(id,{owner,until:Date.now()+3000});
       clearTimeout(timer);
-      if(!res.destroyed) send(res,200,{event});
+      if(!res.destroyed) {
+        if(typeof event==='object') deliver(event);
+        else send(res,200,{event});
+      }
     };
     const timer=setTimeout(()=>finish('idle'),23000);
     waiting.set(id,{owner,finish});
     res.once('close',()=>finish('idle'));
   }
 
-  function trigger(s, msgId, timestamp) {
+  function trigger(s, msgId, timestamp, title='', viewer='', reply='') {
     const id=String(s.id), now=Date.now();
     const client=waiting.get(id);
     const prev=recent.get(id);
@@ -74,8 +101,9 @@ export function createClips(db, secret, send) {
     for(const [k,v] of seen) if(v<now) seen.delete(k);
     seen.set(msgId,now+60000);
     last.set(id,now);
-    if(client) end(id,'clip');
-    else pending.set(id,{owner:prev.owner,until:now+3000});
+    const clip={title:[...title.trim()].slice(0,64).join(''),viewer,reply};
+    if(client) end(id,clip);
+    else pending.set(id,{owner:prev.owner,until:now+3000,clip});
     return true;
   }
   return {manage,agent,trigger,allowed};

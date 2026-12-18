@@ -29,6 +29,7 @@ import {
   KICK_DEFAULT_SCOPES,
   announceClaims,
   testKickBot,
+  confirmKickClip,
   checkChatPermission,
   hasChatWrite,
   rejectKickRedemption,
@@ -865,7 +866,10 @@ export async function createApp({
     };
   }
 
-  const clips = createClips(db, modCookieSecret, sendJson);
+  const clips = createClips(db, modCookieSecret, sendJson, async (s,viewer,reply)=>{
+    const token=await getValidStreamerToken(db,s,await getKickConfig(null));
+    await confirmKickClip(token,viewer,reply);
+  });
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -930,7 +934,7 @@ export async function createApp({
         return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
       }
 
-      const clipEndpoint = /^\/api\/clips\/(pair|listen)\/(01|02)$/.exec(pathname);
+      const clipEndpoint = /^\/api\/clips\/(pair|listen|saved)\/(01|02)$/.exec(pathname);
       if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2]);
       const reqUser = await getAuthenticatedUser(req);
       const download = /^\/downloads\/KickBlerp-Agent-(01|02)\.exe$/.exec(pathname);
@@ -1834,8 +1838,9 @@ export async function createApp({
             return sendJson(res, 200, { ok: true, ignored: true });
           }
           const content = String(payload?.content || '').trim();
-          if (content.toLowerCase() === '!clip' && clips.trigger(streamer,
-            req.headers['kick-event-message-id'], req.headers['kick-event-message-timestamp'])) {
+          if (/^!clip(?:\s|$)/i.test(content) && clips.trigger(streamer,
+            req.headers['kick-event-message-id'], req.headers['kick-event-message-timestamp'],
+            content.slice(5), payload.sender?.username, payload.message_id)) {
             return sendJson(res,200,{ok:true});
           }
           if (streamer.claim_pause) return sendJson(res,200,{ok:true, ignored:'Reward claiming is paused.'});

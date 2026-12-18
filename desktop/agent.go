@@ -32,8 +32,9 @@ func protect(b []byte, encrypt bool) ([]byte,error) {
  defer windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
  return append([]byte{},unsafe.Slice(out.Data,out.Size)...),nil
 }
-func api(action,key string)(map[string]string,error){
+func api(action,key string, job ...string)(map[string]string,error){
  req,_:=http.NewRequest("POST",site+action+"/"+slot,nil)
+ if len(job)==1 {req.Header.Set("X-Clip-Job",job[0])}
  req.Header.Set("Authorization","Bearer "+key)
  res,err:=client.Do(req)
  if err!=nil{return nil,err}
@@ -86,7 +87,7 @@ func obs(save bool)(string,error){
  if !filepath.IsAbs(path)||strings.HasPrefix(path,"\\\\"){return "",errors.New("Expected local replay file")}
  return path,nil
 }
-func copyClip(path string) error{
+func copyClip(path,title string) error{
  ext:=strings.ToLower(filepath.Ext(path))
  switch ext{case ".mp4",".mkv",".mov",".flv",".ts",".webm":default:return errors.New("Unexpected video format")}
  src,err:=os.Open(path);if err!=nil{return err};defer src.Close()
@@ -94,7 +95,7 @@ func copyClip(path string) error{
  now:=time.Now()
  dir:=filepath.Join(cfg.Folder,"KickBlerp-"+slot,now.Format("2006-01-02"))
  if err=os.MkdirAll(dir,0700);err!=nil{return err}
- dst,err:=os.CreateTemp(dir,now.Format("15-04-05")+"-*.partial");if err!=nil{return err}
+ dst,err:=os.CreateTemp(dir,clipPrefix(title,now)+"-*.partial");if err!=nil{return err}
  name:=dst.Name()
  defer os.Remove(name)
  n,err:=io.Copy(dst,src);closed:=dst.Close()
@@ -144,7 +145,15 @@ func run()error{
  if e!=nil{fmt.Println(e);continue}
  last=time.Now()
  fmt.Println("Replay saved:",path)
- go func(p string){if err:=copyClip(p);err!=nil{fmt.Println(err)}else{fmt.Println("Copied to sync folder. Check Drive for upload status.")}}(path)
+ go func(p,title,job string){
+   if err:=copyClip(p,title);err!=nil{fmt.Println(err);return}
+   fmt.Println("Copied to sync folder. Check Drive for upload status.")
+   if job=="" {return}
+   result,err:=api("saved",cfg.Token,job)
+   if err!=nil {fmt.Println("Clip saved. Chat confirmation unavailable:",err);return}
+   if result["chat"]!="sent" {fmt.Println("Clip saved. Kick bot delivery failed:",result["chat"]);return}
+   fmt.Println("Kick chat confirmed.")
+ }(path,data["title"],data["job"])
  }
 }
 func main(){if e:=run();e!=nil{fmt.Println(e,"\nPress Enter to exit");fmt.Scanln()}}

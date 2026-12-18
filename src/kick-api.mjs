@@ -236,10 +236,16 @@ export function testKickBot(token) {
   return sendBotMessage(token,'KickBlerp bot test');
 }
 
-async function sendBotMessage(token,content) {
+export function confirmKickClip(token,viewer,reply) {
+  const who = typeof viewer==='string' && /^[a-z0-9_-]{1,40}$/i.test(viewer) ? '@'+viewer+' ' : '';
+  const id = typeof reply==='string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(reply) ? reply : undefined;
+  return sendBotMessage(token,who+'🎬 Clip saved!',id);
+}
+
+async function sendBotMessage(token,content,reply) {
   const result = await kickFetch('/chat', token, {
     method: 'POST',
-    body: JSON.stringify({ type: 'bot', content }),
+    body: JSON.stringify({ type: 'bot', content, reply_to_message_id:reply }),
   });
   if (result?.data?.is_sent !== true) {
     const error = Error('Chat delivery not confirmed');
