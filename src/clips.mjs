@@ -28,7 +28,7 @@ export function createClips(db, secret, send, confirm) {
     return send(res,200,{code,channel:s.username});
   }
 
-  async function agent(req,res,action,slot) {
+  async function agent(req,res,action,slot,serveUpdate) {
     const deny=()=>send(res,403,{error:'Pair again'});
     const auth=/^Bearer ([A-Za-z0-9_.-]{20,1024})$/.exec(req.headers.authorization||'')?.[1];
     if(!auth) return deny();
@@ -48,6 +48,7 @@ export function createClips(db, secret, send, confirm) {
     if(rest.length || !sig || mac(part)!==sig) return deny();
     const [id,pc,owner]=JSON.parse(Buffer.from(part,'base64url').toString());
     if(pc!==slot || !(await allowed(JSON.parse(owner)[1],slot)) || await db.getSetting(key(id))!==mac(auth)) return deny();
+    if(action==='update') return serveUpdate ? serveUpdate(res) : deny();
     if(action==='saved'){
       const job=req.headers['x-clip-job'];
       const item=receipts.get(job);

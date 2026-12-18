@@ -41,6 +41,15 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const desktopRelease = {"download":"https://kickblerp.onrender.com/downloads/KickBlerp-Setup.exe","sha256":"78ea94fd95738281b027b920934298d6a38e43f4b647ab38ae568bb13932e9da","version":"2.0.5","signature":"qq8KYBu1aNTksuPceP97tepvZG0O2UWDk83w07CXEDyxFW3HkMK8jcC6+/xRlyPuxxLJ5jy83kpuqbs6OLEkPpuJe1Iyr16p1QcntnKdnnE8fFInuXX7hfkqlOzIK6sFuL7zNE2ZR3Tj0RXv7CoLZVoPpswP/+rku+jg6Rd2HxrV+Wg2H6MEksJa9ZgT59Qq85Z83a0rHyJCoTLZitHI6HxvpO/kIw3jAJyLsAkIIdrWSUZ/7tNJyrvdt/V53sp79RdRaXnJgQXRUA8gz/b+zknWLrrsTy87OavVSrzYkiLP5mQef4JDKwSu70Ssa4JI4LJDdaDgwkzH7Wxl/peVguaDQPoSOAF1spE6O/8+HKD6VKTSbozb4GQ7ByS/FYlc18HGmgB4B0ir0AO8pQYgrH67zVL9XAGJctqtn5APF5+h4OZ+oIMdYHlpyOaD1RVQpaLuE6n1TO7GJaxaMkOcc6BGHAtQ/bDEI471Ople7GzjFzZZ/ss//DoJm32/DiYH"};
+function serveDesktopUpdate(res) {
+  const file = path.join(__dirname, 'desktop', 'KickBlerp.exe');
+  const size = fs.statSync(file,{throwIfNoEntry:false})?.size;
+  if (size !== 249856) { res.writeHead(503); return res.end('Desktop update unavailable'); }
+  res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':size,
+    'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+  return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
+}
 
 function loadDotEnv(envPath) {
   if (!fs.existsSync(envPath)) return;
@@ -883,7 +892,8 @@ export async function createApp({
 
       // Public version metadata only. The desktop app never runs remote code.
       if (method === 'GET' && pathname === '/api/desktop/version') {
-        return sendJson(res, 200, { version: '2.0.3', download: 'https://kickblerp.onrender.com/downloads/KickBlerp-Setup.exe' });
+        res.setHeader('Cache-Control','no-store');
+        return sendJson(res, 200, desktopRelease);
       }
 
       // Healthcheck
@@ -939,8 +949,8 @@ export async function createApp({
         return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
       }
 
-      const clipEndpoint = /^\/api\/clips\/(pair|listen|saved)\/(01|02)$/.exec(pathname);
-      if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2]);
+      const clipEndpoint = /^\/api\/clips\/(pair|listen|saved|update)\/(01|02)$/.exec(pathname);
+      if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2],serveDesktopUpdate);
       const reqUser = await getAuthenticatedUser(req);
       if (/^\/downloads\/KickBlerp-(?:PC-0[12]\.zip|Agent-0[12]\.exe)$/i.test(pathname)) {
         return sendError(res,410,'Legacy downloads retired. Download KickBlerp Desktop from OBS Settings → Auto Clips.');
@@ -952,7 +962,7 @@ export async function createApp({
         const name = 'KickBlerp-Setup.exe';
         const file = path.join(__dirname, 'desktop', name);
         const size = fs.statSync(file,{throwIfNoEntry:false})?.size;
-        if (size !== 113522176) return sendError(res,503,'Desktop installer unavailable');
+        if (size !== 113536000) return sendError(res,503,'Desktop installer unavailable');
         res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':size,
           'Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'private, no-store',
           'X-Content-Type-Options':'nosniff'});
