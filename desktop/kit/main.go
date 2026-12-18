@@ -59,6 +59,21 @@ func archive(dest,url,expected string,required []string)error{
  return nil
 }
 func dependencies(dir string)error{
+ const ff="ffmpeg-9.1-essentials_build.zip"
+ const fh="b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
+ const rc="rclone-v1.76.1-windows-amd64.zip"
+ const rh="dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8"
+ for _,base:=range []string{"https://github.com/GyanD/codexffmpeg/releases/download/9.1/","https://www.gyan.dev/ffmpeg/builds/packages/"}{
+  if err:=archive(dir,base+ff,fh,[]string{"ffmpeg.exe","ffprobe.exe","LICENSE","README.txt"});err!=nil{fmt.Println("FFmpeg mirror:",err);continue}
+  for _,origin:=range []string{"https://downloads.rclone.org/v1.76.1/","https://github.com/rclone/rclone/releases/download/v1.76.1/"}{
+   if err:=archive(dir,origin+rc,rh,[]string{"rclone.exe"});err!=nil{fmt.Println("rclone mirror:",err);continue}
+   return os.WriteFile(filepath.Join(dir,"versions.txt"),[]byte("rclone v1.76.1 "+rh+"\nhttps://github.com/rclone/rclone/tree/v1.76.1\nFFmpeg Essentials 9.1 "+fh+"\nhttps://github.com/GyanD/codexffmpeg/releases/tag/9.1\nhttps://github.com/FFmpeg/FFmpeg/tree/n9.1\n"),0600)
+  }
+  break
+ }
+ return upstream(dir)
+}
+func upstream(dir string)error{
  const ff="https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
  digest,e:=small(ff+".sha256");if e!=nil{return e}
  hash:=regexp.MustCompile("(?i)[a-f0-9]{64}").FindString(digest)
