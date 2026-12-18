@@ -153,5 +153,6 @@ func main(){
  }
  err:=dependencies(dir)
  if err!=nil{fmt.Println("Using verified first-run download:",err)}
- for _,slot:=range []string{"01","02"}{build(slot,dir,err==nil)}
+ if e:=os.Remove("KickBlerp-PC-01.zip");e!=nil&&!os.IsNotExist(e){must(e)}
+ build("02",dir,err==nil)
 }

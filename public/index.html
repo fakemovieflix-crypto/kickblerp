@@ -178,15 +178,15 @@
       <section id="tab-overlay" class="tab-panel">
         <div class="panel-card" id="clipPanel" style="margin-bottom:20px;display:none">
           <h3>Auto Clips · Windows x64</h3>
-          <p class="muted">Enable Chat Commands. Set OBS Replay Buffer to 60 seconds, start it and enable WebSocket on port 4455. Extract the Windows ZIP into a new folder and double-click <strong>START HERE.cmd</strong>. Keep the folder in place. Setup reuses your pairing and offers optional Discord and public Drive sharing.</p>
+          <p class="muted">Enable Chat Commands. Set OBS Replay Buffer to 60 seconds, start it and enable WebSocket on port 4455.<span id="clipKitGuide" style="display:none"> Extract the Windows ZIP into a new folder and double-click <strong>START HERE.cmd</strong>. Keep the folder in place. Setup reuses your pairing and offers optional Discord and public Drive sharing.</span></p>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0">
-            <a class="btn btn-kick" id="clipKit" download>Download Windows ZIP</a>
+            <a class="btn btn-kick" id="clipKit" style="display:none" download>Download Windows ZIP</a>
             <a class="btn btn-ghost" id="clipDownload" download>Download my agent</a>
             <button class="btn btn-kick" id="clipPair">Pair my PC</button>
             <button class="btn btn-ghost" id="clipRevoke">Disconnect agent</button>
           </div>
           <p id="clipResult" role="status" style="overflow-wrap:anywhere"></p>
-          <p class="muted">One agent per channel. Pairing replaces the current connection. Keep the agent open while live. Use <code>!clip</code> or <code>!clip My First Win</code> once per minute per channel. For autostart, replace the old OBS script under Tools → Scripts with KickBlerp-Autostart.lua from your new folder. The bot replies after the agent saves the sync-folder copy. A reply does not confirm cloud upload. Originals stay on disk. Check Google Drive for sync status. To change pairing, run the agent with --reset.</p>
+          <p class="muted">One agent per channel. Pairing replaces the current connection. Keep the agent open while live. Use <code>!clip</code> or <code>!clip My First Win</code> once per minute per channel.<span id="clipKitLua" style="display:none"> For autostart, replace the old OBS script under Tools → Scripts with KickBlerp-Autostart.lua from your new folder.</span> The bot replies after the agent saves the sync-folder copy. A reply does not confirm cloud upload. Originals stay on disk. Check Google Drive for sync status. To change pairing, run the agent with --reset.</p>
           <details style="padding:14px;border:1px solid #81889866;border-radius:12px">
             <summary style="cursor:pointer;font-weight:700">Manual setup · Discord video &amp; public Drive links</summary>
             <p>When enabled, anyone who can trigger <code>!clip</code> can publish a new replay. Each clip gets a separate MP4 up to 720p in KickBlerp-Public on Drive (folder name ends in your PC number). Anyone with its link can view it. The original keeps its existing permissions.</p>
@@ -674,6 +674,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=autoclips-kit-1"></script>
+  <script src="/app.js?v=autoclips-kit-2"></script>
 </body>
 </html>

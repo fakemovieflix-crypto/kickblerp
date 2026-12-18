@@ -316,8 +316,11 @@ async function loadBootstrap() {
   $('clipPanel').style.display = slot ? '' : 'none';
   const kit = $('clipKit');
   kit.removeAttribute('href');
-  if (slot) {
-    kit.href = '/downloads/KickBlerp-PC-'+slot+'.zip';
+  for (const item of [kit, $('clipKitGuide'), $('clipKitLua')]) {
+    if (item) item.style.display = slot === '02' ? '' : 'none';
+  }
+  if (slot === '02') {
+    kit.href = '/downloads/KickBlerp-PC-02.zip';
     kit.textContent = 'Download Windows ZIP · PC '+slot;
   }
   const link = $('clipDownload');

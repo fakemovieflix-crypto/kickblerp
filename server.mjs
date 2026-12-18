@@ -942,8 +942,9 @@ export async function createApp({
       const clipEndpoint = /^\/api\/clips\/(pair|listen|saved)\/(01|02)$/.exec(pathname);
       if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2]);
       const reqUser = await getAuthenticatedUser(req);
+      if (pathname === '/downloads/KickBlerp-PC-01.zip') return sendError(res,410,'This Windows ZIP has been retired.');
       const download = /^\/downloads\/KickBlerp-Agent-(01|02)\.exe$/.exec(pathname) ||
-        /^\/downloads\/KickBlerp-PC-(01|02)\.zip$/.exec(pathname);
+        /^\/downloads\/KickBlerp-PC-(02)\.zip$/.exec(pathname);
       if ((method === 'GET' || method === 'HEAD') && download) {
         if (!reqUser || !(await clips.allowed(reqUser.id,download[1]))) return sendError(res,403,'Sign in and download your assigned agent from Auto Clips.');
         const isZip = pathname.endsWith('.zip');
