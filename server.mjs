@@ -883,7 +883,7 @@ export async function createApp({
 
       // Public version metadata only. The desktop app never runs remote code.
       if (method === 'GET' && pathname === '/api/desktop/version') {
-        return sendJson(res, 200, { version: '2.0.0', download: '' });
+        return sendJson(res, 200, { version: '2.0.0', download: 'https://kickblerp.onrender.com/downloads/KickBlerp-Setup.exe' });
       }
 
       // Healthcheck
@@ -942,17 +942,20 @@ export async function createApp({
       const clipEndpoint = /^\/api\/clips\/(pair|listen|saved)\/(01|02)$/.exec(pathname);
       if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2]);
       const reqUser = await getAuthenticatedUser(req);
-      if (pathname === '/downloads/KickBlerp-PC-01.zip') return sendError(res,410,'This Windows ZIP has been retired.');
-      const download = /^\/downloads\/KickBlerp-Agent-(01|02)\.exe$/.exec(pathname) ||
-        /^\/downloads\/KickBlerp-PC-(02)\.zip$/.exec(pathname);
-      if ((method === 'GET' || method === 'HEAD') && download) {
-        if (!reqUser || !(await clips.allowed(reqUser.id,download[1]))) return sendError(res,403,'Sign in and download your assigned agent from Auto Clips.');
-        const isZip = pathname.endsWith('.zip');
-        const name = isZip ? 'KickBlerp-PC-'+download[1]+'.zip' : 'KickBlerp-Agent-' + download[1] + '.exe';
+      if (/^\/downloads\/KickBlerp-(?:PC-0[12]\.zip|Agent-0[12]\.exe)$/i.test(pathname)) {
+        return sendError(res,410,'Legacy downloads retired. Download KickBlerp Desktop from OBS Settings → Auto Clips.');
+      }
+      if ((method === 'GET' || method === 'HEAD') && pathname === '/downloads/KickBlerp-Setup.exe') {
+        if (!reqUser || !['01','02'].includes(await db.clipSlot(reqUser.id))) {
+          return sendError(res,403,'Sign in with an assigned PC to download KickBlerp Desktop.');
+        }
+        const name = 'KickBlerp-Setup.exe';
         const file = path.join(__dirname, 'desktop', name);
-        if (!fs.existsSync(file)) return sendError(res,404,'Build unavailable');
-        res.writeHead(200,{'Content-Type':isZip?'application/zip':'application/octet-stream','Content-Length':fs.statSync(file).size,
-          'Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store'});
+        const size = fs.statSync(file,{throwIfNoEntry:false})?.size;
+        if (size !== 113119744) return sendError(res,503,'Desktop installer unavailable');
+        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':size,
+          'Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'private, no-store',
+          'X-Content-Type-Options':'nosniff'});
         if(method==='HEAD') return res.end();
         return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
       }

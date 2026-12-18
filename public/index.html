@@ -177,27 +177,24 @@
       </section>
       <section id="tab-overlay" class="tab-panel">
         <div class="panel-card" id="clipPanel" style="margin-bottom:20px;display:none">
-          <h3>Auto Clips · Windows x64</h3>
-          <p class="muted">Enable Chat Commands. Set OBS Replay Buffer to 60 seconds, start it and enable WebSocket on port 4455.<span id="clipKitGuide" style="display:none"> Extract the Windows ZIP into a new folder and double-click <strong>START HERE.cmd</strong>. Keep the folder in place. Setup reuses your pairing and offers optional Discord and public Drive sharing.</span></p>
+          <h3>Auto Clips · KickBlerp Desktop v2.0</h3>
+          <p class="muted">Windows x64 · 108 MB · Includes FFmpeg, FFprobe and rclone. Close the old console agent and remove its autostart script from OBS before pairing.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0">
-            <a class="btn btn-kick" id="clipKit" style="display:none" download>Download Windows ZIP</a>
-            <a class="btn btn-ghost" id="clipDownload" download>Download my agent</a>
-            <button class="btn btn-kick" id="clipPair">Pair my PC</button>
-            <button class="btn btn-ghost" id="clipRevoke">Disconnect agent</button>
+            <a class="btn btn-kick" id="clipDownload" download>Download KickBlerp Desktop v2.0</a>
+            <button class="btn btn-ghost" id="clipPair">Pair my PC</button>
+            <button class="btn btn-ghost" id="clipRevoke">Disconnect PC</button>
           </div>
           <p id="clipResult" role="status" style="overflow-wrap:anywhere"></p>
-          <p class="muted">One agent per channel. Pairing replaces the current connection. Keep the agent open while live. Use <code>!clip</code> or <code>!clip My First Win</code> once per minute per channel.<span id="clipKitLua" style="display:none"> For autostart, replace the old OBS script under Tools → Scripts with KickBlerp-Autostart.lua from your new folder.</span> The bot replies after the agent saves the sync-folder copy. A reply does not confirm cloud upload. Originals stay on disk. Check Google Drive for sync status. To change pairing, run the agent with --reset.</p>
+          <ol style="line-height:1.65">
+            <li>Run <strong>KickBlerp-Setup.exe</strong> and click Install and launch. This build is unsigned.</li>
+            <li>Enable Chat Commands here. In OBS, enable WebSocket on port 4455 and start Replay Buffer. In Desktop → Connections, enter the WebSocket password and test OBS.</li>
+            <li>Click Pair PC above. Select the matching PC number in Desktop and paste the private code within five minutes. Pairing replaces the previous connection.</li>
+          </ol>
+          <p class="muted">Keep Desktop open while live. Viewers can use <code>!clip</code> or <code>!clip My First Win</code>. A chat confirmation means the local clip was saved. Check the gallery for upload status.</p>
           <details style="padding:14px;border:1px solid #81889866;border-radius:12px">
-            <summary style="cursor:pointer;font-weight:700">Manual setup · Discord video &amp; public Drive links</summary>
-            <p>When enabled, anyone who can trigger <code>!clip</code> can publish a new replay. Each clip gets a separate MP4 up to 720p in KickBlerp-Public on Drive (folder name ends in your PC number). Anyone with its link can view it. The original keeps its existing permissions.</p>
-            <ol style="line-height:1.65">
-              <li>Close the old agent and replace it with the latest download above. Keep your existing pairing. First-time users should pair normally first.</li>
-              <li>Place <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener">ffmpeg.exe and ffprobe.exe</a> (with libx264) and <a href="https://rclone.org/downloads/" target="_blank" rel="noopener">rclone.exe</a> next to your agent or on PATH.</li>
-              <li>In Command Prompt in that folder, run <code>rclone config create kickblerp drive scope drive.file</code> once. Sign in to the Google account for clips. If you already have a remote named kickblerp, verify its account instead of replacing it.</li>
-              <li>In Discord, open your target channel settings → Integrations → Webhooks. Create a webhook and copy its URL. Give viewers access to the channel to play videos there.</li>
-              <li>Run <code>KickBlerp-Agent-01.exe --discord</code> (use 02 for PC 02). Paste the webhook only into the local hidden prompt. Windows encrypts it for your user account. Future launches use this setting automatically.</li>
-            </ol>
-            <p class="muted">Keep the agent running until delivery finishes. Conversion uses your PC and extra Drive space. Discord receives the MP4 after the public Drive upload. Check the agent window for errors. Close the agent and run it with <code>--discord-off</code> to stop sharing future clips. Existing posts and links remain until you remove them separately.</p>
+            <summary style="cursor:pointer;font-weight:700">Optional sharing and OBS startup</summary>
+            <p>In Connections, sign in to Google Drive or verify a Discord webhook. Enable uploads in Preferences. Anyone with a public Drive link can view the video. Discord viewers with channel access can play uploaded videos. Turning sharing off leaves previously shared clips in place.</p>
+            <p>Enable Follow OBS in Preferences to start Desktop in the Windows tray at sign-in and pause listening when OBS closes.</p>
           </details>
         </div>
         <div class="two-col">
@@ -674,6 +671,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=autoclips-kit-2"></script>
+  <script src="/app.js?v=desktop-v2-0"></script>
 </body>
 </html>

@@ -314,20 +314,10 @@ async function loadBootstrap() {
   if (state.me?.user?.id !== data.user?.id || state.me?.streamer?.id !== data.streamer?.id) $('clipResult').textContent='';
   const slot = data.clipSlot;
   $('clipPanel').style.display = slot ? '' : 'none';
-  const kit = $('clipKit');
-  kit.removeAttribute('href');
-  for (const item of [kit, $('clipKitGuide'), $('clipKitLua')]) {
-    if (item) item.style.display = slot === '02' ? '' : 'none';
-  }
-  if (slot === '02') {
-    kit.href = '/downloads/KickBlerp-PC-02.zip';
-    kit.textContent = 'Download Windows ZIP · PC '+slot;
-  }
   const link = $('clipDownload');
   link.removeAttribute('href');
   if (slot) {
-    link.href = '/downloads/KickBlerp-Agent-'+slot+'.exe';
-    link.textContent = 'Agent only · PC '+slot;
+    link.href = '/downloads/KickBlerp-Setup.exe';
     $('clipPair').textContent = 'Pair PC '+slot;
   }
   state.me = data;
@@ -2132,7 +2122,7 @@ async function clipManage(slot) {
   const st = state.me?.streamer;
   const out = $('clipResult');
   if (!st) return;
-  const label = slot ? 'Pair PC '+slot+' with ' : 'Disconnect agent from ';
+  const label = slot ? 'Pair PC '+slot+' with ' : 'Disconnect PC from ';
   if (!confirm(label + st.username + '?')) return;
   clearTimeout(clipHideTimer);
   out.textContent = 'Working…';
