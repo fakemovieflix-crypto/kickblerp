@@ -3,6 +3,7 @@ import (
  "bufio"
  "bytes"
  "crypto/sha256"
+ "context"
  "encoding/base64"
  "encoding/json"
  "errors"
@@ -114,9 +115,14 @@ func run()error{
  b,err:=os.ReadFile(file)
  if os.IsNotExist(err) && len(os.Args)>1 && strings.HasPrefix(os.Args[1],"--discord"){return errors.New("Pair this agent before configuring Discord")}
  if len(os.Args)>1&&os.Args[1]=="--reset"||os.IsNotExist(err){
- fmt.Print("Google Drive synced folder path (separate from OBS output): ")
+ fmt.Print("Private clip folder (Enter for Videos/KickBlerp Clips, or paste a Drive sync folder): ")
  line,_:=bufio.NewReader(os.Stdin).ReadString('\n')
  cfg.Folder=strings.Trim(strings.TrimSpace(line),"\"")
+ if cfg.Folder==""{
+   home,e:=os.UserHomeDir();if e!=nil{return e}
+   cfg.Folder=filepath.Join(home,"Videos","KickBlerp Clips")
+   if e=os.MkdirAll(cfg.Folder,0700);e!=nil{return e}
+ }
  if st,e:=os.Stat(cfg.Folder);e!=nil||!st.IsDir()||!filepath.IsAbs(cfg.Folder){return errors.New("Invalid folder")}
  fmt.Print("OBS WebSocket password (hidden): ")
  pw,e:=term.ReadPassword(int(os.Stdin.Fd()));fmt.Println();if e!=nil{return e};cfg.Password=string(pw)
@@ -133,9 +139,27 @@ func run()error{
  if err!=nil||len(b)==0{return errors.New("Cannot read settings")}
  raw,e:=protect(b,false);if e!=nil||json.Unmarshal(raw,&cfg)!=nil{return errors.New("Use --reset to pair again")}
  }
- if len(os.Args)>1 && (os.Args[1]=="--discord" || os.Args[1]=="--discord-off"){
+ setupSharing:=false
+ if len(os.Args)>1 && os.Args[1]=="--setup" && cfg.Discord=="" {
+   fmt.Print("Post new clips to Discord with public Google Drive links? [y/N] ")
+   answer,_:=bufio.NewReader(os.Stdin).ReadString('\n')
+   if strings.EqualFold(strings.TrimSpace(answer),"y"){
+     ctx,cancel:=context.WithTimeout(context.Background(),5*time.Minute)
+     defer cancel()
+     remotes,e:=command(ctx,"rclone","listremotes")
+     if e!=nil{return e}
+     exists:=false
+     for _,remote:=range strings.Fields(remotes){if remote=="kickblerp:"{exists=true}}
+     if !exists{
+       fmt.Println("Allow access in your browser to set up Google Drive for new clips.")
+       if _,e=command(ctx,"rclone","config","create","kickblerp","drive","scope","drive.file");e!=nil{return errors.New("Google setup failed. Retry START HERE or run rclone config manually")}
+     }else{fmt.Println("Using your existing kickblerp Google Drive remote.")}
+     setupSharing=true
+   }
+ }
+ if setupSharing || (len(os.Args)>1 && (os.Args[1]=="--discord" || os.Args[1]=="--discord-off")){
    cfg.Discord=""
-   if os.Args[1]=="--discord" {
+   if setupSharing || os.Args[1]=="--discord" {
      if err=checkTools();err!=nil{return err}
      fmt.Println("New !clip videos for",cfg.Channel,"will be public to anyone with the link and posted to Discord. No past clips will be shared.")
      fmt.Print("Paste Discord webhook to enable sharing (hidden, Enter to cancel): ")
@@ -182,7 +206,7 @@ func run()error{
  go func(p,title,job string){
    var copied string
    if err:=copyClip(p,title,&copied);err!=nil{fmt.Println(err);return}
-   fmt.Println("Copied to sync folder. Check Drive for upload status.")
+   fmt.Println("Private copy saved:",copied)
    if cfg.Discord!="" {
      select{case queue<-publishJob{copied,title}:fmt.Println("Queued public video. Keep agent open until delivered.")
      default:fmt.Println("Sharing queue full. Original retained.")}

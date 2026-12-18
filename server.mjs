@@ -937,13 +937,15 @@ export async function createApp({
       const clipEndpoint = /^\/api\/clips\/(pair|listen|saved)\/(01|02)$/.exec(pathname);
       if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2]);
       const reqUser = await getAuthenticatedUser(req);
-      const download = /^\/downloads\/KickBlerp-Agent-(01|02)\.exe$/.exec(pathname);
+      const download = /^\/downloads\/KickBlerp-Agent-(01|02)\.exe$/.exec(pathname) ||
+        /^\/downloads\/KickBlerp-PC-(01|02)\.zip$/.exec(pathname);
       if ((method === 'GET' || method === 'HEAD') && download) {
         if (!reqUser || !(await clips.allowed(reqUser.id,download[1]))) return sendError(res,403,'Sign in and download your assigned agent from Auto Clips.');
-        const name = 'KickBlerp-Agent-' + download[1] + '.exe';
+        const isZip = pathname.endsWith('.zip');
+        const name = isZip ? 'KickBlerp-PC-'+download[1]+'.zip' : 'KickBlerp-Agent-' + download[1] + '.exe';
         const file = path.join(__dirname, 'desktop', name);
         if (!fs.existsSync(file)) return sendError(res,404,'Build unavailable');
-        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':fs.statSync(file).size,
+        res.writeHead(200,{'Content-Type':isZip?'application/zip':'application/octet-stream','Content-Length':fs.statSync(file).size,
           'Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store'});
         if(method==='HEAD') return res.end();
         return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);

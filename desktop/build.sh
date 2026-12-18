@@ -35,3 +35,8 @@ for(const pc of ['01','02']){
  console.log('Verified Windows x64 PC '+pc+' bytes '+b.length)
 }
 JS
+
+go build -buildvcs=false -trimpath -ldflags="-s -w" -o Get-Tools.exe ./kit/main.go
+unset GOOS GOARCH
+go run ./kit/main.go
+ls -lh KickBlerp-PC-*.zip
