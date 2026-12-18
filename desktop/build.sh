@@ -20,11 +20,18 @@ node --check ../public/board.js
 node --check ../public/overlay.js
 node --test ../test/clips.test.mjs ../test/sound-global.test.mjs ../test/effects.test.mjs ../test/media-cleanup.test.mjs
 go test names.go names_test.go share.go share_test.go
+# Render the connected dashboard logo and compile it into both Windows agents.
+icons=$(mktemp -d)
+trap 'rm -rf "$icons"; rm -f kickblerp_windows_amd64.syso' EXIT
+npm install --prefix "$icons" --no-audit --no-fund --ignore-scripts --include=optional @resvg/resvg-js@2.6.2
+node icon.cjs "$icons"
+go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico "$icons/agent.ico" -o kickblerp_windows_amd64.syso
 export GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=auto
 go version
 for slot in 01 02; do
   out="KickBlerp-Agent-$slot.exe"
   go build -mod=mod -buildvcs=false -trimpath -ldflags="-s -w -X main.slot=$slot" -o "$out" .
+  node icon.cjs "$icons" "$out"
   sha256sum "$out"
 done
 node --input-type=module <<'JS'
