@@ -881,6 +881,11 @@ export async function createApp({
       res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
       if (production) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 
+      // Public version metadata only. The desktop app never runs remote code.
+      if (method === 'GET' && pathname === '/api/desktop/version') {
+        return sendJson(res, 200, { version: '2.0.0', download: '' });
+      }
+
       // Healthcheck
       if (method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, {
