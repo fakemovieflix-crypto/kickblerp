@@ -20,7 +20,7 @@ import (
 )
 var slot string
 const site="https://kickblerp.onrender.com/api/clips/"
-type config struct { Token, Password, Folder, Channel string }
+type config struct { Token, Password, Folder, Channel, Discord string }
 var cfg config
 var client=&http.Client{Timeout:35*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}
 func protect(b []byte, encrypt bool) ([]byte,error) {
@@ -87,7 +87,7 @@ func obs(save bool)(string,error){
  if !filepath.IsAbs(path)||strings.HasPrefix(path,"\\\\"){return "",errors.New("Expected local replay file")}
  return path,nil
 }
-func copyClip(path,title string) error{
+func copyClip(path,title string, copied *string) error{
  ext:=strings.ToLower(filepath.Ext(path))
  switch ext{case ".mp4",".mkv",".mov",".flv",".ts",".webm":default:return errors.New("Unexpected video format")}
  src,err:=os.Open(path);if err!=nil{return err};defer src.Close()
@@ -100,7 +100,8 @@ func copyClip(path,title string) error{
  defer os.Remove(name)
  n,err:=io.Copy(dst,src);closed:=dst.Close()
  if err!=nil||closed!=nil||n!=info.Size(){return errors.New("Copy failed - original retained")}
- return os.Rename(name,strings.TrimSuffix(name,".partial")+ext)
+ *copied=strings.TrimSuffix(name,".partial")+ext
+ return os.Rename(name,*copied)
 }
 func run()error{
  fmt.Println("KickBlerp PC",slot," | Close window to stop. Pair again with --reset")
@@ -111,6 +112,7 @@ func run()error{
  if err=os.MkdirAll(dir,0700);err!=nil{return err}
  file:=filepath.Join(dir,"agent.dat")
  b,err:=os.ReadFile(file)
+ if os.IsNotExist(err) && len(os.Args)>1 && strings.HasPrefix(os.Args[1],"--discord"){return errors.New("Pair this agent before configuring Discord")}
  if len(os.Args)>1&&os.Args[1]=="--reset"||os.IsNotExist(err){
  fmt.Print("Google Drive synced folder path (separate from OBS output): ")
  line,_:=bufio.NewReader(os.Stdin).ReadString('\n')
@@ -131,6 +133,38 @@ func run()error{
  if err!=nil||len(b)==0{return errors.New("Cannot read settings")}
  raw,e:=protect(b,false);if e!=nil||json.Unmarshal(raw,&cfg)!=nil{return errors.New("Use --reset to pair again")}
  }
+ if len(os.Args)>1 && (os.Args[1]=="--discord" || os.Args[1]=="--discord-off"){
+   cfg.Discord=""
+   if os.Args[1]=="--discord" {
+     if err=checkTools();err!=nil{return err}
+     fmt.Println("New !clip videos for",cfg.Channel,"will be public to anyone with the link and posted to Discord. No past clips will be shared.")
+     fmt.Print("Paste Discord webhook to enable sharing (hidden, Enter to cancel): ")
+     secret,e:=term.ReadPassword(int(os.Stdin.Fd()))
+     if e!=nil{return errors.New("Could not read webhook")}
+     if len(secret)==0{return nil}
+     cfg.Discord=strings.TrimSpace(string(secret))
+     if !webhookPattern.MatchString(cfg.Discord){return errors.New("Use a discord.com channel webhook URL. Settings unchanged")}
+   }
+   raw,e:=json.Marshal(cfg);if e!=nil{return e}
+   enc,e:=protect(raw,true);if e!=nil{return e}
+   tmp,e:=os.CreateTemp(dir,"discord-*.tmp");if e!=nil{return e}
+   defer os.Remove(tmp.Name())
+   _,e=tmp.Write(enc);closed:=tmp.Close()
+   if e!=nil||closed!=nil{return errors.New("Could not write settings")}
+   if e=os.Rename(tmp.Name(),file);e!=nil{return e}
+ }
+ type publishJob struct{file,title string}
+ queue:=make(chan publishJob,8)
+ if cfg.Discord!=""{
+   if e:=checkTools();e!=nil{cfg.Discord="";fmt.Println("Sharing unavailable:",e)}else{
+     fmt.Println("Public Drive and Discord sharing ON. Keep the agent open until uploads finish.")
+     go func(){
+       for item:=range queue{
+         if e:=publishClip(cfg.Discord,item.file,item.title,slot);e!=nil{fmt.Println("Sharing failed:",e)}else{fmt.Println("Public Drive link and MP4 delivered to Discord.")}
+       }
+     }()
+   }
+ }else{fmt.Println("Discord sharing off. Use --discord to enable.")}
  fmt.Println("Channel:",cfg.Channel,"| Sync folder:",cfg.Folder)
  fmt.Println("Keep OBS Replay Buffer at 60s. Stream must be live. Original files retained.")
  var last time.Time
@@ -146,8 +180,13 @@ func run()error{
  last=time.Now()
  fmt.Println("Replay saved:",path)
  go func(p,title,job string){
-   if err:=copyClip(p,title);err!=nil{fmt.Println(err);return}
+   var copied string
+   if err:=copyClip(p,title,&copied);err!=nil{fmt.Println(err);return}
    fmt.Println("Copied to sync folder. Check Drive for upload status.")
+   if cfg.Discord!="" {
+     select{case queue<-publishJob{copied,title}:fmt.Println("Queued public video. Keep agent open until delivered.")
+     default:fmt.Println("Sharing queue full. Original retained.")}
+   }
    if job=="" {return}
    result,err:=api("saved",cfg.Token,job)
    if err!=nil {fmt.Println("Clip saved. Chat confirmation unavailable:",err);return}

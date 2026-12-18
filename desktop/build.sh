@@ -19,7 +19,7 @@ node --check ../public/app.js
 node --check ../public/board.js
 node --check ../public/overlay.js
 node --test ../test/clips.test.mjs ../test/sound-global.test.mjs ../test/effects.test.mjs ../test/media-cleanup.test.mjs
-go test names.go names_test.go
+go test names.go names_test.go share.go share_test.go
 export GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=auto
 go version
 for slot in 01 02; do
