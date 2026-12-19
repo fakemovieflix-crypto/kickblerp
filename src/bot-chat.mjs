@@ -64,26 +64,6 @@ export function isBotTaunt(content){
  const text=messageText(content).normalize('NFKC').replace(/\s+/g,' ');
  return text.length<=500&&addressed.test(text);
 }
-const hinglishLines=[
- 'Roast mil gaya, par comeback ke liye thoda better material lao. 🤖',
- 'Bot se panga? Bhai, gameplay pe focus karo. GG! 😄',
- 'Mere error log mein likha hai: drama zyada, gameplay kam.',
- 'Trash talk ka software update pending hai, lagta hai. 😄',
- 'Bhai, meri feelings ka module offline hai. Nice try! 🤖',
- 'Nice try! Ye roast recycle bin mein chala gaya. 😎',
-];
-const englishLines=[
- 'Roast received. Bring some better material next time. 🤖',
- 'Arguing with a bot? Bold strategy. GG! 😄',
- 'My error log says: too much drama, not enough gameplay.',
- 'That trash-talk software needs an update. 😄',
- 'Nice try! My feelings module is offline. 🤖',
- 'That roast just went straight to the recycle bin. 😎',
-];
-export function comebackLanguage(content){
- const text=messageText(content).normalize('NFKC').toLowerCase();
- return /[\u0900-\u097f]/u.test(text)||/\b(?:tu|tum|tera|teri|tere|bhai|chala|chal|ja|nikal|bhaag|yha|yaha|yahaan|yahan|saale|dafa|hatt|yaar|hai|hain|kar|karo|kya|kyu|kyun|mat|mein|mera|bakwa[as]+s|bakwas|bekaar|bekar|pagal|chup|chutiy[a-z]*|bhosdike|bhosdi[kw]ale|madarchod|behenchod|gandu)\b/i.test(text)?'hinglish':'english';
-}
 // Only explicit, common hostile phrases; never infer intent from general chat.
 const smartTaunts=/^(?:(?:you(?: are|'re)|ur|u r|tu|tum)\s+(?:so\s+)?(?:stupid|dumb|useless|idiot|noob|trash|pagal|bekaar|bekar|chutiya|gandu)|(?:this|your|the)\s+(?:gameplay|stream|game)\s+(?:is\s+)?(?:trash|sucks|garbage|terrible)|(?:kya|kitna|kitni)\s+(?:bakwa[as]+s|bakwas|bekaar|bekar)\s+(?:gameplay|stream|game)|(?:shut up|fuck off|fuck you|get lost|chup kar|chal nikal|chutiya|madarchod|behenchod|bhosdike|gandu|saale|idiot|stupid))(?=$|[\s.!?,:])/i;
 export function isSmartTaunt(content){
@@ -112,41 +92,4 @@ export function prepareManualChat(body){
  const content=target?'@'+target+' '+message:message.startsWith('!')?'🤖 '+message:message;
  if([...message].length>500||[...content].length>500||Buffer.byteLength(content,'utf8')>2048)throw Error('Message including tag must be at most 500 characters.');
  return {target,content};
-}
-const smartLines={
- english:['Chat has entered comedy mode. Keep it friendly! 😄','The drama meter is full. Back to the game! 🤖','GG, chat. Let’s keep the jokes light. 😎','Roast radar beeped. Friendly banter only, please!'],
- hinglish:['Chat ka drama meter full! Chalo game pe wapas. 😄','Roast radar baj gaya. Masti karo, personal mat ho. 🤖','Bhai, comedy mode ON, dushmani mode OFF. 😎','Chat mein jokes chalte hain, bas friendly rakho.'],
-};
-export function createBotComebacks(now=Date.now,random=Math.random){
- const channels=new Map(), viewers=new Map(), cap=256;
- const indexes={english:0,hinglish:0,smartEnglish:0,smartHinglish:0};
- function prune(map,t){for(const [k,v] of map)if(v<=t)map.delete(k)}
- function take(streamer,payload,personality){
-  if(chatPreference(payload?.content))return null;
-  const direct=Boolean(streamer.bot_roast_enabled)&&isBotTaunt(payload?.content);
-  const smart=!direct&&Boolean(streamer.bot_smart_roast_enabled)&&isSmartTaunt(payload?.content);
-  if(!direct&&!smart)return null;
-  const sender=payload?.sender;
-  if(!sender||sender.is_bot===true||!idPattern.test(String(payload?.message_id||'')))return null;
-  const viewer=sender.user_id!=null&&String(sender.user_id)!=='0'?String(sender.user_id):null;
-  const username=viewerName(sender.username);
-  if(!viewer||!username||/^kickblerprfx$/i.test(username))return null;
-  const channel=channelKey(streamer),key=channel+':'+viewer,t=now();
-  prune(channels,t);prune(viewers,t);
-  if(channels.has(channel)||viewers.has(key)||channels.size>=cap||viewers.size>=cap)return null;
-  if(smart&&random()>=0.20)return null;
-  // Shared limits prevent the two modes from stacking responses.
-  channels.set(channel,t+(smart?180_000:90_000));
-  viewers.set(key,t+10*60_000);
-  const language=comebackLanguage(payload.content),lines=language==='hinglish'?hinglishLines:englishLines;
-  const styles={
-   friendly:{english:['Let’s keep the chat friendly. GG! 😄'],hinglish:['Chalo dosto, masti karo aur friendly raho. 😄']},
-   sarcastic:{english:['Ah yes, the drama patch has arrived. Back to gaming!'],hinglish:['Accha ji, drama update aa gaya. Chalo game pe wapas.']},
-   savage:{english:['Drama meter maxed out. Gameplay is the real challenge. 😎'],hinglish:['Drama meter full, ab gameplay ki baari. 😎']},
-  };
-  const choices=styles[personality]?.[language]||(smart?smartLines[language]:lines);
-  const index=smart?(language==='hinglish'?'smartHinglish':'smartEnglish'):language;
-  return {content:(smart?'@'+username+' ':'')+choices[indexes[index]++%choices.length]+' · !botoptout to stop replies',reply:payload.message_id,viewer,username};
- }
- return {take};
 }

@@ -80,15 +80,6 @@
     #kb-fun-director[data-effect="fake-lag"] .kb-fun-effect-title{font-size:clamp(24px,5vw,95px);font-weight:800}
     #kb-fun-director[data-effect="fake-lag"] .kb-fun-spinner{display:block;margin:0 auto 3vh;width:clamp(30px,7vw,90px);aspect-ratio:1;border:7px solid #ffffff28;border-top-color:#53fc18;border-radius:50%;animation:kb-fun-spin 1.3s linear infinite}
     @keyframes kb-fun-spin{to{transform:rotate(360deg)}}
-    #kb-fun-vip{z-index:20;left:3vw;top:4vh;display:flex;align-items:center;gap:1em;min-width:16em;max-width:46vw;padding:1em 1.35em;background:#171922f2;border:2px solid #ffc85b;border-radius:3em;box-shadow:0 8px 20px #0005;font-size:clamp(10px,1.4vw,24px);animation:kb-fun-slide .4s ease-out both}
-    #kb-fun-vip strong,#kb-fun-vip span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    #kb-fun-vip strong{font-size:1.45em;color:#ffdc83}#kb-fun-vip span{font-size:.8em;letter-spacing:.12em}
-    .kb-fun-crown{font-size:2.15em;color:#ffdc83;flex:none}
-    @keyframes kb-fun-slide{from{opacity:0;transform:translateX(-12%)}to{opacity:1;transform:translateX(0)}}
-    #kb-fun-hype{z-index:19;right:3vw;top:4vh;width:min(24vw,340px);padding:.75em 1em;background:#171922eb;border:1px solid #53fc1880;border-radius:.75em;font-size:clamp(10px,1.25vw,20px)}
-    .kb-fun-hype-header{display:flex;justify-content:space-between;gap:.5em;font-weight:800;letter-spacing:.06em;color:#b6fba2}
-    .kb-fun-track{height:.45em;background:#ffffff25;border-radius:99px;overflow:hidden;margin-top:.6em}
-    #kb-fun-fill{height:100%;width:100%;display:block;background:#53fc18;transform:scaleX(0);transform-origin:left;transition:transform .3s ease-out}
     @media(prefers-reduced-motion:reduce){.kb-fun *,.kb-fun::before,.kb-fun::after,.kb-fun{animation:none!important;transition:none!important}}
     /* Slot positions (default bottom-left, top-center for meme-banner, ?pos=... override) */
     .rd-slot {
@@ -364,8 +355,6 @@
   </div>
   <div id="kb-cinematic" hidden aria-hidden="true"></div>
   <div id="kb-fun-director" class="kb-fun" hidden aria-hidden="true"><div class="kb-fun-effect-inner"><i class="kb-fun-spinner"></i><strong id="kb-fun-effect-title" class="kb-fun-effect-title"></strong><span id="kb-fun-effect-caption" class="kb-fun-effect-caption"></span></div></div>
-  <div id="kb-fun-vip" class="kb-fun" hidden aria-hidden="true"><div class="kb-fun-crown">★</div><div style="min-width:0"><span>VIP ENTRY</span><strong id="kb-fun-vip-name"></strong></div></div>
-  <div id="kb-fun-hype" class="kb-fun" hidden aria-hidden="true"><div class="kb-fun-hype-header"><span>CHAT HYPE</span><span id="kb-fun-hype-value">0%</span></div><div class="kb-fun-track"><i id="kb-fun-fill"></i></div></div>
   <div id="kb-hijack" hidden aria-hidden="true"><div class="kb-hijack-content"><strong class="kb-hijack-title">STREAM<br>HIJACKED</strong><span class="kb-hijack-sub">SIGNAL INTERRUPTED</span></div></div>
   <button id="unlockBtn" class="unlock-pill">Click to Enable Browser Audio</button>
   <script src="/social.js"></script>

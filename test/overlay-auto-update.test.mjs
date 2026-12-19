@@ -110,8 +110,6 @@ test('fun effects are dormant, time-limited, stoppable and ignore preview source
  e.fun({type:'siren',duration:8000});assert.equal(e.el('kb-fun-director').hidden,false);
  e.advance(7999);assert.equal(e.el('kb-fun-director').hidden,false);e.advance(1);assert.equal(e.el('kb-fun-director').hidden,true);
  e.fun({type:'cinematic',duration:20000});e.fun({type:'stop'});assert.equal(e.el('kb-fun-director').hidden,true);
- e.fun({type:'vip',name:'Viewer123',duration:5500});assert.equal(e.el('kb-fun-vip').hidden,false);e.advance(5500);assert.equal(e.el('kb-fun-vip').hidden,true);
- e.fun({type:'hype',value:55,duration:15000});assert.equal(e.el('kb-fun-hype').hidden,false);e.advance(15000);assert.equal(e.el('kb-fun-hype').hidden,true);
  preview.fun({type:'siren',duration:8000});assert.equal(preview.el('kb-fun-director').hidden,true);
 });
 

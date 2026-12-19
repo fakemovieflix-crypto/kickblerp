@@ -776,27 +776,17 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     },cfg.minutes*60000);
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stopEngagement();cancelSeries()}});
-  const funDirector=document.getElementById('kb-fun-director'),funVip=document.getElementById('kb-fun-vip'),funHype=document.getElementById('kb-fun-hype');
-  const funTimers={director:null,vip:null,hype:null};
+  const funDirector=document.getElementById('kb-fun-director');
+  const funTimers={director:null};
   function hideFun(key,el){clearTimeout(funTimers[key]);funTimers[key]=null;if(el)el.hidden=true}
   function showFun(key,el,duration){if(!el)return;clearTimeout(funTimers[key]);el.hidden=false;funTimers[key]=setTimeout(()=>hideFun(key,el),duration)}
-  function stopFun(){hideFun('director',funDirector);hideFun('vip',funVip);hideFun('hype',funHype)}
+  function stopFun(){hideFun('director',funDirector)}
   function funEvent(data){
     if(isPreview||!data||typeof data.type!=='string')return;
     if(data.type==='stop-all'){stopFun();return}
     if(data.type==='stop'){hideFun('director',funDirector);return}
     if(document.hidden)return;
     const duration=Math.max(1000,Math.min(Number(data.duration)||5000,30000));
-    if(data.type==='vip'&&funVip&&typeof data.name==='string'&&/^[a-z0-9_-]{1,40}$/i.test(data.name)){
-      document.getElementById('kb-fun-vip-name').textContent=data.name;
-      showFun('vip',funVip,duration);return;
-    }
-    if(data.type==='hype'&&funHype&&Number.isFinite(data.value)){
-      const value=Math.max(0,Math.min(100,Math.round(data.value)));
-      document.getElementById('kb-fun-hype-value').textContent=value+'%';
-      document.getElementById('kb-fun-fill').style.transform='scaleX('+value/100+')';
-      showFun('hype',funHype,duration);return;
-    }
     if(funDirector&&['siren','cinematic','fake-lag'].includes(data.type)){
       funDirector.setAttribute('data-effect',data.type);
       document.getElementById('kb-fun-effect-title').textContent=data.type==='siren'?'SIREN':data.type==='fake-lag'?'BUFFERING…':'';
@@ -814,7 +804,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     return isPlaying || queue.length>0 || activeVoices.length>0 ||
       [cardS,cardG,fsBox].some(el=>el?.classList.contains('rd-show')) ||
       engagementRunning || engagementQueue.length>0 || Boolean(pendingPromo) ||
-      busyUntil>Date.now() || hijacked || funTimers.director!==null || funTimers.vip!==null;
+      busyUntil>Date.now() || hijacked || funTimers.director!==null;
   }
   function checkOverlayUpdate() {
     updateTimer=null;

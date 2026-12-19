@@ -1,17 +1,15 @@
 (() => {
- let current='',session=0,ready=false,saving=false,dirty=false,canSend=false,rows=[],offset=0,fetching=false,roastSaving=false,roastEnabled=false,smartEnabled=false,manualSending=false;
+ let current='',session=0,ready=false,saving=false,dirty=false,canSend=false,rows=[],offset=0,fetching=false,manualSending=false;
  const active=()=>$('tab-bot').classList.contains('active');
  const status=(message,error=false)=>{$('botMessage').textContent=message;$('botMessage').style.color=error?'#ffb8b8':''};
  function buttons(){
-   $('botRoast').disabled=!ready||saving||roastSaving||(!canSend&&!roastEnabled);
-   $('botSmart').disabled=!ready||saving||roastSaving||(!canSend&&!smartEnabled);
    const target=$('botManualTarget').value.trim().replace(/^@/,'');
    const message=$('botManualText').value.trim(),count=[...message].length+(target?target.length+2:message.startsWith('!')?2:0);
    $('botManualCount').textContent=count+' / 500';
    $('botManualSend').disabled=!ready||!canSend||manualSending||!message||count>500;
    $('botManualTarget').disabled=$('botManualText').disabled=manualSending||!ready||!canSend;
    $('botAdd').disabled=!ready||saving||rows.length>=5;
-   $('botSave').disabled=!ready||saving||roastSaving||!dirty;
+   $('botSave').disabled=!ready||saving||!dirty;
    for(const row of rows)for(const el of row.el.querySelectorAll('input,textarea,button'))el.disabled=saving||(!canSend&&el===row.enabled&&!row.enabled.checked);
  }
  function changed(){dirty=true;buttons();status('Unsaved changes. Save timers to apply.')}
@@ -40,39 +38,23 @@
    }
  }
  function apply(data,replace){
-   if(!roastSaving){roastEnabled=data.roastEnabled===true;smartEnabled=data.smartEnabled===true;$('botRoast').checked=roastEnabled;$('botSmart').checked=smartEnabled}
    canSend=data.canSend;offset=data.serverNow-Date.now();connection();
    if(replace){rows=[];$('botTimers').replaceChildren();data.timers.forEach(makeRow)}
    else for(const row of rows){const t=data.timers.find(t=>t.id===row.id);if(t)row.saved=t}
    displayTimes();buttons();
  }
  async function load(){
-   if(!active()||!state.me?.user||fetching||saving||roastSaving)return;
+   if(!active()||!state.me?.user||fetching||saving)return;
    const id=String(state.me.streamer.id);
    if(current!==id){current=id;session++;ready=false;dirty=false;rows=[];$('botTimers').replaceChildren();buttons();}
    const token=session;fetching=true;
    try{
      const data=await api('/api/bot-timers');
-     if(token!==session||saving||roastSaving||String(data.streamerId)!==current)return;
+     if(token!==session||saving||String(data.streamerId)!==current)return;
      apply(data,!ready||!dirty);ready=true;buttons();
    }catch(e){if(token===session)status(e.message,true)}
    finally{fetching=false}
  }
- async function toggleRoast(mode){
-   if(!ready||roastSaving||saving)return;
-   const smart=mode==='smart',box=$(smart?'botSmart':'botRoast'),info=$(smart?'botSmartMessage':'botRoastMessage');
-   const enabled=box.checked,token=session;
-   roastSaving=true;buttons();info.textContent='Saving…';
-   try{
-     const data=await api('/api/bot-comebacks',{method:'POST',body:JSON.stringify({streamerId:current,enabled,mode})});
-     if(token!==session||String(data.streamerId)!==current)return;
-     roastEnabled=data.roastEnabled===true;smartEnabled=data.smartEnabled===true;
-     info.textContent=(smart?'Smart roast mode':'Tag-only roast mode')+(enabled?' enabled.':' disabled.');
-   }catch(e){if(token===session)info.textContent=e.message}
-   finally{if(token===session){roastSaving=false;$('botRoast').checked=roastEnabled;$('botSmart').checked=smartEnabled;buttons()}}
- }
- $('botRoast').onchange=()=>toggleRoast('tag');
- $('botSmart').onchange=()=>toggleRoast('smart');
  $('botManualTarget').oninput=$('botManualText').oninput=buttons;
  $('botManualSend').onclick=async()=>{
    if(!ready||!canSend||manualSending)return;
@@ -105,7 +87,7 @@
  window.botChannel=()=>{
    $('botNav').style.display=state.me?.user?'':'none';
    if(current!==String(state.me?.streamer?.id)||!state.me?.user){
-     session++;current='';ready=false;dirty=false;saving=false;roastSaving=false;roastEnabled=false;smartEnabled=false;manualSending=false;$('botRoast').checked=$('botSmart').checked=false;$('botRoastMessage').textContent=$('botSmartMessage').textContent=$('botManualStatus').textContent='';$('botManualTarget').value=$('botManualText').value='';rows=[];$('botTimers').replaceChildren();buttons();status('');load();
+     session++;current='';ready=false;dirty=false;saving=false;manualSending=false;$('botManualStatus').textContent='';$('botManualTarget').value=$('botManualText').value='';rows=[];$('botTimers').replaceChildren();buttons();status('');load();
    }
  };
  $('botNav').addEventListener('click',load);

@@ -552,12 +552,6 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
         WHERE id = ? AND user_id = ? AND kick_token_version = ?`, [streamer.id, userId, streamer.kick_token_version]);
       return result.rowsAffected === 1;
     },
-    async setStreamFunConfig(streamerId, config) {
-      await run('UPDATE streamers SET stream_fun_config=? WHERE id=?',[JSON.stringify(config),streamerId]);
-    },
-    async setBotRoast(streamerId, enabled, smart=false) {
-      await run('UPDATE streamers SET '+(smart?'bot_smart_roast_enabled':'bot_roast_enabled')+' = ? WHERE id = ?', [enabled ? 1 : 0, streamerId]);
-    },
     async setBotChatPreference(viewerId, username, optout) {
       if(optout) await run('INSERT INTO bot_chat_optouts(viewer_id,username) VALUES(?,?) ON CONFLICT(viewer_id) DO UPDATE SET username=excluded.username',[String(viewerId),username.toLowerCase()]);
       else await run('DELETE FROM bot_chat_optouts WHERE viewer_id=?',[String(viewerId)]);

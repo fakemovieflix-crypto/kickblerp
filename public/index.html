@@ -241,16 +241,6 @@
           <p role="status" id="botMessage"></p>
         </div>
         <div class="panel-card">
-          <div class="socialHero"><div><h3>Bot roast mode</h3><p class="muted">Tag @KickBlerpRFx with a taunt for a playful comeback in English or Hinglish. Untagged chat is ignored.</p></div><label class="socialCheck"><input id="botRoast" type="checkbox" disabled> Enabled</label></div>
-          <p class="muted">One reply per channel every 90 seconds, and per viewer every 10 minutes. No AI, profanity or repeated arguments.</p>
-          <p role="status" id="botRoastMessage"></p>
-        </div>
-        <div class="panel-card">
-          <div class="socialHero"><div><h3>Smart Roast Mode</h3><p class="muted">Occasionally tag a viewer who uses recognized hostile phrases, with friendly English or Hinglish banter.</p></div><label class="socialCheck"><input id="botSmart" type="checkbox" disabled> Enabled</label></div>
-          <p class="muted">20% chance on matching messages; at most one reply every 3 minutes per channel. Both roast modes share a 10-minute viewer cooldown. Viewers can use !botoptout or !botoptin.</p>
-          <p role="status" id="botSmartMessage"></p>
-        </div>
-        <div class="panel-card">
           <div class="socialHero"><div><h3>Send a chat message</h3><p class="muted">Send as your Kick bot in the selected channel.</p></div></div>
           <div class="bot-timer-row">
             <label>Tag viewer (optional)<input id="botManualTarget" type="text" maxlength="41" placeholder="@ViewerName" autocomplete="off"></label>
@@ -271,26 +261,6 @@
           </div>
           <p class="muted">Visual-only effects in your existing OBS browser source. Effects stop automatically; no flashing or added audio.</p>
           <p role="status" id="funEffectStatus"></p>
-        </div>
-        <div class="panel-card">
-          <div class="socialHero"><div><h3>Stream engagement</h3><p class="muted">Customize your selected channel.</p></div><button class="btn btn-kick" id="funSave" disabled>Save settings</button></div>
-          <div class="bot-timer-row" style="margin-top:14px">
-            <label class="socialCheck"><input type="checkbox" id="funVip" disabled> VIP Entry</label>
-            <label>VIP Kick usernames <textarea id="funVipList" rows="3" maxlength="1000" disabled placeholder="One username per line, up to 20"></textarea></label>
-            <p class="muted">Gold welcome card when a selected viewer chats, at most once every 30 minutes per viewer.</p>
-          </div>
-          <div class="bot-timer-row" style="margin-top:14px">
-            <label class="socialCheck"><input type="checkbox" id="funHype" disabled> Hype Meter</label>
-            <p class="muted">Shows activity on the top right of OBS, updates at most every 5 seconds and hides after 15 seconds of inactivity.</p>
-          </div>
-          <div class="bot-timer-row" style="margin-top:14px">
-            <label class="socialCheck"><input type="checkbox" id="funFortune" disabled> Daily Fortune · !fortune</label>
-            <label class="socialCheck"><input type="checkbox" id="funTrivia" disabled> Stream Trivia · !trivia / !answer A, B, C</label>
-            <p class="muted">One active quiz at a time (45 seconds), with a limited number of chat replies.</p>
-            <label>Bot personality <select id="funPersonality" disabled><option value="funny">Funny (default)</option><option value="friendly">Friendly</option><option value="sarcastic">Sarcastic</option><option value="savage">Savage · playful</option></select></label>
-            <p class="muted">Changes the tone of bot comebacks, fortunes and trivia, without aggressive replies.</p>
-          </div>
-          <p role="status" id="funSaveStatus"></p>
         </div>
       </section>
       <section id="tab-overlay" class="tab-panel">
@@ -829,8 +799,8 @@
   <script src="/social.js?v=9"></script>
   <script src="/app.js?v=stream-fun-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
-  <script src="/bot-dashboard.js?v=3"></script>
-  <script src="/fun-dashboard.js?v=1"></script>
+  <script src="/bot-dashboard.js?v=4"></script>
+  <script src="/fun-dashboard.js?v=2"></script>
   <script src="/engagement-dashboard.js?v=3"></script>
   <script src="/hijack-dashboard.js?v=2"></script>
   <script src="/reward-sizes.js?v=1"></script>
