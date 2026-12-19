@@ -1,6 +1,9 @@
 // Only persistent state is one setting per channel; no media, polling or worker.
-export function createHijack(db,hub){
- const pending=new Map(),key=id=>'hijack:v1:'+id;
+export function createHijack(db,hub,mode='hijack'){
+ if(!['hijack','cinematic'].includes(mode))throw Error('Unknown persistent effect');
+ const pending=new Map(),key=id=>mode+':v1:'+id;
+ const count=id=>mode==='cinematic'?hub.getCinematicClientCount(id):hub.getHijackClientCount(id);
+ const send=(id,active)=>mode==='cinematic'?hub.cinematic(id,active):hub.hijack(id,active);
  function ordered(id,fn){
   const task=(pending.get(id)||Promise.resolve()).catch(()=>{}).then(fn);
   pending.set(id,task);
@@ -10,16 +13,16 @@ export function createHijack(db,hub){
  }
  const read=async id=>(await db.getSetting(key(id)))==='on';
  return {
-  get:id=>ordered(id,async()=>({active:await read(id),sources:hub.getHijackClientCount(id)})),
+  get:id=>ordered(id,async()=>({active:await read(id),sources:count(id)})),
   set:(id,active)=>ordered(id,async()=>{
    await db.setSetting(key(id),active?'on':'off');
-   return {active,sources:hub.hijack(id,active)};
+   return {active,sources:send(id,active)};
   }),
   connect:(id,res)=>ordered(id,async()=>{
    const active=await read(id);
    if(res.destroyed)return;
-   res._kbMeta.hijack=true;
-   res.write('event: hijack\ndata: '+JSON.stringify({active})+'\n\n');
+   res._kbMeta[mode]=true;
+   res.write('event: '+mode+'\ndata: '+JSON.stringify({active})+'\n\n');
   })
  };
 }

@@ -858,6 +858,11 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     let data = {};
     try { data = JSON.parse(rawData || '{}'); } catch { return; }
     if (eventName!=='hello' && targetBuild) idleSince=0;
+    if (eventName === 'cinematic') {
+      const display=document.getElementById('kb-cinematic');
+      if(display&&!isPreview&&typeof data.active==='boolean')display.hidden=!data.active;
+      return;
+    }
     if (eventName === 'hijack') {
       const display=document.getElementById('kb-hijack');
       if(display&&!isPreview&&typeof data.active==='boolean')display.hidden=!data.active;
@@ -922,13 +927,14 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
   }
 
-  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1&queueack=1&fun=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1&queueack=1&fun=1&cinematic=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
   if (NGROK_HEADERS) {
     connectFetchStream(streamUrl);
   } else {
     const es = new EventSource(streamUrl);
     es.addEventListener('social', (e) => onSseEvent('social', e.data));
     es.addEventListener('fun', (e) => onSseEvent('fun', e.data));
+    es.addEventListener('cinematic', (e) => onSseEvent('cinematic', e.data));
     es.addEventListener('hijack', (e) => onSseEvent('hijack', e.data));
     es.addEventListener('hello', (e) => onSseEvent('hello', e.data));
     es.addEventListener('alert', (e) => onSseEvent('alert', e.data));

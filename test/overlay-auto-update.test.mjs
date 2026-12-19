@@ -69,7 +69,7 @@ function harness({preview=false,lastReload=0}={}){
   }
   throw Error('timer loop');
  }
- return {window,el,replaced,advance,plays,fun:data=>events.fun({data:JSON.stringify(data)}),hello:version=>events.hello({data:JSON.stringify({overlayVersion:version,paused:false})})};
+ return {window,el,replaced,advance,plays,fun:data=>events.fun({data:JSON.stringify(data)}),cinematic:active=>events.cinematic({data:JSON.stringify({active})}),hello:version=>events.hello({data:JSON.stringify({overlayVersion:version,paused:false})})};
 }
 test('version mismatch refreshes once after a quiet window, preserving overlay settings',()=>{
  const e=harness();e.hello(a);e.advance(1000);assert.equal(e.replaced.length,0);
@@ -113,4 +113,13 @@ test('fun effects are dormant, time-limited, stoppable and ignore preview source
  e.fun({type:'vip',name:'Viewer123',duration:5500});assert.equal(e.el('kb-fun-vip').hidden,false);e.advance(5500);assert.equal(e.el('kb-fun-vip').hidden,true);
  e.fun({type:'hype',value:55,duration:15000});assert.equal(e.el('kb-fun-hype').hidden,false);e.advance(15000);assert.equal(e.el('kb-fun-hype').hidden,true);
  preview.fun({type:'siren',duration:8000});assert.equal(preview.el('kb-fun-director').hidden,true);
+});
+
+test('persistent cinematic stays enabled after timed effects and stops only on toggle',()=>{
+ const e=harness(),preview=harness({preview:true});
+ e.cinematic(true);assert.equal(e.el('kb-cinematic').hidden,false);
+ e.fun({type:'cinematic',duration:20000});e.advance(20000);assert.equal(e.el('kb-fun-director').hidden,true);assert.equal(e.el('kb-cinematic').hidden,false);
+ e.fun({type:'stop-all'});e.advance(120000);assert.equal(e.el('kb-cinematic').hidden,false);
+ e.cinematic(false);assert.equal(e.el('kb-cinematic').hidden,true);
+ preview.cinematic(true);assert.equal(preview.el('kb-cinematic').hidden,true);
 });

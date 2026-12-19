@@ -34,3 +34,19 @@ test('toggle and connect operations are ordered even during async storage',async
  assert.match(res.frames[0],/"active":true/);
  assert.deepEqual(writes,[true,false]);assert.equal((await svc.get('x')).active,false);
 });
+test('cinematic is persistent and independent of hijack, sends only capable live sources',async t=>{
+ const mem=new Map(),db={getSetting:k=>mem.get(k),setSetting:async(k,v)=>mem.set(k,v)};
+ const hub=createAlertHub(db,()=>({}));t.after(()=>hub.stopBackgroundPoller());
+ const hijack=createHijack(db,hub),cinematic=createHijack(db,hub,'cinematic'), a=new Response(),b=new Response(),old=new Response();
+ hub.addOverlayClient('a',a);hub.addOverlayClient('b',b);hub.addOverlayClient('a',old);
+ await hijack.connect('a',a);await cinematic.connect('a',a);await cinematic.connect('b',b);
+ assert.deepEqual(await cinematic.set('a',true),{active:true,sources:1});
+ assert.match(a.frames.at(-1),/event: cinematic\ndata: \{"active":true\}/);
+ assert.equal(old.frames.length,1);assert.match(b.frames.at(-1),/"active":false/);
+ assert.equal((await hijack.get('a')).active,false);
+ await hijack.set('a',true);assert.equal((await cinematic.get('a')).active,true);
+ const after=createHijack(db,hub,'cinematic'),reconnect=new Response();hub.addOverlayClient('a',reconnect);await after.connect('a',reconnect);
+ assert.match(reconnect.frames.at(-1),/"active":true/);
+ await after.set('a',false);assert.match(reconnect.frames.at(-1),/"active":false/);
+ assert.equal((await hijack.get('a')).active,true);
+});

@@ -290,7 +290,7 @@ export async function createApp({
   const hub = createAlertHub(db, () => getKickConfig(null), overlayBuild.version);
   const social = socialService(db,hub);
   const engagement=engagementService(db,hub);
-  const hijack=createHijack(db,hub);
+  const hijack=createHijack(db,hub),cinematic=createHijack(db,hub,'cinematic');
   const streamFun=createStreamFun(hub);
   const botChatGuard=createBotChatGuard(), botComebacks=createBotComebacks();
   const sendTrackedBot=async (s,message,reply)=>{
@@ -1837,15 +1837,16 @@ export async function createApp({
         if(body.action==='effect')return sendJson(res,200,{streamerId:s.id,...streamFun.activate(s.id,body.effect)});
         return sendError(res,400,'Choose a valid action.');
       }
-      if(pathname==='/api/stream-hijack'&&['GET','POST'].includes(method)){
+      if(['/api/stream-hijack','/api/stream-cinematic'].includes(pathname)&&['GET','POST'].includes(method)){
         if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
         const s=await getCurrentStreamer(req,reqUser);
         if(!s||String(s.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
         res.setHeader('Cache-Control','no-store');
-        if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await hijack.get(s.id)});
+        const effect=pathname==='/api/stream-cinematic'?cinematic:hijack;
+        if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await effect.get(s.id)});
         const body=await readJsonBody(req,2048);
         if(String(body?.streamerId)!==String(s.id)||typeof body.active!=='boolean')return sendError(res,400,'Choose a valid mode for your channel.');
-        return sendJson(res,200,{streamerId:s.id,...await hijack.set(s.id,body.active)});
+        return sendJson(res,200,{streamerId:s.id,...await effect.set(s.id,body.active)});
       }
 
       if(pathname==='/api/engagement-alerts'&&['GET','POST'].includes(method)){
@@ -2002,7 +2003,9 @@ export async function createApp({
         const isPreviewClient = url.searchParams.get('preview') === '1';
         const supportsCards=!isPreviewClient && url.searchParams.get('social')==='1';
         const supportsHijack=!isPreviewClient && url.searchParams.get('hijack')==='1';
+        const supportsCinematic=!isPreviewClient && url.searchParams.get('cinematic')==='1';
         hub.addOverlayClient(streamer.id, res, isPreviewClient, false, url.searchParams.get('queueack')==='1', url.searchParams.get('build') || '');
+        res._kbMeta.fun=!isPreviewClient&&url.searchParams.get('fun')==='1';
         if(!isPreviewClient){
           // Log only connection changes; never log the secret overlay key or tokens.
           const logVersion = () => {
@@ -2013,10 +2016,11 @@ export async function createApp({
           res.on('close',logVersion);
         }
         res.on('close',()=>social.disconnect(streamer.id));
-        if((supportsCards||supportsHijack) && streamer.user_id){
+        if((supportsCards||supportsHijack||supportsCinematic) && streamer.user_id){
           try {
             if((await Promise.all(['clipPC01','clipPC02'].map(k=>db.getSetting(k)))).includes(String(streamer.user_id))){
               if(supportsHijack)try{await hijack.connect(streamer.id,res)}catch{console.warn('Stream hijack state unavailable');}
+              if(supportsCinematic)try{await cinematic.connect(streamer.id,res)}catch{console.warn('Cinematic state unavailable');}
               const config=supportsCards?await social.overlay(streamer.id):null;
               if(config&&!res.destroyed){
                 res._kbMeta.social=true;

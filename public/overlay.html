@@ -56,6 +56,12 @@
     .kb-hijack-sub{display:inline-block;margin-top:4vh;font:700 clamp(12px,2vw,38px)/1.2 monospace;letter-spacing:.25em;color:#ffc0c7;border-block:1px solid #ff7b8b;padding:1.5vh 2vw}
     @keyframes kb-hijack-glitch{0%,87%,100%{transform:translate(0)}89%{transform:translate(-.24vw,0)}91%{transform:translate(.24vw,0)}93%{transform:translate(0)}}
     @media(prefers-reduced-motion:reduce){.kb-hijack-title{animation:none}}
+    /* Persistent cinematic bars: animated only when first enabled, then static. */
+    #kb-cinematic {position:fixed;inset:0;pointer-events:none;z-index:18}
+    #kb-cinematic[hidden]{display:none!important}
+    #kb-cinematic::before,#kb-cinematic::after{content:"";position:absolute;left:0;width:100%;height:12%;background:#000;animation:kb-fun-bars .35s ease-out both}
+    #kb-cinematic::before{top:0;transform-origin:top}#kb-cinematic::after{bottom:0;transform-origin:bottom}
+    @media(prefers-reduced-motion:reduce){#kb-cinematic::before,#kb-cinematic::after{animation:none}}
     /* Stream Fun effects are dormant (display:none) until an SSE event. */
     .kb-fun[hidden]{display:none!important}
     .kb-fun{position:fixed;pointer-events:none;font-family:Outfit,system-ui,sans-serif;color:#fff;box-sizing:border-box}
@@ -356,6 +362,7 @@
     </div>
     <div class="rd-fs" id="rd-fs" aria-hidden="true"></div>
   </div>
+  <div id="kb-cinematic" hidden aria-hidden="true"></div>
   <div id="kb-fun-director" class="kb-fun" hidden aria-hidden="true"><div class="kb-fun-effect-inner"><i class="kb-fun-spinner"></i><strong id="kb-fun-effect-title" class="kb-fun-effect-title"></strong><span id="kb-fun-effect-caption" class="kb-fun-effect-caption"></span></div></div>
   <div id="kb-fun-vip" class="kb-fun" hidden aria-hidden="true"><div class="kb-fun-crown">★</div><div style="min-width:0"><span>VIP ENTRY</span><strong id="kb-fun-vip-name"></strong></div></div>
   <div id="kb-fun-hype" class="kb-fun" hidden aria-hidden="true"><div class="kb-fun-hype-header"><span>CHAT HYPE</span><span id="kb-fun-hype-value">0%</span></div><div class="kb-fun-track"><i id="kb-fun-fill"></i></div></div>

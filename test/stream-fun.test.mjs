@@ -67,3 +67,9 @@ test('fun SSE is isolated by channel, source capability and preview state',t=>{
  assert.equal(hub.fun('a',{type:'siren',duration:8000}),1);assert.match(a.frames.at(-1),/event: fun/);
  assert.equal(preview.frames.length,1);assert.equal(old.frames.length,1);assert.equal(b.frames.length,1);
 });
+
+test('stream connection registers the requested fun capability in the server',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const server=await readFile(new URL('../server.mjs',import.meta.url),'utf8');
+ assert.match(server,/res\._kbMeta\.fun=!isPreviewClient&&url\.searchParams\.get\('fun'\)==='1'/);
+});

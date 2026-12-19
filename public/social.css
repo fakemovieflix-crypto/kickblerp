@@ -87,3 +87,9 @@
 #hijackToggle[aria-pressed=true]{background:#ff283e;color:#fff;box-shadow:0 0 18px #ff283e70}
 #hijackToggle:disabled{opacity:.55;cursor:default}
 #hijackStatus{color:#ffb5be;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+
+#cinematicToggle{width:100%;border:1px solid #758098;background:#242c3a;color:#f2f4fa;font-weight:850;letter-spacing:.05em}
+#cinematicToggle:hover:not(:disabled){background:#344155}
+#cinematicToggle[aria-pressed=true]{border-color:#53fc18;background:#183422;color:#b8ff9f}
+#cinematicToggle:disabled{opacity:.55;cursor:default}
+#cinematicStatus{color:#aab9cf;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
