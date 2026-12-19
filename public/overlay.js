@@ -390,6 +390,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     clearTimeout(holdTimer);
     clearTimeout(outroTimer);
     if (alert.alertStyle === 'audio-only') {
+      clearMediaNodes(media);
       cardS.classList.remove('rd-in', 'rd-out', 'rd-show');
       cardG.classList.remove('rd-in', 'rd-out', 'rd-show');
       if (fsBox) {
@@ -402,6 +403,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     const hasVideo = isVideoMediaUrl(alert.imageUrl);
 
     if (fsBox && alert.imageUrl && alert.overlayPosition === 'fullscreen') {
+      clearMediaNodes(media);
       cardS.classList.remove('rd-in', 'rd-out', 'rd-show');
       cardG.classList.remove('rd-in', 'rd-out', 'rd-show');
       clearMediaNodes(fsBox);
@@ -441,7 +443,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
 
     slot.setAttribute('data-pos', resolveSlotPosition(alert));
-    root.style.setProperty('--rd-accent', alert.accentColor || '#53FC18');
+    root.style.setProperty('--rd-accent', alert.accentColor || (alert.imageUrl ? '#b38aff' : '#53FC18'));
 
     const isGif = Boolean(alert.imageUrl);
     const isMinimal = alert.alertStyle === 'minimal-toast';
@@ -451,7 +453,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     other.classList.remove('rd-in', 'rd-out', 'rd-show');
 
     const isHot = Number(alert.comboCount || 1) >= 3;
-    const who = (alert.redeemerUsername || 'Viewer') + ' redeemed';
+    const who = '@' + String(alert.redeemerUsername || 'Viewer').replace(/^@+/, '');
     const costLabel = alert.cost ? Number(alert.cost).toLocaleString() + ' pts' : '';
     const comboLabel = Number(alert.comboCount || 1) >= 2 ? '🔥 ' + Number(alert.comboCount) + 'x COMBO' : '';
     const secs = Math.max(1.5, Number(durSec || 4));
@@ -466,13 +468,16 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       media.style.maxWidth = '';
       ph.style.display = '';
       const tagEl = document.getElementById('rd-g-tag');
-      if (tagEl) tagEl.textContent = hasVideo ? 'MP4' : (/\.gif(?:$|\?)/i.test(alert.imageUrl) ? 'GIF' : 'ALERT');
+      const mediaTag = hasVideo ? 'MP4' : (/\.gif(?:$|\?)/i.test(alert.imageUrl) ? 'GIF' : 'MEDIA');
+      if (tagEl) tagEl.textContent = mediaTag;
+      const emblem = document.getElementById('rd-g-emblem');
+      if (emblem) emblem.textContent = mediaTag;
 
       const applyDims = (nw, nh) => {
         if (nw > 0 && nh > 0) {
           const ar = nw / nh;
           media.style.aspectRatio = nw + ' / ' + nh;
-          media.style.maxWidth = 'min(100%, calc(min(412px, 55vh) * ' + ar.toFixed(4) + '))';
+          media.style.maxWidth = 'min(100%, calc(var(--rd-media-max) * ' + ar.toFixed(6) + '))';
         }
       };
 
@@ -500,10 +505,12 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
           alert.imageUrl,
           imgFg,
           () => {
+            if (imgFg.parentNode !== media) return;
             applyDims(imgFg.naturalWidth, imgFg.naturalHeight);
             media.classList.add('rd-media-loaded');
           },
           () => {
+            if (imgFg.parentNode !== media) return;
             imgFg.remove();
             media.style.aspectRatio = '';
             media.style.maxWidth = '';
@@ -518,11 +525,12 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       document.getElementById('rd-g-chip').textContent = costLabel;
       document.getElementById('rd-g-combo').textContent = comboLabel;
     } else {
+      clearMediaNodes(media);
       document.getElementById('rd-s-who').textContent = who;
       document.getElementById('rd-s-name').textContent = alert.soundTitle || alert.rewardTitle || 'Sound Alert';
       document.getElementById('rd-s-chip').textContent = costLabel;
       document.getElementById('rd-s-combo').textContent = comboLabel;
-      document.getElementById('rd-s-status').textContent = alert.isMystery ? '🎲 Mystery Roll · Playing now' : 'Playing now';
+      document.getElementById('rd-s-status').textContent = alert.isMystery ? 'MYSTERY' : 'PLAYING';
       document.getElementById('rd-s-len').textContent = fmtSeconds(secs);
     }
 

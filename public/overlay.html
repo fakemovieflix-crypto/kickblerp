@@ -75,370 +75,86 @@
     .rd-slot[data-pos="top-center"] { align-items: flex-start; justify-content: center; }
     .rd-slot[data-pos="center"] { align-items: center; justify-content: center; }
 
+    /* Reward pills use the Social Alerts reveal; playback drives their lifetime. */
     .rd-card {
-      position: relative;
-      color: var(--rd-cream);
-      isolation: isolate;
-      overflow: hidden;
-      background: linear-gradient(155deg, rgba(13, 23, 42, 0.92) 0%, rgba(5, 9, 18, 0.95) 100%);
-      backdrop-filter: blur(22px) saturate(140%);
-      -webkit-backdrop-filter: blur(22px) saturate(140%);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow:
-        0 26px 60px rgba(0, 0, 0, 0.72),
-        0 0 36px color-mix(in srgb, var(--rd-accent) 24%, transparent),
-        inset 0 1px 0 rgba(255, 255, 255, 0.18);
-      opacity: 0;
-      pointer-events: none;
-      visibility: hidden;
-      will-change: transform, opacity;
-      display: none;
+      --rd-media-max:min(38vh,380px);
+      position:relative;display:none;visibility:hidden;
+      width:min(35em,100%);font-size:clamp(6px,min(1.02vw,2.1vh),20px);
+      color:var(--rd-cream);pointer-events:none;
+      flex-direction:column;align-items:center;gap:.55em;
     }
-    .rd-card.rd-show {
-      display: block;
-      visibility: visible;
+    .rd-card.rd-show{display:flex;visibility:visible}
+    .rd-pill {
+      position:relative;width:100%;height:7.8em;flex:none;
+      overflow:hidden;border-radius:5em;isolation:isolate;
+      background:linear-gradient(110deg,#22242bf7,#111318fa 70%);
+      border:1px solid #ffffff26;box-shadow:0 .55em 1.65em #0008;
     }
-    .rd-card::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 20px;
-      right: 20px;
-      height: 2.5px;
-      z-index: 2;
-      border-radius: 0 0 99px 99px;
-      background: linear-gradient(90deg, var(--rd-accent), var(--rd-cyan));
-      box-shadow: 0 0 14px var(--rd-accent);
+    .rd-card.rd-hot .rd-pill{box-shadow:0 .55em 1.65em #0008,inset 0 0 0 .08em #ffbf4c}
+    .rd-emblem,.rd-finish{position:absolute;inset:0;display:grid;place-content:center;text-align:center;white-space:nowrap;font-weight:900;color:var(--rd-accent);font-size:2em;opacity:0}
+    .rd-emblem{font-size:2.75em}
+    .rd-sound .rd-emblem{font-size:3.7em}
+    .rd-top,.rd-info{position:absolute;inset:0;display:flex;align-items:center;gap:.85em;padding:1em 1.45em}
+    .rd-badge{width:5.5em;height:5.5em;flex:none;display:grid;place-items:center;border-radius:50%;color:var(--rd-accent);background:#2a2c33;font-weight:900}
+    .rd-badge svg{width:62%;height:62%}
+    .rd-badge span{font-size:1.55em}
+    .rd-text{flex:1;min-width:0;overflow:hidden}
+    .rd-who{color:var(--rd-accent);font-size:1em;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rd-name{font-size:1.6em;font-weight:800;line-height:1.2;margin:.15em 0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rd-chips{display:flex;align-items:center;gap:.4em;min-width:0;color:#adb7c6;font-size:.85em;font-weight:700;white-space:nowrap;overflow:hidden}
+    .rd-chip{color:#ffe5a2}
+    .rd-chip:empty,.rd-combo:empty{display:none}
+    .rd-combo{color:#ffbd55;overflow:hidden;text-overflow:ellipsis}
+    .rd-meta{flex:none;max-width:30%;display:flex;align-items:center;flex-direction:column;gap:.3em}
+    .rd-status{background:var(--rd-accent);color:#101018;border-radius:4em;padding:.7em .85em;font-size:.93em;font-weight:900;line-height:1;white-space:nowrap}
+    #rd-s-len{font-size:.72em;color:#adb7c6;font-variant-numeric:tabular-nums}
+    .rd-wave{display:flex;align-items:center;gap:.13em;height:.77em;width:5.2em;overflow:hidden}
+    .rd-wave b{flex:1;min-width:1px;height:100%;border-radius:99px;background:var(--rd-accent);opacity:.85;transform:scaleY(.16)}
+    .rd-bar{position:absolute;bottom:.48em;left:14%;width:72%;height:.16em;border-radius:99px;overflow:hidden;background:#ffffff18}
+    .rd-bar i{display:block;height:100%;background:var(--rd-accent);border-radius:99px;transform-origin:left}
+    .rd-media{
+      position:relative;flex:none;width:min(100%,29em);max-height:var(--rd-media-max);
+      aspect-ratio:16/9;overflow:hidden;border-radius:.75em;background:#111723;
     }
-    .rd-card.rd-hot {
-      box-shadow:
-        0 26px 60px rgba(0, 0, 0, 0.75),
-        0 0 36px rgba(255, 184, 0, 0.34),
-        inset 0 1px 0 rgba(255, 184, 0, 0.5);
+    .rd-media.rd-media-loaded{background:transparent}
+    .rd-media .rd-media-fg{
+      position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+      display:block;opacity:0;transition:opacity .12s ease;
     }
-
-    /* Sound card */
-    .rd-sound {
-      width: min(280px, 100%);
-      padding: 8px 10px 10px;
-      border-radius: 12px;
-    }
-    .rd-sound::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      background: radial-gradient(120% 140% at 0% 45%, color-mix(in srgb, var(--rd-accent) 18%, transparent), transparent 62%);
-    }
-    .rd-top {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-    .rd-badge {
-      flex: none;
-      width: 58px;
-      height: 58px;
-      border-radius: 16px;
-      display: grid;
-      place-items: center;
-      background: rgba(4, 8, 16, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: var(--rd-accent);
-      transform: scale(0.86);
-    }
-    .rd-badge svg {
-      width: 40px;
-      height: 40px;
-    }
-    .rd-text {
-      min-width: 0;
-      flex: 1;
-    }
-    .rd-who {
-      font-size: 13.5px;
-      font-weight: 600;
-      color: #cbd5e1;
-      opacity: 0.92;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .rd-name {
-      font-family: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
-      font-size: 27px;
-      line-height: 1.1;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-top: 2px;
-    }
-    .rd-chips {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 6px;
-      flex: none;
-    }
-    .rd-chip {
-      font-weight: 800;
-      font-size: 14px;
-      padding: 5px 13px;
-      border-radius: 999px;
-      background: var(--rd-accent);
-      color: #05080f;
-      white-space: nowrap;
-    }
-    .rd-chip:empty {
-      display: none;
-    }
-    .rd-combo {
-      font-weight: 800;
-      font-size: 13px;
-      padding: 3px 10px;
-      border-radius: 999px;
-      background: linear-gradient(135deg, #ffb800, #ff4757);
-      color: #0b0e11;
-      white-space: nowrap;
-    }
-    .rd-combo:empty {
-      display: none;
-    }
-
-    .rd-wave {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      height: 32px;
-      margin-top: 12px;
-    }
-    .rd-wave b {
-      flex: 1;
-      max-width: 8px;
-      min-width: 2px;
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(180deg, var(--rd-cyan), var(--rd-accent));
-      opacity: 0.9;
-      transform: scaleY(0.16);
-      will-change: transform;
-    }
-    .rd-meta {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      font-weight: 600;
-      color: #94a3b8;
-      margin-top: 6px;
-    }
-    .rd-bar {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 4px;
-      background: rgba(255, 255, 255, 0.1);
-    }
-    .rd-bar i {
-      display: block;
-      height: 100%;
-      background: linear-gradient(90deg, var(--rd-accent), var(--rd-cyan));
-      transform-origin: left;
-      will-change: transform;
-    }
-    .rd-sound .rd-bar i {
-      transform: scaleX(0);
-    }
-
-    /* Minimal Toast variant */
-    .rd-card.rd-minimal {
-      width: min(500px, calc(100vw - 32px));
-      padding: 12px 18px 18px;
-      border-radius: 999px;
-    }
-    .rd-sound.rd-minimal {
-      width: min(250px, 100%);
-      padding: 6px 12px 8px;
-    }
-    .rd-sound.rd-minimal .rd-badge {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-    }
-    .rd-sound .rd-top { gap: 7px; }
-    .rd-sound .rd-badge { width: 32px; height: 32px; border-radius: 9px; }
-    .rd-sound .rd-badge svg { width: 22px; height: 22px; }
-    .rd-sound .rd-name { font-size: 15px; }
-    .rd-sound .rd-who { font-size: 11px; }
-    .rd-sound .rd-chips { gap: 2px; }
-    .rd-sound :is(.rd-chip, .rd-combo) { font-size: 10px; padding: 2px 5px; }
-    .rd-sound .rd-wave { height: 15px; gap: 2px; padding-top: 2px; }
-    .rd-sound .rd-meta { font-size: 10px; padding-top: 3px; }
-    .rd-sound .rd-bar { height: 3px; }
-    .rd-sound.rd-minimal .rd-wave,
-    .rd-sound.rd-minimal .rd-meta {
-      display: none;
-    }
-
-    .rd-sound.rd-in { animation: rdSlideIn 0.55s cubic-bezier(0.2, 1.1, 0.3, 1) forwards; }
-    .rd-sound.rd-out { animation: rdSlideOut 0.42s cubic-bezier(0.6, 0, 0.8, 0.4) forwards; }
-    .rd-slot[data-pos$="right"] .rd-sound.rd-in { animation-name: rdSlideInR; }
-    .rd-slot[data-pos$="right"] .rd-sound.rd-out { animation-name: rdSlideOutR; }
-    .rd-slot[data-pos="top-center"] .rd-sound.rd-in,
-    .rd-slot[data-pos="top-center"] .rd-gif.rd-in { animation-name: rdDropIn; }
-    .rd-slot[data-pos="top-center"] .rd-sound.rd-out,
-    .rd-slot[data-pos="top-center"] .rd-gif.rd-out { animation-name: rdDropOut; }
-    .rd-slot[data-pos="bottom-center"] .rd-sound.rd-in,
-    .rd-slot[data-pos="center"] .rd-sound.rd-in { animation-name: rdPopIn; }
-    .rd-slot[data-pos="bottom-center"] .rd-sound.rd-out,
-    .rd-slot[data-pos="center"] .rd-sound.rd-out { animation-name: rdPopOut; }
-    @keyframes rdSlideIn { from { transform: translateX(-115%); opacity: 0; } to { transform: none; opacity: 1; } }
-    @keyframes rdSlideOut { from { transform: none; opacity: 1; } to { transform: translateX(-110%); opacity: 0; } }
-    @keyframes rdSlideInR { from { transform: translateX(115%); opacity: 0; } to { transform: none; opacity: 1; } }
-    @keyframes rdSlideOutR { from { transform: none; opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
-    @keyframes rdDropIn { from { transform: translateY(-48px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
-    @keyframes rdDropOut { from { transform: none; opacity: 1; } to { transform: translateY(-36px) scale(0.95); opacity: 0; } }
-
-    .rd-sound.rd-in .rd-badge { animation: rdPop 0.55s 0.15s cubic-bezier(0.2, 1.5, 0.4, 1) forwards; }
-    @keyframes rdPop { to { transform: scale(1); } }
-    .rd-sound.rd-in .rd-wave b { animation: rdEq var(--s) ease-in-out var(--d) infinite alternate; }
-    @keyframes rdEq { to { transform: scaleY(var(--h)); } }
-    .rd-sound.rd-in .rd-bar i { animation: rdFill var(--dur) linear forwards; }
-    @keyframes rdFill { to { transform: scaleX(1); } }
-
-    /* GIF / Image card */
-    .rd-gif {
-      width: min(390px, calc(100vw - 32px));
-      padding: 12px 12px 18px;
-      border-radius: 22px;
-      transform-origin: bottom left;
-    }
-    .rd-slot[data-pos$="right"] .rd-gif { transform-origin: bottom right; }
-    .rd-slot[data-pos^="top"] .rd-gif { transform-origin: top left; }
-    .rd-slot[data-pos="top-right"] .rd-gif { transform-origin: top right; }
-    .rd-slot[data-pos="center"] .rd-gif { transform-origin: center center; }
-    .rd-media {
-      position: relative;
-      aspect-ratio: 16 / 9;
-      width: 100%;
-      margin: 0 auto;
-      border-radius: 14px;
-      overflow: hidden;
-      background: #091326;
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-    }
-    .rd-media.rd-media-loaded {
-      aspect-ratio: auto;
-      background: transparent;
-      box-shadow: none;
-    }
-    .rd-media img.rd-media-fg,
-    .rd-media video.rd-media-fg {
-      position: relative;
-      z-index: 1;
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
-      opacity: 0;
-      transition: opacity 0.2s ease;
-    }
-    .rd-media.rd-media-loaded img.rd-media-fg,
-    .rd-media.rd-media-loaded video.rd-media-fg {
-      opacity: 1;
-    }
-    .rd-ph {
-      position: absolute;
-      inset: 0;
-      z-index: 2;
-      display: grid;
-      place-items: center;
-      background: linear-gradient(120deg, #0b223d, #0d3a2f, #132a4f, #0b223d);
-      background-size: 300% 300%;
-      transition: opacity 0.2s ease;
-    }
-    .rd-media.rd-media-loaded .rd-ph {
-      opacity: 0;
-      pointer-events: none;
-    }
-    .rd-ph svg {
-      width: 64px;
-      height: 64px;
-      color: var(--rd-accent);
-    }
-    /* Animate placeholder gradient only while the GIF card is actively visible */
-    .rd-gif.rd-in .rd-ph { animation: rdShift 3s linear infinite; }
-    .rd-gif.rd-in .rd-ph svg { animation: rdBounce 0.8s ease-in-out infinite alternate; }
-    @keyframes rdShift { to { background-position: 100% 50%; } }
-    @keyframes rdBounce { from { transform: translateY(12px) rotate(-8deg); } to { transform: translateY(-12px) rotate(8deg); } }
-
-    .rd-tag {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      z-index: 3;
-      font-weight: 800;
-      font-size: 11.5px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(5, 8, 15, 0.78);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      color: #ffffff;
-    }
-    .rd-info {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 6px 0;
-    }
-    .rd-gif .rd-name {
-      font-size: 22px;
-      line-height: 1.12;
-    }
-    .rd-gif .rd-chip {
-      font-size: 13.5px;
-    }
-    .rd-gif.rd-in { animation: rdPopIn 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
-    .rd-gif.rd-out { animation: rdPopOut 0.38s cubic-bezier(0.6, 0, 0.8, 0.4) forwards; }
-    @keyframes rdPopIn { from { transform: scale(0.65) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
-    @keyframes rdPopOut { from { transform: none; opacity: 1; } to { transform: scale(0.75) translateY(24px); opacity: 0; } }
-    .rd-gif.rd-in .rd-bar i { animation: rdDrain var(--dur) linear forwards; }
-    @keyframes rdDrain { to { transform: scaleX(0); } }
-
-    /* Keep image alerts compact without resizing MP4 or fullscreen playback. */
-    .rd-gif:has(.rd-media > img) {
-      width: min(180px, 100%);
-      padding: 5px 5px 10px;
-      border-radius: 12px;
-    }
-    #rd-root .rd-gif .rd-media:has(> img) {
-      margin-inline: auto;
-      max-height: min(120px, 17vh);
-      border-radius: 8px;
-    }
-    .rd-gif .rd-media > img.rd-media-fg {
-      position: absolute;
-      inset: 0;
-      object-fit: contain;
-    }
-    .rd-gif:has(.rd-media > img) .rd-info { gap: 4px; padding: 5px 2px 0; }
-    .rd-gif:has(.rd-media > img) .rd-name { font-size: 14px; }
-    .rd-gif:has(.rd-media > img) .rd-who { font-size: 11px; }
-    .rd-gif:has(.rd-media > img) :is(.rd-chip, .rd-combo) {
-      font-size: 10px;
-      padding: 2px 4px;
-    }
-    .rd-gif:has(.rd-media > img) .rd-chips { gap: 2px; }
-    .rd-gif:has(.rd-media > img) .rd-tag {
-      top: 4px;
-      left: 4px;
-      font-size: 9px;
-      padding: 2px 5px;
-    }
+    .rd-media.rd-media-loaded .rd-media-fg{opacity:1}
+    .rd-ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--rd-accent);background:#131a25}
+    .rd-ph svg{width:3.4em;height:3.4em}
+    .rd-media.rd-media-loaded .rd-ph{opacity:0}
+    /* Compact mode still uses the pill, with extra metadata hidden. */
+    .rd-card.rd-minimal{width:min(28em,100%);--rd-media-max:min(28vh,280px)}
+    .rd-minimal .rd-pill{height:6em}
+    .rd-minimal .rd-badge{width:4em;height:4em}
+    .rd-minimal .rd-wave,.rd-minimal #rd-s-len{display:none}
+    .rd-card.rd-in .rd-pill{animation:rdPillEnter .78s cubic-bezier(.2,.65,.25,1) both}
+    .rd-card.rd-in .rd-emblem{animation:rdEmblem .72s both}
+    .rd-card.rd-in :is(.rd-top,.rd-info){animation:rdContent .78s both}
+    .rd-card.rd-in .rd-status{animation:rdStatusPress .72s .48s both}
+    .rd-card.rd-in .rd-media{animation:rdMediaEnter .45s ease-out both}
+    .rd-card.rd-in .rd-wave b{animation:rdEq var(--s) ease-in-out var(--d) infinite alternate}
+    .rd-card.rd-in .rd-bar i{animation:rdDrain var(--dur) linear both}
+    .rd-card.rd-out .rd-pill{animation:rdPillExit .42s ease-in both}
+    .rd-card.rd-out :is(.rd-top,.rd-info,.rd-bar){opacity:0}
+    .rd-card.rd-out .rd-finish{animation:rdFinish .42s both}
+    .rd-card.rd-out .rd-media{animation:rdMediaExit .35s ease-in both}
+    @keyframes rdPillEnter{0%{transform:translateY(60%);opacity:0;clip-path:inset(0 39% round 5em)}30%{transform:translateY(0);opacity:1;clip-path:inset(0 39% round 5em)}100%{transform:none;opacity:1;clip-path:inset(0 0 round 5em)}}
+    @keyframes rdEmblem{0%,42%{opacity:1;transform:scale(.95)}100%{opacity:0;transform:scale(.6)}}
+    @keyframes rdContent{0%,40%{opacity:0;transform:translateX(1em)}100%{opacity:1;transform:none}}
+    @keyframes rdStatusPress{0%,48%,100%{transform:scale(1)}70%{transform:scale(.9)}}
+    @keyframes rdMediaEnter{from{opacity:0;transform:translateY(.5em) scale(.94)}to{opacity:1;transform:none}}
+    @keyframes rdEq{to{transform:scaleY(var(--h))}}
+    @keyframes rdDrain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+    @keyframes rdPillExit{0%,38%{opacity:1;clip-path:inset(0 0 round 5em)}75%{opacity:1;clip-path:inset(0 39% round 5em)}100%{opacity:0;clip-path:inset(0 39% round 5em);transform:translateY(70%)}}
+    @keyframes rdFinish{0%{opacity:0}20%,45%{opacity:1}80%,100%{opacity:0}}
+    @keyframes rdMediaExit{to{opacity:0;transform:translateY(.3em) scale(.96)}}
+    .rd-slot[data-pos^="top"] .rd-card.rd-in .rd-pill{animation-name:rdPillEnterTop}
+    .rd-slot[data-pos^="top"] .rd-card.rd-out .rd-pill{animation-name:rdPillExitTop}
+    @keyframes rdPillEnterTop{0%{transform:translateY(-60%);opacity:0;clip-path:inset(0 39% round 5em)}30%{transform:translateY(0);opacity:1;clip-path:inset(0 39% round 5em)}100%{transform:none;opacity:1;clip-path:inset(0 0 round 5em)}}
+    @keyframes rdPillExitTop{0%,38%{opacity:1;clip-path:inset(0 0 round 5em)}75%{opacity:1;clip-path:inset(0 39% round 5em)}100%{opacity:0;clip-path:inset(0 39% round 5em);transform:translateY(-70%)}}
 
     /* Full-screen borderless jumpscare GIF / image */
     .rd-fs {
@@ -492,68 +208,62 @@
       display: none;
     }
 
-    @media (max-width: 520px) {
-      .rd-name { font-size: 22px; }
-      .rd-gif .rd-name { font-size: 20px; }
-      .rd-badge { width: 52px; height: 52px; }
-      .rd-badge svg { width: 26px; height: 26px; }
-      .rd-top { gap: 12px; }
-      .rd-chip { font-size: 15px; padding: 5px 11px; }
+    @media (max-width: 520px){
+      .rd-card{font-size:clamp(6px,min(2.1vw,2.6vh),10px)}
+      .rd-slot{padding:8px}
     }
-    @media (prefers-reduced-motion: reduce) {
-      .rd-card.rd-in, .rd-card.rd-out, .rd-fs.rd-in, .rd-fs.rd-out { animation-duration: 0.01s; }
-      .rd-gif.rd-in .rd-ph, .rd-gif.rd-in .rd-ph svg { animation: none; }
-      .rd-sound.rd-in .rd-badge { animation: none; transform: none; }
-      .rd-sound.rd-in .rd-wave b { animation: none; transform: scaleY(0.5); }
+    @media(prefers-reduced-motion:reduce){
+      .rd-card.rd-in :is(.rd-pill,.rd-emblem,.rd-top,.rd-info,.rd-status,.rd-media),
+      .rd-card.rd-out :is(.rd-pill,.rd-finish,.rd-media),
+      .rd-fs.rd-in,.rd-fs.rd-out{animation-duration:.01s;animation-delay:0s}
+      .rd-card.rd-in .rd-wave b{animation:none;transform:scaleY(.5)}
     }
   </style>
 </head>
 <body>
   <div id="rd-root">
     <div class="rd-slot" id="rd-slot" data-pos="top-center">
-      <!-- Sound card -->
+      <!-- Sound reward -->
       <div class="rd-card rd-sound" id="rd-sound" role="status" aria-live="polite">
-        <div class="rd-top">
-          <div class="rd-badge">
-            <svg viewBox="0 0 64 64" aria-hidden="true">
-              <circle cx="32" cy="32" r="26" fill="#061a11" stroke="currentColor" stroke-width="2.5"/>
-              <path d="M12 40 C9 26 16 14 34 10 C22 15 16 25 12 40Z" fill="currentColor"/>
-              <path d="M25 55 C42 57 54 46 56 30 C51 42 40 50 25 55Z" fill="#00d2ff"/>
-              <rect x="24" y="25" width="5" height="13" rx="2.5" fill="#ffffff"/>
-              <rect x="35" y="25" width="5" height="13" rx="2.5" fill="#ffffff"/>
-            </svg>
+        <div class="rd-pill">
+          <div class="rd-emblem" aria-hidden="true">♫</div>
+          <div class="rd-top">
+            <div class="rd-badge" aria-hidden="true"><span style="font-size:3em">♫</span></div>
+            <div class="rd-text">
+              <div class="rd-who" id="rd-s-who"></div>
+              <div class="rd-name" id="rd-s-name"></div>
+              <div class="rd-chips"><span>REDEEMED</span><span class="rd-chip" id="rd-s-chip"></span><span class="rd-combo" id="rd-s-combo"></span></div>
+            </div>
+            <div class="rd-meta">
+              <span class="rd-status" id="rd-s-status">PLAYING</span>
+              <div class="rd-wave" id="rd-wave" aria-hidden="true"></div>
+              <span id="rd-s-len"></span>
+            </div>
           </div>
-          <div class="rd-text">
-            <div class="rd-who" id="rd-s-who"></div>
-            <div class="rd-name" id="rd-s-name"></div>
-          </div>
-          <div class="rd-chips">
-            <div class="rd-chip" id="rd-s-chip"></div>
-            <div class="rd-combo" id="rd-s-combo"></div>
-          </div>
+          <div class="rd-finish" aria-hidden="true">REWARD REDEEMED ✓</div>
+          <div class="rd-bar"><i></i></div>
         </div>
-        <div class="rd-wave" id="rd-wave" aria-hidden="true"></div>
-        <div class="rd-meta"><span id="rd-s-status">Playing now</span><span id="rd-s-len"></span></div>
-        <div class="rd-bar"><i></i></div>
       </div>
 
-      <!-- GIF / Image / Video card -->
+      <!-- GIF / Image / Video reward -->
       <div class="rd-card rd-gif" id="rd-gif" role="status" aria-live="polite">
         <div class="rd-media" id="rd-media">
           <div class="rd-ph" id="rd-ph"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2zm5 3v8l7-4-7-4z"/></svg></div>
-          <span class="rd-tag" id="rd-g-tag">GIF</span>
         </div>
-        <div class="rd-info">
-          <div class="rd-text">
-            <div class="rd-who" id="rd-g-who"></div>
-            <div class="rd-name" id="rd-g-name"></div>
+        <div class="rd-pill">
+          <div class="rd-emblem" id="rd-g-emblem" aria-hidden="true">GIF</div>
+          <div class="rd-info">
+            <div class="rd-badge"><span id="rd-g-tag">GIF</span></div>
+            <div class="rd-text">
+              <div class="rd-who" id="rd-g-who"></div>
+              <div class="rd-name" id="rd-g-name"></div>
+              <div class="rd-chips"><span>REDEEMED</span><span class="rd-chip" id="rd-g-chip"></span><span class="rd-combo" id="rd-g-combo"></span></div>
+            </div>
+            <div class="rd-meta"><span class="rd-status">PLAYING</span></div>
           </div>
-          <div class="rd-chips">
-            <div class="rd-chip" id="rd-g-chip"></div>
-            <div class="rd-combo" id="rd-g-combo"></div>
-          </div>
+          <div class="rd-finish" aria-hidden="true">REWARD REDEEMED ✓</div>
+          <div class="rd-bar"><i></i></div>
         </div>
-        <div class="rd-bar"><i></i></div>
       </div>
     </div>
     <div class="rd-fs" id="rd-fs" aria-hidden="true"></div>
