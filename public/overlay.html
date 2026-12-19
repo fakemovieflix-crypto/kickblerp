@@ -77,9 +77,10 @@
 
     /* Reward pills use the Social Alerts reveal; playback drives their lifetime. */
     .rd-card {
-      --rd-media-max:min(38vh,380px);
+      --rd-scale:1;
+      --rd-media-max:min(calc(38vh * var(--rd-scale)),calc(380px * var(--rd-scale)));
       position:relative;display:none;visibility:hidden;
-      width:min(35em,100%);font-size:clamp(6px,min(1.02vw,2.1vh),20px);
+      width:min(35em,100%);font-size:calc(clamp(6px,min(1.02vw,2.1vh),20px) * var(--rd-scale));
       color:var(--rd-cream);pointer-events:none;
       flex-direction:column;align-items:center;gap:.55em;
     }
@@ -126,7 +127,7 @@
     .rd-ph svg{width:3.4em;height:3.4em}
     .rd-media.rd-media-loaded .rd-ph{opacity:0}
     /* Compact mode still uses the pill, with extra metadata hidden. */
-    .rd-card.rd-minimal{width:min(28em,100%);--rd-media-max:min(28vh,280px)}
+    .rd-card.rd-minimal{width:min(28em,100%);--rd-media-max:min(calc(28vh * var(--rd-scale)),calc(280px * var(--rd-scale)))}
     .rd-minimal .rd-pill{height:6em}
     .rd-minimal .rd-badge{width:4em;height:4em}
     .rd-minimal .rd-wave,.rd-minimal #rd-s-len{display:none}
@@ -209,7 +210,7 @@
     }
 
     @media (max-width: 520px){
-      .rd-card{font-size:clamp(6px,min(2.1vw,2.6vh),10px)}
+      .rd-card{font-size:calc(clamp(6px,min(2.1vw,2.6vh),10px) * var(--rd-scale))}
       .rd-slot{padding:8px}
     }
     @media(prefers-reduced-motion:reduce){

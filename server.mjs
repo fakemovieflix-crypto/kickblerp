@@ -16,6 +16,7 @@ import { parseMultipart } from './src/multipart.mjs';
 import { createClaimPause, claimStatus, inspectClaims, kickClaimError } from './src/claim-pause.mjs';
 import { createHappyHour, hourStatus } from './src/happy-hour.mjs';
 import { createAlertHub } from './src/queue.mjs';
+import {rewardSize,validRewardSize} from './src/reward-size.mjs';
 import { createR2Client } from './src/r2.mjs';
 import { keyedDigest, randomToken, tokenVault } from './src/auth-crypto.mjs';
 import { createAccountRoutes, createGoogleAuth, createMailer } from './src/account-routes.mjs';
@@ -883,6 +884,8 @@ export async function createApp({
       queue_mode: streamer.queue_mode,
       alert_style: streamer.alert_style,
       default_overlay_position: cleanDefaultOverlayPos(streamer.default_overlay_position),
+      sound_overlay_size: rewardSize(streamer.sound_overlay_size),
+      gif_overlay_size: rewardSize(streamer.gif_overlay_size),
       auto_accept_redemptions: Boolean(streamer.auto_accept_redemptions),
       chat_commands_enabled: Boolean(streamer.chat_commands_enabled),
       combo_enabled: streamer.combo_enabled !== 0,
@@ -1376,6 +1379,12 @@ export async function createApp({
       if (method === 'PATCH' && pathname === '/api/streamer/settings') {
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
+        if (['sound_overlay_size','gif_overlay_size'].some(k=>body[k]!==undefined)) {
+          if (String(body.streamerId)!==String(streamer.id)) return sendError(res,409,'Refresh the selected channel.');
+          for (const k of ['sound_overlay_size','gif_overlay_size']) {
+            if (body[k]!==undefined&&!validRewardSize(body[k])) return sendError(res,400,'Overlay size must be a whole number from 30 to 100%.');
+          }
+        }
         if (body.default_overlay_position !== undefined) {
           body.default_overlay_position = cleanDefaultOverlayPos(body.default_overlay_position);
         }

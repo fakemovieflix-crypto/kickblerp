@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {rewardSize} from './reward-size.mjs';
 import {
   acceptKickRedemption,
   getKickRedemptions,
@@ -138,13 +139,15 @@ export function createAlertHub(db, getKickConfig) {
     const rewardTitle = reward?.title || resolvedSound?.title || 'Sound Alert';
     const soundTitle = resolvedSound?.title || '';
     const finalCost = cost ?? reward?.cost ?? 0;
+    const imageUrl = reward ? (reward.image_url || '') : (resolvedSound?.image_url || '');
 
     const alertPayload = {
       id: redemptionId,
       rewardTitle,
       soundTitle,
       audioUrl: resolvedSound?.audio_url || '',
-      imageUrl: reward ? (reward.image_url || '') : (resolvedSound?.image_url || ''),
+      imageUrl,
+      overlaySize: rewardSize(imageUrl ? streamer.gif_overlay_size : streamer.sound_overlay_size),
       volume: Math.min(4.5, Math.max(0, Number(streamer.master_volume ?? 0.85) * Number(reward?.fx_volume ?? resolvedSound?.volume ?? 1))),
       bassDb: Number(reward?.bass_db ?? 0),
       pitchSt: Number(reward?.pitch_st ?? 0),

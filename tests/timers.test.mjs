@@ -70,5 +70,18 @@ test('authenticated timer APIs persist channel settings and report live OBS conn
  while(!buffer.includes('event: hijack\ndata: {"active":true}')){const {value,done}=await reader.read();assert.equal(done,false);buffer+=new TextDecoder().decode(value)}
  const off=await (await request('/api/stream-hijack',{streamerId:id,active:false},session)).json();
  assert.equal(off.active,false);assert.equal(off.sources,1);
+ assert.equal(me.streamer.sound_overlay_size,100);
+ assert.equal(me.streamer.gif_overlay_size,100);
+ const patch=body=>fetch(base+'/api/streamer/settings',{method:'PATCH',headers:{Cookie:session,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ assert.equal((await patch({streamerId:'wrong',sound_overlay_size:60})).status,409);
+ assert.equal((await patch({streamerId:id,sound_overlay_size:29})).status,400);
+ assert.equal((await patch({streamerId:id,gif_overlay_size:'60'})).status,400);
+ const sizes=await patch({streamerId:id,sound_overlay_size:60,gif_overlay_size:45});
+ assert.equal(sizes.status,200);
+ const savedSizes=(await sizes.json()).streamer;
+ assert.equal(savedSizes.sound_overlay_size,60);assert.equal(savedSizes.gif_overlay_size,45);
+ const fresh=await (await request('/api/me',undefined,session)).json();
+ assert.equal(fresh.streamer.sound_overlay_size,60);assert.equal(fresh.streamer.gif_overlay_size,45);
+ const demo=await app.db.getDemoStreamer();if(demo&&demo.id!==id){assert.equal(demo.sound_overlay_size,100);assert.equal(demo.gif_overlay_size,100)}
  abort.abort();
 });

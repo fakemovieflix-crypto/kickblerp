@@ -95,6 +95,8 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       queue_mode TEXT DEFAULT 'queue',
       alert_style TEXT DEFAULT 'neon-card',
       default_overlay_position TEXT DEFAULT 'top-center',
+      sound_overlay_size INTEGER DEFAULT 100,
+      gif_overlay_size INTEGER DEFAULT 100,
       auto_accept_redemptions INTEGER DEFAULT 1,
       chat_commands_enabled INTEGER DEFAULT 1,
       combo_enabled INTEGER DEFAULT 1,
@@ -196,6 +198,8 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await addColumnIfMissing('streamers', 'combo_window_sec', 'INTEGER DEFAULT 20');
   await addColumnIfMissing('streamers', 'global_user_cooldown_sec', 'INTEGER DEFAULT 0');
   await addColumnIfMissing('streamers', 'default_overlay_position', "TEXT DEFAULT 'top-center'");
+  await addColumnIfMissing('streamers', 'sound_overlay_size', 'INTEGER DEFAULT 100');
+  await addColumnIfMissing('streamers', 'gif_overlay_size', 'INTEGER DEFAULT 100');
   await addColumnIfMissing('rewards', 'fx_volume', 'REAL');
   await addColumnIfMissing('rewards', 'bass_db', 'REAL DEFAULT 0');
   await addColumnIfMissing('rewards', 'pitch_st', 'REAL DEFAULT 0');
@@ -532,7 +536,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     async updateStreamerSettings(streamerId, patch) {
       const allowed = [
         'master_volume', 'global_cooldown_sec', 'queue_mode', 'alert_style',
-        'default_overlay_position', 'auto_accept_redemptions', 'chat_commands_enabled',
+        'default_overlay_position', 'sound_overlay_size', 'gif_overlay_size', 'auto_accept_redemptions', 'chat_commands_enabled',
         'combo_enabled', 'combo_window_sec',
       ];
       const sets = [];

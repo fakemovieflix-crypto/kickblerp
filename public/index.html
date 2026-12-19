@@ -404,6 +404,14 @@
           </div>
 
           <div class="panel-card">
+            <section id="rewardSizeStudio" class="settings-form" style="border-bottom:1px solid #81889850;padding-bottom:16px;margin-bottom:18px">
+              <h3>Reward Overlay Size</h3>
+              <label><span>Sound Reward Size (<output id="soundSizeLabel">100%</output>)</span><input id="soundOverlaySize" type="range" min="30" max="100" step="1" value="100" disabled></label>
+              <label><span>GIF / Media Reward Size (<output id="gifSizeLabel">100%</output>)</span><input id="gifOverlaySize" type="range" min="30" max="100" step="1" value="100" disabled></label>
+              <p class="muted">Scales the whole reward, including the GIF, without cropping. Fullscreen rewards stay fullscreen.</p>
+              <div class="btn-group"><button id="previewSoundSize" type="button" class="btn btn-ghost btn-sm" disabled>Preview Sound</button><button id="previewGifSize" type="button" class="btn btn-ghost btn-sm" disabled>Preview GIF</button><button id="saveRewardSizes" type="button" class="btn btn-kick btn-sm" disabled>Save sizes</button></div>
+              <small class="muted" id="rewardSizeStatus" role="status"></small>
+            </section>
             <div class="preview-header">
               <h3>Live OBS Overlay Preview</h3>
               <div class="btn-group">
@@ -739,10 +747,11 @@
   </dialog>
 
   <script src="/social.js?v=9"></script>
-  <script src="/app.js?v=hijack-1"></script>
+  <script src="/app.js?v=reward-size-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
   <script src="/bot-dashboard.js?v=1"></script>
   <script src="/engagement-dashboard.js?v=3"></script>
   <script src="/hijack-dashboard.js?v=1"></script>
+  <script src="/reward-sizes.js?v=1"></script>
 </body>
 </html>

@@ -8,6 +8,8 @@
   const isPreview = searchParams.get('preview') === '1';
   const isMutedPreview = isPreview && searchParams.get('sound') !== '1';
   const posOverride = searchParams.get('pos') || '';
+  const safeSize=v=>Number.isInteger(v)&&v>=30&&v<=100?v:100;
+  let previewRewardSizes=null;
 
   function resolveMediaUrl(urlPath) {
     if (!urlPath) return '';
@@ -449,6 +451,8 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     const isMinimal = alert.alertStyle === 'minimal-toast';
     const card = isGif ? cardG : cardS;
     const other = isGif ? cardS : cardG;
+    const size = previewRewardSizes?.[isGif?'gif':'sound'] ?? safeSize(alert.overlaySize);
+    card.style.setProperty('--rd-scale',String(size/100));
 
     other.classList.remove('rd-in', 'rd-out', 'rd-show');
 
@@ -468,7 +472,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       media.style.maxWidth = '';
       ph.style.display = '';
       const tagEl = document.getElementById('rd-g-tag');
-      const mediaTag = hasVideo ? 'MP4' : (/\.gif(?:$|\?)/i.test(alert.imageUrl) ? 'GIF' : 'MEDIA');
+      const mediaTag = hasVideo ? 'MP4' : ((alert.previewSample||/\.gif(?:$|\?)/i.test(alert.imageUrl)) ? 'GIF' : 'MEDIA');
       if (tagEl) tagEl.textContent = mediaTag;
       const emblem = document.getElementById('rd-g-emblem');
       if (emblem) emblem.textContent = mediaTag;
@@ -663,10 +667,32 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       maxDurationSec: Number(d.seconds || d.maxDurationSec || 5),
       alertStyle: d.alertStyle || 'neon-card',
       queueMode: d.queueMode || 'queue',
+      overlaySize: safeSize(d.overlaySize),
     };
   }
   window.showRedemption = (d) => handleAlert(normalizeExternalRedemption(d));
   window.addEventListener('message', (e) => {
+    if(isPreview&&e.origin===window.location.origin&&e.source===window.parent&&e.data?.kbRewardSizes){
+      const data=e.data.kbRewardSizes;
+      previewRewardSizes={sound:safeSize(data.sound),gif:safeSize(data.gif)};
+      cardS.style.setProperty('--rd-scale',String(previewRewardSizes.sound/100));
+      cardG.style.setProperty('--rd-scale',String(previewRewardSizes.gif/100));
+      if(['sound','gif'].includes(data.sample)&&!isPlaying){
+        // Purely local, silent preview using the same renderer. No server alert or asset fetch.
+        let imageUrl='';
+        if(data.sample==='gif'){
+          const canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;
+          const ctx=canvas.getContext('2d');
+          ctx.fillStyle='#261a3e';ctx.fillRect(0,0,320,180);
+          ctx.fillStyle='#b38aff';ctx.beginPath();ctx.arc(160,90,60,0,Math.PI*2);ctx.fill();
+          ctx.fillStyle='#1b102d';ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('GIF',160,90);
+          imageUrl=canvas.toDataURL('image/png');
+        }
+        showCard({redeemerUsername:'Preview Viewer',rewardTitle:data.sample==='gif'?'GIF Reward':'Sound Reward',imageUrl,cost:500,previewSample:true,accentColor:data.sample==='gif'?'#b38aff':'#53fc18',defaultOverlayPosition:data.position,alertStyle:'neon-card'},5);
+        holdTimer=setTimeout(hideCards,5000);
+      }
+      return;
+    }
     if (e.data && e.data.redemption) window.showRedemption(e.data.redemption);
   });
   window.addEventListener('redemption', (e) => {

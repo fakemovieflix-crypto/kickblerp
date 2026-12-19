@@ -413,6 +413,7 @@ async function loadBootstrap() {
   $('masterVolLabel').textContent = `${Math.round(st.master_volume * 100)}%`;
   $('setAlertStyle').value = st.alert_style || 'neon-card';
   if ($('setDefaultOverlayPos')) $('setDefaultOverlayPos').value = st.default_overlay_position || 'top-center';
+  window.rewardSizeChannel?.();
   $('setQueueMode').value = st.queue_mode || 'queue';
   $('setGlobalCooldown').value = st.global_cooldown_sec ?? 0;
   $('setComboEnabled').checked = st.combo_enabled !== false;
