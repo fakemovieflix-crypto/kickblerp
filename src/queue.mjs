@@ -448,6 +448,16 @@ export function createAlertHub(db, getKickConfig, overlayVersion) {
   }
 
   return {
+    fun(streamerId,data){
+      let sent=0;
+      const frame='event: fun\ndata: '+JSON.stringify(data)+'\n\n';
+      for(const res of overlayClients.get(streamerId)||[]){
+        if(!res._kbMeta?.fun||res._kbMeta.isPreview||res.destroyed)continue;
+        try{res.write(frame);sent++}catch{}
+      }
+      return sent;
+    },
+    getFunClientCount(id){let n=0;for(const res of overlayClients.get(id)||[])if(res._kbMeta?.fun&&!res._kbMeta.isPreview&&!res.destroyed)n++;return n},
     hijack(streamerId,active){
       let sent=0;
       const frame='event: hijack\ndata: '+JSON.stringify({active})+'\n\n';

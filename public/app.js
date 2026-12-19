@@ -364,6 +364,7 @@ async function loadBootstrap() {
   state.me = data;
   window.socialChannel?.();
   window.botChannel?.();
+  window.funChannel?.();
   window.engagementChannel?.();
   window.hijackChannel?.();
   const st = data.streamer;

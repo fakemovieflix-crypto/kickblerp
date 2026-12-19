@@ -101,6 +101,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       chat_commands_enabled INTEGER DEFAULT 1,
       bot_roast_enabled INTEGER NOT NULL DEFAULT 0,
       bot_smart_roast_enabled INTEGER NOT NULL DEFAULT 0,
+      stream_fun_config TEXT NOT NULL DEFAULT '',
       combo_enabled INTEGER DEFAULT 1,
       combo_window_sec INTEGER DEFAULT 20,
       is_demo INTEGER DEFAULT 0,
@@ -203,6 +204,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await run('CREATE INDEX IF NOT EXISTS idx_streamers_user ON streamers(user_id);');
   await addColumnIfMissing('streamers', 'bot_roast_enabled', 'INTEGER NOT NULL DEFAULT 0');
   await addColumnIfMissing('streamers', 'bot_smart_roast_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumnIfMissing('streamers', 'stream_fun_config', "TEXT NOT NULL DEFAULT ''");
   await addColumnIfMissing('streamers', 'combo_enabled', 'INTEGER DEFAULT 1');
   await addColumnIfMissing('streamers', 'combo_window_sec', 'INTEGER DEFAULT 20');
   await addColumnIfMissing('streamers', 'global_user_cooldown_sec', 'INTEGER DEFAULT 0');
@@ -549,6 +551,9 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           kick_reconnect = 0, kick_token_version = kick_token_version + 1
         WHERE id = ? AND user_id = ? AND kick_token_version = ?`, [streamer.id, userId, streamer.kick_token_version]);
       return result.rowsAffected === 1;
+    },
+    async setStreamFunConfig(streamerId, config) {
+      await run('UPDATE streamers SET stream_fun_config=? WHERE id=?',[JSON.stringify(config),streamerId]);
     },
     async setBotRoast(streamerId, enabled, smart=false) {
       await run('UPDATE streamers SET '+(smart?'bot_smart_roast_enabled':'bot_roast_enabled')+' = ? WHERE id = ?', [enabled ? 1 : 0, streamerId]);

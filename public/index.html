@@ -47,6 +47,7 @@
           <span class="nav-ico">🖥️</span><span>OBS Browser Source</span>
         </button>
         <button class="tab" id="botNav" data-tab="bot" style="display:none"><span class="nav-ico">💬</span><span>Bot</span></button>
+        <button class="tab" id="funNav" data-tab="fun" style="display:none"><span class="nav-ico">✧</span><span>Stream Fun</span></button>
         <button class="tab" id="engagementNav" data-tab="engagement" style="display:none"><span class="nav-ico">★</span><span>Kick alerts</span></button>
         <button class="tab" id="socialNav" data-tab="social" style="display:none"><span class="nav-ico">✦</span><span>Social overlays</span></button>
         <button class="tab hidden" data-tab="guide">
@@ -256,6 +257,38 @@
             <p class="muted">Keep it friendly. One message every 10 seconds; one tag per viewer every 90 seconds. Viewers who opt out cannot be tagged.</p>
             <p role="status" id="botManualStatus"></p>
           </div>
+        </div>
+      </section>
+      <section id="tab-fun" class="tab-panel">
+        <div class="panel-card">
+          <div class="socialHero"><div><h3>Stream Director</h3><p class="muted" id="funSources">Checking OBS connection…</p></div><button id="funStop" class="btn btn-ghost" disabled>Stop effect</button></div>
+          <div class="bot-row-controls" style="margin:16px 0">
+            <button class="btn btn-ghost" data-fun-effect="siren" disabled>🚨 SIREN · 8s</button>
+            <button class="btn btn-ghost" data-fun-effect="cinematic" disabled>🎬 CINEMATIC · 20s</button>
+            <button class="btn btn-ghost" data-fun-effect="fake-lag" disabled>⏳ FAKE LAG · 6s</button>
+          </div>
+          <p class="muted">Visual-only effects in your existing OBS browser source. Effects stop automatically; no flashing or added audio.</p>
+          <p role="status" id="funEffectStatus"></p>
+        </div>
+        <div class="panel-card">
+          <div class="socialHero"><div><h3>Stream engagement</h3><p class="muted">Customize your selected channel.</p></div><button class="btn btn-kick" id="funSave" disabled>Save settings</button></div>
+          <div class="bot-timer-row" style="margin-top:14px">
+            <label class="socialCheck"><input type="checkbox" id="funVip" disabled> VIP Entry</label>
+            <label>VIP Kick usernames <textarea id="funVipList" rows="3" maxlength="1000" disabled placeholder="One username per line, up to 20"></textarea></label>
+            <p class="muted">Gold welcome card when a selected viewer chats, at most once every 30 minutes per viewer.</p>
+          </div>
+          <div class="bot-timer-row" style="margin-top:14px">
+            <label class="socialCheck"><input type="checkbox" id="funHype" disabled> Hype Meter</label>
+            <p class="muted">Shows activity on the top right of OBS, updates at most every 5 seconds and hides after 15 seconds of inactivity.</p>
+          </div>
+          <div class="bot-timer-row" style="margin-top:14px">
+            <label class="socialCheck"><input type="checkbox" id="funFortune" disabled> Daily Fortune · !fortune</label>
+            <label class="socialCheck"><input type="checkbox" id="funTrivia" disabled> Stream Trivia · !trivia / !answer A, B, C</label>
+            <p class="muted">One active quiz at a time (45 seconds), with a limited number of chat replies.</p>
+            <label>Bot personality <select id="funPersonality" disabled><option value="funny">Funny (default)</option><option value="friendly">Friendly</option><option value="sarcastic">Sarcastic</option><option value="savage">Savage · playful</option></select></label>
+            <p class="muted">Changes the tone of bot comebacks, fortunes and trivia, without aggressive replies.</p>
+          </div>
+          <p role="status" id="funSaveStatus"></p>
         </div>
       </section>
       <section id="tab-overlay" class="tab-panel">
@@ -792,9 +825,10 @@
   </dialog>
 
   <script src="/social.js?v=9"></script>
-  <script src="/app.js?v=reward-size-1"></script>
+  <script src="/app.js?v=stream-fun-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
   <script src="/bot-dashboard.js?v=3"></script>
+  <script src="/fun-dashboard.js?v=1"></script>
   <script src="/engagement-dashboard.js?v=3"></script>
   <script src="/hijack-dashboard.js?v=1"></script>
   <script src="/reward-sizes.js?v=1"></script>

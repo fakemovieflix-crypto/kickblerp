@@ -69,7 +69,7 @@ function harness({preview=false,lastReload=0}={}){
   }
   throw Error('timer loop');
  }
- return {window,el,replaced,advance,plays,hello:version=>events.hello({data:JSON.stringify({overlayVersion:version,paused:false})})};
+ return {window,el,replaced,advance,plays,fun:data=>events.fun({data:JSON.stringify(data)}),hello:version=>events.hello({data:JSON.stringify({overlayVersion:version,paused:false})})};
 }
 test('version mismatch refreshes once after a quiet window, preserving overlay settings',()=>{
  const e=harness();e.hello(a);e.advance(1000);assert.equal(e.replaced.length,0);
@@ -102,4 +102,15 @@ test('hijack defers update; dashboard previews do not reload',()=>{
 test('session guard prevents rapid reload loop on stale cache',()=>{
  const e=harness({lastReload:1000000});e.hello(b);e.advance(14999);assert.equal(e.replaced.length,0);
  e.advance(1);assert.equal(e.replaced.length,1);
+});
+
+test('fun effects are dormant, time-limited, stoppable and ignore preview sources',()=>{
+ const e=harness(),preview=harness({preview:true});
+ assert.equal(e.el('kb-fun-director').hidden,true);
+ e.fun({type:'siren',duration:8000});assert.equal(e.el('kb-fun-director').hidden,false);
+ e.advance(7999);assert.equal(e.el('kb-fun-director').hidden,false);e.advance(1);assert.equal(e.el('kb-fun-director').hidden,true);
+ e.fun({type:'cinematic',duration:20000});e.fun({type:'stop'});assert.equal(e.el('kb-fun-director').hidden,true);
+ e.fun({type:'vip',name:'Viewer123',duration:5500});assert.equal(e.el('kb-fun-vip').hidden,false);e.advance(5500);assert.equal(e.el('kb-fun-vip').hidden,true);
+ e.fun({type:'hype',value:55,duration:15000});assert.equal(e.el('kb-fun-hype').hidden,false);e.advance(15000);assert.equal(e.el('kb-fun-hype').hidden,true);
+ preview.fun({type:'siren',duration:8000});assert.equal(preview.el('kb-fun-director').hidden,true);
 });

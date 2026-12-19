@@ -776,6 +776,35 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     },cfg.minutes*60000);
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stopEngagement();cancelSeries()}});
+  const funDirector=document.getElementById('kb-fun-director'),funVip=document.getElementById('kb-fun-vip'),funHype=document.getElementById('kb-fun-hype');
+  const funTimers={director:null,vip:null,hype:null};
+  function hideFun(key,el){clearTimeout(funTimers[key]);funTimers[key]=null;if(el)el.hidden=true}
+  function showFun(key,el,duration){if(!el)return;clearTimeout(funTimers[key]);el.hidden=false;funTimers[key]=setTimeout(()=>hideFun(key,el),duration)}
+  function stopFun(){hideFun('director',funDirector);hideFun('vip',funVip);hideFun('hype',funHype)}
+  function funEvent(data){
+    if(isPreview||!data||typeof data.type!=='string')return;
+    if(data.type==='stop-all'){stopFun();return}
+    if(data.type==='stop'){hideFun('director',funDirector);return}
+    if(document.hidden)return;
+    const duration=Math.max(1000,Math.min(Number(data.duration)||5000,30000));
+    if(data.type==='vip'&&funVip&&typeof data.name==='string'&&/^[a-z0-9_-]{1,40}$/i.test(data.name)){
+      document.getElementById('kb-fun-vip-name').textContent=data.name;
+      showFun('vip',funVip,duration);return;
+    }
+    if(data.type==='hype'&&funHype&&Number.isFinite(data.value)){
+      const value=Math.max(0,Math.min(100,Math.round(data.value)));
+      document.getElementById('kb-fun-hype-value').textContent=value+'%';
+      document.getElementById('kb-fun-fill').style.transform='scaleX('+value/100+')';
+      showFun('hype',funHype,duration);return;
+    }
+    if(funDirector&&['siren','cinematic','fake-lag'].includes(data.type)){
+      funDirector.setAttribute('data-effect',data.type);
+      document.getElementById('kb-fun-effect-title').textContent=data.type==='siren'?'SIREN':data.type==='fake-lag'?'BUFFERING…':'';
+      document.getElementById('kb-fun-effect-caption').textContent=data.type==='siren'?'STREAM EFFECT · STAY CALM':data.type==='fake-lag'?'SIMULATED LAG · JUST FOR FUN':'';
+      showFun('director',funDirector,duration);
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFun()});
   // The existing SSE hello advertises the build. No separate version polling.
   let targetBuild='', updateTimer=null, idleSince=0, lastReloadAt=0;
   const updateStorageKey='kb-overlay-last-update';
@@ -785,7 +814,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     return isPlaying || queue.length>0 || activeVoices.length>0 ||
       [cardS,cardG,fsBox].some(el=>el?.classList.contains('rd-show')) ||
       engagementRunning || engagementQueue.length>0 || Boolean(pendingPromo) ||
-      busyUntil>Date.now() || hijacked;
+      busyUntil>Date.now() || hijacked || funTimers.director!==null || funTimers.vip!==null;
   }
   function checkOverlayUpdate() {
     updateTimer=null;
@@ -835,6 +864,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       return;
     }
     if (eventName === 'social') return socialEvent(data);
+    if (eventName === 'fun') return funEvent(data);
     if (eventName === 'hello') {
       queueToken = data.queueToken || '';
       paused = Boolean(data.paused);
@@ -892,12 +922,13 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
   }
 
-  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1&queueack=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1&queueack=1&fun=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
   if (NGROK_HEADERS) {
     connectFetchStream(streamUrl);
   } else {
     const es = new EventSource(streamUrl);
     es.addEventListener('social', (e) => onSseEvent('social', e.data));
+    es.addEventListener('fun', (e) => onSseEvent('fun', e.data));
     es.addEventListener('hijack', (e) => onSseEvent('hijack', e.data));
     es.addEventListener('hello', (e) => onSseEvent('hello', e.data));
     es.addEventListener('alert', (e) => onSseEvent('alert', e.data));

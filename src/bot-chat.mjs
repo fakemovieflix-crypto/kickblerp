@@ -121,7 +121,7 @@ export function createBotComebacks(now=Date.now,random=Math.random){
  const channels=new Map(), viewers=new Map(), cap=256;
  const indexes={english:0,hinglish:0,smartEnglish:0,smartHinglish:0};
  function prune(map,t){for(const [k,v] of map)if(v<=t)map.delete(k)}
- function take(streamer,payload){
+ function take(streamer,payload,personality){
   if(chatPreference(payload?.content))return null;
   const direct=Boolean(streamer.bot_roast_enabled)&&isBotTaunt(payload?.content);
   const smart=!direct&&Boolean(streamer.bot_smart_roast_enabled)&&isSmartTaunt(payload?.content);
@@ -139,7 +139,12 @@ export function createBotComebacks(now=Date.now,random=Math.random){
   channels.set(channel,t+(smart?180_000:90_000));
   viewers.set(key,t+10*60_000);
   const language=comebackLanguage(payload.content),lines=language==='hinglish'?hinglishLines:englishLines;
-  const choices=smart?smartLines[language]:lines;
+  const styles={
+   friendly:{english:['Let’s keep the chat friendly. GG! 😄'],hinglish:['Chalo dosto, masti karo aur friendly raho. 😄']},
+   sarcastic:{english:['Ah yes, the drama patch has arrived. Back to gaming!'],hinglish:['Accha ji, drama update aa gaya. Chalo game pe wapas.']},
+   savage:{english:['Drama meter maxed out. Gameplay is the real challenge. 😎'],hinglish:['Drama meter full, ab gameplay ki baari. 😎']},
+  };
+  const choices=styles[personality]?.[language]||(smart?smartLines[language]:lines);
   const index=smart?(language==='hinglish'?'smartHinglish':'smartEnglish'):language;
   return {content:(smart?'@'+username+' ':'')+choices[indexes[index]++%choices.length]+' · !botoptout to stop replies',reply:payload.message_id,viewer,username};
  }
