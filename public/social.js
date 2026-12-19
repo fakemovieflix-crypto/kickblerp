@@ -68,6 +68,7 @@
  .kb-tinted .kb-title svg,.kb-tinted .kb-end,.kb-tinted .kb-copy small{color:var(--highlight)}
  .kb-event .kb-end{gap:.9em}.kb-event .kb-end strong{font-size:1.75em;max-width:22em;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-event .kb-end svg{width:7em}.kb-event .kb-copy small{overflow:hidden;text-overflow:ellipsis}
  .kb-tinted .kb-emblem,.kb-tinted .kb-medal{--tone:var(--brand)}
+ .kb-kick.kb-event .kb-emblem,.kb-kick.kb-event .kb-medal,.kb-kick.kb-event .kb-end svg{color:var(--kb-logo,var(--brand))}
  .kb-preview .kb-dock{top:0;bottom:0;justify-content:center;font-size:calc(2.42cqw * var(--kb-scale,1))}
  `;
  document.head.append(style);
@@ -89,6 +90,7 @@
    const dock=document.createElement('div');dock.className='kb-dock kb-'+id+(meta?' kb-event':'');dock.dataset.pos=pos;
    dock.dataset.surface=item.surface||'brand';
    dock.style.setProperty('--brand',tone);
+   if(meta&&id==='kick')dock.style.setProperty('--kb-logo',/^#[0-9a-f]{6}$/i.test(item.logoColor||'')?item.logoColor:tone);
    const custom=/^#[0-9a-f]{6}$/i.test(item.accent||'');
    const accent=custom?item.accent:tone;
    dock.style.setProperty('--tone',accent);

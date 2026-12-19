@@ -23,10 +23,11 @@ export function normalizeEngagement(input={}){
  const size=input.size??100;if(!Number.isInteger(size)||size<30||size>100)throw fail('Choose 30–100% size.');
  const alerts={};
  for(const id of keys){
-  const v=input.alerts?.[id]||{},accent=v.accent??colors[id],soundId=v.soundId??'';
+  const v=input.alerts?.[id]||{},accent=v.accent??colors[id],soundId=v.soundId??'',logoColor=v.logoColor??'#53fc18';
   if(typeof accent!=='string'||!/^#[0-9a-f]{6}$/i.test(accent))throw fail('Choose an alert color.');
+  if(typeof logoColor!=='string'||!/^#[0-9a-f]{6}$/i.test(logoColor))throw fail('Choose a Kick logo color.');
   if(typeof soundId!=='string'||soundId.length>100)throw fail('Choose a sound from your library.');
-  alerts[id]={enabled:v.enabled===true,accent,soundId};
+  alerts[id]={enabled:v.enabled===true,accent,logoColor,soundId};
  }
  return {size,position:input.position??'bottom-center',showPhoto:input.showPhoto!==false,alerts};
 }
@@ -44,7 +45,7 @@ export function engagementService(db,hub,now=Date.now){
   if(pref.soundId&&await db.canUseSound(pref.soundId,s.id,s.user_id)){
    const sound=await db.getSoundById(pref.soundId);audioUrl=sound?.audio_url||'';
   }
-  return hub.social(s.id,{engagement:{type,card:{...card,photo:config.showPhoto?card.photo:'',accent:pref.accent},position:config.position,size:config.size,audioUrl,volume:Math.max(0,Math.min(1,Number(s.master_volume??1)))}});
+  return hub.social(s.id,{engagement:{type,card:{...card,photo:config.showPhoto?card.photo:'',accent:pref.accent,logoColor:pref.logoColor},position:config.position,size:config.size,audioUrl,volume:Math.max(0,Math.min(1,Number(s.master_volume??1)))}});
  }
  async function handle(s,event,payload,messageId){
   const type=keys.find(k=>engagementTypes[k]===event);

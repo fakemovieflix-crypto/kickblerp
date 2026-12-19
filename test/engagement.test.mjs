@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {engagementTypes,eventCard,normalizeEngagement,engagementService} from '../src/engagement.mjs';
 import {ensureEngagementEvents} from '../src/kick-api.mjs';
 const user={username:'Viewer',profile_picture:'https://files.kick.com/photo.png'};
@@ -21,13 +23,17 @@ test('settings and forwarding are isolated by channel, deduplicated and bounded 
  assert.equal((await svc.get('b')).alerts.follow.enabled,false);
  assert.throws(()=>normalizeEngagement({size:101}));
  assert.throws(()=>normalizeEngagement({alerts:{follow:{accent:'bad'}}}));
+ assert.throws(()=>normalizeEngagement({alerts:{follow:{logoColor:'bad'}}}));
+ assert.equal(normalizeEngagement({alerts:{follow:{accent:'#aabbcc'}}}).alerts.follow.logoColor,'#53fc18');
  await assert.rejects(svc.save(b,{alerts:{follow:{soundId:'mine'}}}));
- await svc.save(a,{size:60,position:'top-right',alerts:{follow:{enabled:true,soundId:'mine'}},showPhoto:false});
+ await svc.save(a,{size:60,position:'top-right',alerts:{follow:{enabled:true,soundId:'mine',logoColor:'#ff00ff'},gift:{logoColor:'#ffffff'}},showPhoto:false});
+ assert.equal((await svc.get('a')).alerts.gift.logoColor,'#ffffff');
+ assert.equal((await svc.get('b')).alerts.gift.logoColor,'#53fc18');
  const send=(s,id)=>svc.handle(s,engagementTypes.follow,{follower:user},id);
  assert.equal(await send(a,'1'),1);assert.equal(await send(a,'1'),0);assert.equal(await send(b,'1'),0);
- assert.equal(frames.length,1);assert.equal(frames[0].id,'a');assert.equal(frames[0].engagement.card.photo,'');assert.equal(frames[0].engagement.size,60);assert.equal(frames[0].engagement.audioUrl,'/media/test.mp3');assert.equal(frames[0].engagement.volume,.5);
+ assert.equal(frames.length,1);assert.equal(frames[0].id,'a');assert.equal(frames[0].engagement.card.photo,'');assert.equal(frames[0].engagement.size,60);assert.equal(frames[0].engagement.audioUrl,'/media/test.mp3');assert.equal(frames[0].engagement.volume,.5);assert.equal(frames[0].engagement.card.logoColor,'#ff00ff');
  paused=true;assert.equal(await send(a,'2'),0);paused=false;sources=0;assert.equal(await send(a,'3'),0);sources=1;
- assert.equal(await svc.test(b,'kicks'),1);assert.equal(frames.at(-1).engagement.card.giftName,'Whale');
+ assert.equal(await svc.test(b,'kicks'),1);assert.equal(frames.at(-1).engagement.card.giftName,'Whale');assert.equal(frames.at(-1).engagement.card.logoColor,'#53fc18');
 });
 test('connect registers only missing events and verifies actual subscriptions',async()=>{
  const original=globalThis.fetch,existing=new Set([engagementTypes.follow]),posts=[];
@@ -45,4 +51,25 @@ test('connect registers only missing events and verifies actual subscriptions',a
   assert.equal(posts.length,4);assert.ok(!posts.includes(engagementTypes.follow));
   assert.equal(result.filter(x=>x.ok).length,4);assert.equal(result.find(x=>x.event===engagementTypes.kicks).ok,false);
  }finally{globalThis.fetch=original}
+});
+
+test('shared animation applies independent Kick logo color without changing accent or normal social cards',()=>{
+ const source=readFileSync(new URL('../public/social.js',import.meta.url),'utf8');
+ class Element{
+  style={setProperty(k,v){this[k]=v}};dataset={};nodes={};classList={add(){}};
+  append(n){this.child=n} replaceChildren(n){this.child=n}
+  querySelector(s){return this.nodes[s]??=new Element()}
+  animate(){} getBoundingClientRect(){return {width:100}}
+ }
+ const window={},host=new Element(),head=new Element();
+ vm.runInNewContext(source,{window,document:{head,createElement:()=>new Element()},getComputedStyle:()=>({fontSize:'10px'}),setTimeout(){},clearTimeout(){}});
+ const player=window.KBSocial.player(host);
+ player.show('kick',{name:'Viewer',accent:'#112233',logoColor:'#abcdef'},'bottom-center',100,'follow');
+ const dock=host.child.child;
+ assert.equal(dock.style['--kb-logo'],'#abcdef');assert.equal(dock.style['--tone'],'#112233');
+ assert.match(head.child.textContent,/\.kb-kick\.kb-event \.kb-end svg\{color:var\(--kb-logo/);
+ player.show('kick',{name:'Viewer',logoColor:'invalid'},'bottom-center',100,'gift');
+ assert.equal(host.child.child.style['--kb-logo'],'#53fc18');
+ player.show('kick',{name:'Streamer',accent:'#112233',logoColor:'#abcdef'},'bottom-center',100);
+ assert.equal(host.child.child.style['--kb-logo'],undefined);
 });
