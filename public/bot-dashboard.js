@@ -1,9 +1,15 @@
 (() => {
- let current='',session=0,ready=false,saving=false,dirty=false,canSend=false,rows=[],offset=0,fetching=false,roastSaving=false,roastEnabled=false;
+ let current='',session=0,ready=false,saving=false,dirty=false,canSend=false,rows=[],offset=0,fetching=false,roastSaving=false,roastEnabled=false,smartEnabled=false,manualSending=false;
  const active=()=>$('tab-bot').classList.contains('active');
  const status=(message,error=false)=>{$('botMessage').textContent=message;$('botMessage').style.color=error?'#ffb8b8':''};
  function buttons(){
    $('botRoast').disabled=!ready||saving||roastSaving||(!canSend&&!roastEnabled);
+   $('botSmart').disabled=!ready||saving||roastSaving||(!canSend&&!smartEnabled);
+   const target=$('botManualTarget').value.trim().replace(/^@/,'');
+   const message=$('botManualText').value.trim(),count=[...message].length+(target?target.length+2:message.startsWith('!')?2:0);
+   $('botManualCount').textContent=count+' / 500';
+   $('botManualSend').disabled=!ready||!canSend||manualSending||!message||count>500;
+   $('botManualTarget').disabled=$('botManualText').disabled=manualSending||!ready||!canSend;
    $('botAdd').disabled=!ready||saving||rows.length>=5;
    $('botSave').disabled=!ready||saving||roastSaving||!dirty;
    for(const row of rows)for(const el of row.el.querySelectorAll('input,textarea,button'))el.disabled=saving||(!canSend&&el===row.enabled&&!row.enabled.checked);
@@ -34,7 +40,7 @@
    }
  }
  function apply(data,replace){
-   if(!roastSaving){roastEnabled=data.roastEnabled===true;$('botRoast').checked=roastEnabled}
+   if(!roastSaving){roastEnabled=data.roastEnabled===true;smartEnabled=data.smartEnabled===true;$('botRoast').checked=roastEnabled;$('botSmart').checked=smartEnabled}
    canSend=data.canSend;offset=data.serverNow-Date.now();connection();
    if(replace){rows=[];$('botTimers').replaceChildren();data.timers.forEach(makeRow)}
    else for(const row of rows){const t=data.timers.find(t=>t.id===row.id);if(t)row.saved=t}
@@ -52,18 +58,33 @@
    }catch(e){if(token===session)status(e.message,true)}
    finally{fetching=false}
  }
- $('botRoast').onchange=async()=>{
-   if(!ready||roastSaving)return;
-   const enabled=$('botRoast').checked,token=session;
-   const info=$('botRoastMessage');
+ async function toggleRoast(mode){
+   if(!ready||roastSaving||saving)return;
+   const smart=mode==='smart',box=$(smart?'botSmart':'botRoast'),info=$(smart?'botSmartMessage':'botRoastMessage');
+   const enabled=box.checked,token=session;
    roastSaving=true;buttons();info.textContent='Saving…';
    try{
-     const data=await api('/api/bot-comebacks',{method:'POST',body:JSON.stringify({streamerId:current,enabled})});
+     const data=await api('/api/bot-comebacks',{method:'POST',body:JSON.stringify({streamerId:current,enabled,mode})});
      if(token!==session||String(data.streamerId)!==current)return;
-     roastEnabled=data.roastEnabled===true;
-     info.textContent=roastEnabled?'Roast mode enabled.':'Roast mode disabled.';
+     roastEnabled=data.roastEnabled===true;smartEnabled=data.smartEnabled===true;
+     info.textContent=(smart?'Smart roast mode':'Tag-only roast mode')+(enabled?' enabled.':' disabled.');
    }catch(e){if(token===session)info.textContent=e.message}
-   finally{if(token===session){roastSaving=false;$('botRoast').checked=roastEnabled;buttons()}}
+   finally{if(token===session){roastSaving=false;$('botRoast').checked=roastEnabled;$('botSmart').checked=smartEnabled;buttons()}}
+ }
+ $('botRoast').onchange=()=>toggleRoast('tag');
+ $('botSmart').onchange=()=>toggleRoast('smart');
+ $('botManualTarget').oninput=$('botManualText').oninput=buttons;
+ $('botManualSend').onclick=async()=>{
+   if(!ready||!canSend||manualSending)return;
+   const target=$('botManualTarget').value.trim(),message=$('botManualText').value.trim(),token=session,info=$('botManualStatus');
+   if(!message)return;
+   manualSending=true;buttons();info.textContent='Sending…';
+   try{
+     const data=await api('/api/bot-send',{method:'POST',body:JSON.stringify({streamerId:current,target,message,confirm:true})});
+     if(token!==session||String(data.streamerId)!==current)return;
+     if(data.sent){$('botManualText').value='';info.textContent='Message sent to Kick chat.'}
+   }catch(e){if(token===session)info.textContent=e.message}
+   finally{if(token===session){manualSending=false;buttons()}}
  };
  $('botAdd').onclick=()=>{if(ready&&rows.length<5){makeRow();changed()}};
  $('botConnect').onclick=()=>$('btnLinkKick').click();
@@ -84,7 +105,7 @@
  window.botChannel=()=>{
    $('botNav').style.display=state.me?.user?'':'none';
    if(current!==String(state.me?.streamer?.id)||!state.me?.user){
-     session++;current='';ready=false;dirty=false;saving=false;roastSaving=false;roastEnabled=false;$('botRoast').checked=false;$('botRoastMessage').textContent='';rows=[];$('botTimers').replaceChildren();buttons();status('');load();
+     session++;current='';ready=false;dirty=false;saving=false;roastSaving=false;roastEnabled=false;smartEnabled=false;manualSending=false;$('botRoast').checked=$('botSmart').checked=false;$('botRoastMessage').textContent=$('botSmartMessage').textContent=$('botManualStatus').textContent='';$('botManualTarget').value=$('botManualText').value='';rows=[];$('botTimers').replaceChildren();buttons();status('');load();
    }
  };
  $('botNav').addEventListener('click',load);

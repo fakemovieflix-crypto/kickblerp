@@ -242,6 +242,21 @@
           <p class="muted">One reply per channel every 90 seconds, and per viewer every 10 minutes. No AI, profanity or repeated arguments.</p>
           <p role="status" id="botRoastMessage"></p>
         </div>
+        <div class="panel-card">
+          <div class="socialHero"><div><h3>Smart Roast Mode</h3><p class="muted">Occasionally tag a viewer who uses recognized hostile phrases, with friendly English or Hinglish banter.</p></div><label class="socialCheck"><input id="botSmart" type="checkbox" disabled> Enabled</label></div>
+          <p class="muted">20% chance on matching messages; at most one reply every 3 minutes per channel. Both roast modes share a 10-minute viewer cooldown. Viewers can use !botoptout or !botoptin.</p>
+          <p role="status" id="botSmartMessage"></p>
+        </div>
+        <div class="panel-card">
+          <div class="socialHero"><div><h3>Send a chat message</h3><p class="muted">Send as your Kick bot in the selected channel.</p></div></div>
+          <div class="bot-timer-row">
+            <label>Tag viewer (optional)<input id="botManualTarget" type="text" maxlength="41" placeholder="@ViewerName" autocomplete="off"></label>
+            <label>Message<textarea id="botManualText" maxlength="500" rows="3" placeholder="Type your message…"></textarea></label>
+            <div class="bot-row-controls"><button class="btn btn-kick" id="botManualSend" type="button" disabled>Send chat message</button><span id="botManualCount" class="muted">0 / 500</span></div>
+            <p class="muted">Keep it friendly. One message every 10 seconds; one tag per viewer every 90 seconds. Viewers who opt out cannot be tagged.</p>
+            <p role="status" id="botManualStatus"></p>
+          </div>
+        </div>
       </section>
       <section id="tab-overlay" class="tab-panel">
         <div id="socialShortcut" class="panel-card socialHero" style="display:none;margin-bottom:20px">
@@ -779,7 +794,7 @@
   <script src="/social.js?v=9"></script>
   <script src="/app.js?v=reward-size-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
-  <script src="/bot-dashboard.js?v=2"></script>
+  <script src="/bot-dashboard.js?v=3"></script>
   <script src="/engagement-dashboard.js?v=3"></script>
   <script src="/hijack-dashboard.js?v=1"></script>
   <script src="/reward-sizes.js?v=1"></script>

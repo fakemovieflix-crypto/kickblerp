@@ -100,11 +100,17 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       auto_accept_redemptions INTEGER DEFAULT 1,
       chat_commands_enabled INTEGER DEFAULT 1,
       bot_roast_enabled INTEGER NOT NULL DEFAULT 0,
+      bot_smart_roast_enabled INTEGER NOT NULL DEFAULT 0,
       combo_enabled INTEGER DEFAULT 1,
       combo_window_sec INTEGER DEFAULT 20,
       is_demo INTEGER DEFAULT 0,
       created_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS bot_chat_optouts (
+      viewer_id TEXT PRIMARY KEY, username TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS bot_chat_optouts_username ON bot_chat_optouts(username);
 
     CREATE TABLE IF NOT EXISTS media_cleanup (
       id TEXT PRIMARY KEY, streamer_id TEXT NOT NULL, object_key TEXT NOT NULL,
@@ -196,6 +202,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await addColumnIfMissing('streamers', 'user_id', "TEXT DEFAULT ''");
   await run('CREATE INDEX IF NOT EXISTS idx_streamers_user ON streamers(user_id);');
   await addColumnIfMissing('streamers', 'bot_roast_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  await addColumnIfMissing('streamers', 'bot_smart_roast_enabled', 'INTEGER NOT NULL DEFAULT 0');
   await addColumnIfMissing('streamers', 'combo_enabled', 'INTEGER DEFAULT 1');
   await addColumnIfMissing('streamers', 'combo_window_sec', 'INTEGER DEFAULT 20');
   await addColumnIfMissing('streamers', 'global_user_cooldown_sec', 'INTEGER DEFAULT 0');
@@ -543,8 +550,15 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
         WHERE id = ? AND user_id = ? AND kick_token_version = ?`, [streamer.id, userId, streamer.kick_token_version]);
       return result.rowsAffected === 1;
     },
-    async setBotRoast(streamerId, enabled) {
-      await run('UPDATE streamers SET bot_roast_enabled = ? WHERE id = ?', [enabled ? 1 : 0, streamerId]);
+    async setBotRoast(streamerId, enabled, smart=false) {
+      await run('UPDATE streamers SET '+(smart?'bot_smart_roast_enabled':'bot_roast_enabled')+' = ? WHERE id = ?', [enabled ? 1 : 0, streamerId]);
+    },
+    async setBotChatPreference(viewerId, username, optout) {
+      if(optout) await run('INSERT INTO bot_chat_optouts(viewer_id,username) VALUES(?,?) ON CONFLICT(viewer_id) DO UPDATE SET username=excluded.username',[String(viewerId),username.toLowerCase()]);
+      else await run('DELETE FROM bot_chat_optouts WHERE viewer_id=?',[String(viewerId)]);
+    },
+    async isBotChatOptedOut(viewerId, username) {
+      return Boolean(await get('SELECT 1 FROM bot_chat_optouts WHERE viewer_id=? OR username=? LIMIT 1',[String(viewerId||''),String(username||'').toLowerCase()]));
     },
     async updateStreamerSettings(streamerId, patch) {
       const allowed = [

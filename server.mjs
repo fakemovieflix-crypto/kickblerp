@@ -7,7 +7,7 @@ import {socialService} from './src/social.mjs';
 import {engagementService,engagementTypes} from './src/engagement.mjs';
 import {createHijack} from './src/hijack.mjs';
 import {createBotTimers} from './src/bot-timers.mjs';
-import {createBotChatGuard,createBotComebacks,timedChatText} from './src/bot-chat.mjs';
+import {createBotChatGuard,createBotComebacks,timedChatText,prepareManualChat,chatPreference,viewerName} from './src/bot-chat.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -296,7 +296,12 @@ export async function createApp({
     if(!hasChatWrite(s)&&await checkChatPermission(token).catch(()=>false)!==true)throw Error('Reconnect Kick with chat permission');
     return botChatGuard.send(s,message,()=>sendBotMessage(token,message,reply));
   };
-  const botTimers = createBotTimers(db,(s,message)=>sendTrackedBot(s,timedChatText(message)));
+  const botTimers = createBotTimers(db,async(s,message)=>{
+    const mentions=[...new Set((message.match(/@[a-z0-9_-]{1,40}/gi)||[]).map(x=>x.slice(1).toLowerCase()))];
+    if(mentions.length>5)throw Error('Too many mentions');
+    for(const name of mentions)if(await db.isBotChatOptedOut(null,name))throw Error('Viewer opted out');
+    return sendTrackedBot(s,timedChatText(message));
+  });
   const socialTimer=setInterval(()=>social.tick(),1000);
   socialTimer.unref();
   let botTimer;
@@ -1847,22 +1852,39 @@ export async function createApp({
         }
         return sendError(res,400,'Choose a valid action.');
       }
-      if ((pathname === '/api/bot-timers' && ['GET','POST'].includes(method)) || (pathname === '/api/bot-comebacks' && method==='POST')) {
+      if ((pathname === '/api/bot-timers' && ['GET','POST'].includes(method)) || (['/api/bot-comebacks','/api/bot-send'].includes(pathname) && method==='POST')) {
         if(!reqUser)return sendError(res,401,'Sign in first.');
         const streamer=await getCurrentStreamer(req,reqUser);
         if(!streamer||String(streamer.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
         res.setHeader('Cache-Control','no-store');
         const canSend=Boolean(streamer.access_token&&!streamer.is_demo&&!streamer.kick_reconnect&&hasChatWrite(streamer));
-        const roastEnabled=Boolean(streamer.bot_roast_enabled);
-        if(method==='GET')return sendJson(res,200,{streamerId:streamer.id,canSend,roastEnabled,...await botTimers.get(streamer.id)});
+        const roastEnabled=Boolean(streamer.bot_roast_enabled),smartEnabled=Boolean(streamer.bot_smart_roast_enabled);
+        if(method==='GET')return sendJson(res,200,{streamerId:streamer.id,canSend,roastEnabled,smartEnabled,...await botTimers.get(streamer.id)});
         const body=await readJsonBody(req,20000);
+        if(pathname==='/api/bot-send'){
+          if(String(body?.streamerId)!==String(streamer.id)||body.confirm!==true)return sendError(res,400,'Check the selected channel and confirm sending.');
+          if(!canSend)return sendError(res,400,'Connect Kick with chat permission first.');
+          let manual;
+          try{manual=prepareManualChat(body)}catch(error){return sendError(res,400,error.message)}
+          let limited=await accounts.rate(req,'bot-manual:'+streamer.id,1,10_000);
+          if(limited)return accounts.tooMany(res,limited);
+          if(manual.target){
+            if(await db.isBotChatOptedOut(null,manual.target))return sendError(res,403,'This viewer has opted out of bot messages.');
+            limited=await accounts.rate(req,'bot-manual-viewer:'+streamer.id+':'+manual.target.toLowerCase(),1,90_000);
+            if(limited)return accounts.tooMany(res,limited);
+          }
+          try{await sendTrackedBot(streamer,manual.content);return sendJson(res,200,{streamerId:streamer.id,sent:true})}
+          catch{return sendError(res,502,'Kick did not confirm delivery. Check chat before retrying.')}
+        }
         if(pathname==='/api/bot-comebacks'){
           if(String(body.streamerId)!==String(streamer.id)||typeof body.enabled!=='boolean')return sendError(res,400,'Reload the Bot section and try again.');
           if(body.enabled&&!canSend)return sendError(res,400,'Connect Kick with chat permission first.');
-          await db.setBotRoast(streamer.id,body.enabled);
-          return sendJson(res,200,{streamerId:streamer.id,roastEnabled:body.enabled});
+          if(body.mode!==undefined&&!['tag','smart'].includes(body.mode))return sendError(res,400,'Invalid mode.');
+          const smart=body.mode==='smart';
+          await db.setBotRoast(streamer.id,body.enabled,smart);
+          return sendJson(res,200,{streamerId:streamer.id,roastEnabled:smart?roastEnabled:body.enabled,smartEnabled:smart?body.enabled:smartEnabled});
         }
-        return sendJson(res,200,{streamerId:streamer.id,canSend,roastEnabled,...await botTimers.save(streamer.id,body,canSend)});
+        return sendJson(res,200,{streamerId:streamer.id,canSend,roastEnabled,smartEnabled,...await botTimers.save(streamer.id,body,canSend)});
       }
       if (['/api/social-cards','/api/social-timer'].includes(pathname) && (method==='GET'||(method==='POST'&&pathname==='/api/social-cards'))) {
         if (!reqUser || !['01','02'].includes(await db.clipSlot(reqUser.id))) return sendError(res,403,'An assigned PC is required.');
@@ -2021,15 +2043,22 @@ export async function createApp({
         if (eventType === 'chat.message.sent') {
           const broadcasterId = payload?.broadcaster?.user_id || payload?.broadcaster_user_id;
           const streamer = broadcasterId ? await db.getStreamerByKickId(broadcasterId) : null;
-          if (!streamer?.access_token || streamer.kick_reconnect || (!streamer.chat_commands_enabled&&!streamer.bot_roast_enabled)) {
+          if (!streamer?.access_token || streamer.kick_reconnect) {
             return sendJson(res, 200, { ok: true, ignored: true });
           }
           const content = String(payload?.content || '').trim();
           if(botChatGuard.isOwn(streamer,payload))return sendJson(res,200,{ok:true,ignored:'Bot message'});
+          const preference=chatPreference(content);
+          if(preference){
+            const viewer=payload.sender?.user_id, username=viewerName(payload.sender?.username);
+            if(viewer&&username)await db.setBotChatPreference(viewer,username,preference==='out');
+            return sendJson(res,200,{ok:true});
+          }
           if(!content.startsWith('!')){
+            if(!streamer.bot_roast_enabled&&!streamer.bot_smart_roast_enabled)return sendJson(res,200,{ok:true});
             const comeback=botComebacks.take(streamer,payload);
             if(comeback){
-              try{await sendTrackedBot(streamer,comeback.content,comeback.reply)}
+              try{if(!await db.isBotChatOptedOut(comeback.viewer,comeback.username))await sendTrackedBot(streamer,comeback.content,comeback.reply)}
               catch{console.warn('Bot comeback delivery not confirmed')}
             }
             return sendJson(res,200,{ok:true});
