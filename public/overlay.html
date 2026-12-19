@@ -157,6 +157,64 @@
     @keyframes rdPillEnterTop{0%{transform:translateY(-60%);opacity:0;clip-path:inset(0 39% round 5em)}30%{transform:translateY(0);opacity:1;clip-path:inset(0 39% round 5em)}100%{transform:none;opacity:1;clip-path:inset(0 0 round 5em)}}
     @keyframes rdPillExitTop{0%,38%{opacity:1;clip-path:inset(0 0 round 5em)}75%{opacity:1;clip-path:inset(0 39% round 5em)}100%{opacity:0;clip-path:inset(0 39% round 5em);transform:translateY(-70%)}}
 
+    /* Integrated media reward: one rounded card, independent of the sound pill.
+       A fixed, bounded media well keeps portrait/square/wide assets contained. */
+    .rd-gif .rd-pill{
+      --rd-gif-enter-y:35%;--rd-gif-exit-y:40%;
+      height:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+      align-items:center;gap:1.15em;padding:.75em .8em 1.7em;
+      border-radius:1.7em;background:#171c26;border:1px solid #454d59;
+      box-shadow:0 .55em 1.65em #0008;min-width:0;
+    }
+    .rd-gif .rd-media{
+      position:relative;width:100%;min-width:0;min-height:0;max-height:var(--rd-media-max);
+      aspect-ratio:16/10;overflow:hidden;border-radius:.95em;background:#101520;
+      border:.22em solid #101520;align-self:center;
+    }
+    .rd-gif .rd-media.rd-media-loaded{background:#101520}
+    .rd-gif .rd-media .rd-media-fg{object-fit:contain;object-position:center}
+    .rd-gif .rd-info{
+      position:relative;inset:auto;padding:0;min-width:0;display:flex;flex-direction:column;
+      justify-content:center;align-items:flex-start;gap:.35em;
+    }
+    .rd-gif .rd-g-tag{
+      display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+      background:#293b23;background:color-mix(in srgb,var(--rd-accent) 17%,#171c26);
+      color:var(--rd-accent);font-size:.64em;font-weight:800;border-radius:99px;padding:.4em .83em;
+      margin-bottom:.25em;
+    }
+    .rd-gif .rd-who{font-size:1em;max-width:100%}
+    .rd-gif .rd-name{font-size:1.56em;line-height:1.15;letter-spacing:-.035em;max-width:100%;margin:0!important}
+    .rd-gif .rd-chips{font-size:.8em;max-width:100%;gap:.42em}
+    .rd-gif .rd-chip{color:#a8b3c6}
+    .rd-gif .rd-chip:not(:empty)::before{content:"•";margin-right:.45em}
+    .rd-gif .rd-meta{max-width:100%;align-items:flex-start;margin-top:.05em}
+    .rd-gif .rd-status{font-size:.67em;padding:.55em .86em}
+    .rd-gif .rd-g-dot{position:absolute;right:1.35em;top:1.25em;width:.58em;aspect-ratio:1;border-radius:50%;background:var(--rd-accent)}
+    .rd-gif .rd-bar{left:1.2em;right:1.2em;bottom:.68em;width:auto;height:.24em;background:#323943}
+    .rd-gif .rd-finish{font-size:1.2em}
+    .rd-gif.rd-minimal .rd-pill{height:auto;gap:.8em;padding:.65em .65em 1.4em}
+    .rd-gif.rd-minimal .rd-info{gap:.18em}
+    .rd-gif.rd-minimal .rd-g-tag{margin-bottom:0}
+    .rd-gif.rd-minimal .rd-name{font-size:1.25em}
+    .rd-gif.rd-minimal .rd-g-dot{display:none}
+    .rd-slot[data-pos^="top"] .rd-gif .rd-pill{--rd-gif-enter-y:-35%;--rd-gif-exit-y:-40%}
+    .rd-slot .rd-card.rd-gif.rd-in .rd-pill{animation:rdGifEnter .78s cubic-bezier(.2,.65,.25,1) both}
+    .rd-slot .rd-card.rd-gif.rd-out .rd-pill{animation:rdGifExit .42s ease-in both}
+    .rd-card.rd-gif.rd-in :is(.rd-info,.rd-media,.rd-g-dot,.rd-bar){animation:rdGifContent .78s both}
+    .rd-card.rd-gif.rd-out :is(.rd-info,.rd-media,.rd-g-dot,.rd-bar){animation:none;opacity:0}
+    @keyframes rdGifEnter{
+      0%{opacity:0;transform:translateY(var(--rd-gif-enter-y));clip-path:inset(25% 39% round 1.7em)}
+      30%{opacity:1;transform:none;clip-path:inset(25% 39% round 1.7em)}
+      100%{opacity:1;transform:none;clip-path:inset(0 round 1.7em)}
+    }
+    @keyframes rdGifContent{0%,40%{opacity:0;transform:translateY(.3em)}100%{opacity:1;transform:none}}
+    @keyframes rdGifExit{
+      0%,30%{opacity:1;clip-path:inset(0 round 1.7em)}
+      75%{opacity:1;clip-path:inset(25% 36% round 1.7em)}
+      100%{opacity:0;clip-path:inset(25% 36% round 1.7em);transform:translateY(var(--rd-gif-exit-y))}
+    }
+
     /* Full-screen borderless jumpscare GIF / image */
     .rd-fs {
       position: fixed;
@@ -218,6 +276,8 @@
       .rd-card.rd-out :is(.rd-pill,.rd-finish,.rd-media),
       .rd-fs.rd-in,.rd-fs.rd-out{animation-duration:.01s;animation-delay:0s}
       .rd-card.rd-in .rd-wave b{animation:none;transform:scaleY(.5)}
+      .rd-slot .rd-card.rd-gif:is(.rd-in,.rd-out) .rd-pill,
+      .rd-card.rd-gif.rd-in :is(.rd-info,.rd-media,.rd-g-dot,.rd-bar){animation-duration:.01s;animation-delay:0s}
     }
   </style>
 </head>
@@ -248,21 +308,20 @@
 
       <!-- GIF / Image / Video reward -->
       <div class="rd-card rd-gif" id="rd-gif" role="status" aria-live="polite">
-        <div class="rd-media" id="rd-media">
-          <div class="rd-ph" id="rd-ph"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2zm5 3v8l7-4-7-4z"/></svg></div>
-        </div>
         <div class="rd-pill">
+          <div class="rd-media" id="rd-media">
+            <div class="rd-ph" id="rd-ph"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V7a2 2 0 012-2zm5 3v8l7-4-7-4z"/></svg></div>
+          </div>
           <div class="rd-emblem" id="rd-g-emblem" aria-hidden="true">GIF</div>
           <div class="rd-info">
-            <div class="rd-badge"><span id="rd-g-tag">GIF</span></div>
-            <div class="rd-text">
-              <div class="rd-who" id="rd-g-who"></div>
-              <div class="rd-name" id="rd-g-name"></div>
-              <div class="rd-chips"><span>REDEEMED</span><span class="rd-chip" id="rd-g-chip"></span><span class="rd-combo" id="rd-g-combo"></span></div>
-            </div>
-            <div class="rd-meta"><span class="rd-status">PLAYING</span></div>
+            <div class="rd-g-tag"><span id="rd-g-tag">GIF</span> REWARD</div>
+            <div class="rd-who" id="rd-g-who"></div>
+            <div class="rd-name" id="rd-g-name"></div>
+            <div class="rd-chips"><span>Redeemed</span><span class="rd-chip" id="rd-g-chip"></span><span class="rd-combo" id="rd-g-combo"></span></div>
+            <div class="rd-meta"><span class="rd-status">▶ PLAYING</span></div>
           </div>
-          <div class="rd-finish" aria-hidden="true">REWARD REDEEMED ✓</div>
+          <div class="rd-g-dot" aria-hidden="true"></div>
+          <div class="rd-finish" aria-hidden="true">REDEEMED ✓</div>
           <div class="rd-bar"><i></i></div>
         </div>
       </div>

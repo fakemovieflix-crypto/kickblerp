@@ -479,8 +479,6 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     if (isGif) {
       clearMediaNodes(media);
       media.classList.remove('rd-media-loaded');
-      media.style.aspectRatio = '';
-      media.style.maxWidth = '';
       ph.style.display = '';
       const tagEl = document.getElementById('rd-g-tag');
       const mediaTag = hasVideo ? 'MP4' : ((alert.previewSample||/\.gif(?:$|\?)/i.test(alert.imageUrl)) ? 'GIF' : 'MEDIA');
@@ -488,24 +486,14 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       const emblem = document.getElementById('rd-g-emblem');
       if (emblem) emblem.textContent = mediaTag;
 
-      const applyDims = (nw, nh) => {
-        if (nw > 0 && nh > 0) {
-          const ar = nw / nh;
-          media.style.aspectRatio = nw + ' / ' + nh;
-          media.style.maxWidth = 'min(100%, calc(var(--rd-media-max) * ' + ar.toFixed(6) + '))';
-        }
-      };
-
       if (hasVideo) {
         const vidFg = createOverlayVideo(alert, {
-          onDimensions: applyDims,
           onDuration: hooks.onDuration,
-          onReady: () => { media.classList.add('rd-media-loaded'); },
+          onReady: () => { if (vidFg.parentNode === media) media.classList.add('rd-media-loaded'); },
           onEnded: hooks.onEnded,
           onError: () => {
+            if (vidFg.parentNode !== media) return;
             clearMediaNodes(media);
-            media.style.aspectRatio = '';
-            media.style.maxWidth = '';
             media.classList.remove('rd-media-loaded');
             if (hooks.onEnded) hooks.onEnded();
           },
@@ -521,14 +509,11 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
           imgFg,
           () => {
             if (imgFg.parentNode !== media) return;
-            applyDims(imgFg.naturalWidth, imgFg.naturalHeight);
             media.classList.add('rd-media-loaded');
           },
           () => {
             if (imgFg.parentNode !== media) return;
             imgFg.remove();
-            media.style.aspectRatio = '';
-            media.style.maxWidth = '';
             media.classList.remove('rd-media-loaded');
           }
         );
@@ -608,7 +593,9 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       finishCurrent = finish;
 
       const hasVideoNoAudio = isVideoMediaUrl(alert.imageUrl) && !alert.audioUrl && !isMutedPreview;
-      showCard(alert, Math.min(maxSec, 4), {
+      const noAudioMs = maxSec < 15 ? maxMs : 3500;
+      const imageOnly = alert.imageUrl && !alert.audioUrl && !hasVideoNoAudio;
+      showCard(alert, imageOnly ? noAudioMs / 1000 : Math.min(maxSec, 4), {
         onDuration: (realSec) => updateCardDuration(realSec, maxSec),
         onEnded: finish,
       });
@@ -620,7 +607,6 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       }
 
       if (!alert.audioUrl || isMutedPreview) {
-        const noAudioMs = maxSec < 15 ? maxMs : 3500;
         setTimeout(finish, noAudioMs);
         return;
       }

@@ -28,19 +28,25 @@ function harness(preview=false){
  vm.runInNewContext(source,{window,document,Audio,Image,URLSearchParams,URL,setTimeout:(fn,n)=>{timers.push({fn,n});return timers.length},clearTimeout(){},console});
  return {show:window.showRedemption,el:document.getElementById,plays,timers,message:(data,origin='https://local.test')=>window.message({data,origin,source:window.parent})};
 }
-test('both standard rewards reuse a pill; media fits within viewport without cropping',()=>{
+test('GIF uses one integrated rounded card and fixed contain-fit media well for all aspect ratios',()=>{
  assert.equal((html.match(/class="rd-pill"/g)||[]).length,2);
  assert.match(html,/\.rd-card\.rd-in \.rd-pill\{animation:rdPillEnter/);
  assert.match(html,/\.rd-card\.rd-out \.rd-pill\{animation:rdPillExit/);
  assert.match(html,/\.rd-media \.rd-media-fg\{[\s\S]*?object-fit:contain/);
  assert.match(html,/--rd-media-max:min\(calc\(38vh \* var\(--rd-scale\)\),calc\(380px \* var\(--rd-scale\)\)\)/);
+ assert.match(html,/<div class="rd-card rd-gif"[^>]*>\s*<div class="rd-pill">\s*<div class="rd-media" id="rd-media">/);
+ assert.match(html,/\.rd-gif \.rd-pill\{[\s\S]*?grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
+ assert.match(html,/\.rd-gif \.rd-media\{[\s\S]*?max-height:var\(--rd-media-max\);\s*aspect-ratio:16\/10/);
+ assert.match(html,/\.rd-gif \.rd-media \.rd-media-fg\{object-fit:contain;object-position:center\}/);
+ assert.match(html,/rdGifEnter/);assert.match(html,/rdGifExit/);
  for(const [w,h] of [[100,800],[1920,1080],[500,500],[1920,400]]){
   const env=harness();
   env.show({user:'Viewer',title:'Reaction',gif:'/test.gif',cost:1000,overlaySize:45});
   const media=env.el('rd-media'),img=media.children[0];
   img.naturalWidth=w;img.naturalHeight=h;img.onload();
-  assert.equal(media.style.aspectRatio,w+' / '+h);
-  assert.equal(media.style.maxWidth,'min(100%, calc(var(--rd-media-max) * '+(w/h).toFixed(6)+'))');
+  // Media dimensions never change the layout or push the text outside of the card.
+  assert.equal(media.style.aspectRatio,undefined);
+  assert.equal(media.style.maxWidth,undefined);
   assert.ok(media.classList.contains('rd-media-loaded'));
   assert.equal(env.el('rd-g-who').textContent,'@Viewer');
   assert.equal(env.el('rd-g-tag').textContent,'GIF');
@@ -81,4 +87,17 @@ test('dashboard-only size preview changes cards silently; normal OBS ignores the
  assert.equal(preview.el('rd-gif').style['--rd-scale'],'0.44');
  const obs=harness();obs.message({kbRewardSizes:{sound:40,gif:40,sample:'sound'}});
  assert.equal(obs.el('rd-sound').classList.contains('rd-show'),false);
+});
+
+test('GIF-only duration and fullscreen rendering remain independent from the integrated card',()=>{
+ const env=harness();
+ env.show({user:'Viewer',title:'Portrait',gif:'/portrait.gif',seconds:8});
+ assert.equal(env.el('rd-gif').style['--dur'],'8.00s');
+ assert.equal(env.el('rd-gif').classList.contains('rd-in'),true);
+ const full=harness();
+ // Fullscreen is selected by the native alert position; the external adapter
+ // does not expose it, so assert the existing fullscreen path is preserved.
+ assert.match(source,/alert\.overlayPosition === 'fullscreen'/);
+ assert.match(html,/\.rd-fs img,\s*\.rd-fs video\s*\{[\s\S]*?object-fit: contain/);
+ assert.equal(full.el('rd-fs').classList.contains('rd-show'),false);
 });
