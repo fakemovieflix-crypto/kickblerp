@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {rewardSize} from './reward-size.mjs';
 import {
   acceptKickRedemption,
+  ensureRewardEvent,
   getKickRedemptions,
   getKickUsernameById,
   getValidStreamerToken,
@@ -137,9 +138,13 @@ export function createAlertHub(db, getKickConfig) {
     bypassCooldown = false,
   }) {
     const isMystery = Boolean(reward?.is_mystery && !sound);
+    // Reward queries already join the mapped sound. Avoid a second cloud DB roundtrip.
+    const joinedSound = reward?.sound_id && reward.sound_audio_url != null
+      ? {id:reward.sound_id,title:reward.sound_title,audio_url:reward.sound_audio_url,volume:reward.sound_volume,image_url:reward.sound_image_url}
+      : null;
     const resolvedSound = sound || (isMystery
       ? await pickMysterySound(streamer.id, reward)
-      : (reward?.sound_id ? await db.getSoundById(reward.sound_id) : null));
+      : (joinedSound || (reward?.sound_id ? await db.getSoundById(reward.sound_id) : null)));
     const state = getState(streamer.id);
     const limit = Math.min(12, Math.max(0, Number(streamer.reward_queue_limit || 0)));
     const realClients = [...(overlayClients.get(streamer.id) || [])].filter(res => !res.destroyed && !res._kbMeta?.isPreview);
@@ -231,6 +236,8 @@ export function createAlertHub(db, getKickConfig) {
 
   async function processKickRedemptionEvent(streamer, eventData, source = 'kick_webhook') {
     const kickRedemptionId = String(eventData?.id || '');
+    const status=String(eventData?.status||'').toLowerCase();
+    if (['rejected','canceled','cancelled'].includes(status)) return {skipped:true,reason:'Status is '+status};
     if (source === 'kick_poll' && !kickRedemptionId) {
       return { skipped: true, reason: 'Missing redemption id' };
     }
@@ -245,14 +252,11 @@ export function createAlertHub(db, getKickConfig) {
   }
 
   async function handleRedemption(streamer, eventData, source, kickRedemptionId) {
+    const receivedAt=Date.now();
     if (kickRedemptionId && (await db.hasProcessedKickRedemption(kickRedemptionId))) {
       return { skipped: true, reason: 'Already processed' };
     }
     const status = String(eventData?.status || '').toLowerCase();
-    // Process new/pending/unfulfilled or accepted redemptions once
-    if (status === 'rejected' || status === 'canceled' || status === 'cancelled') {
-      return { skipped: true, reason: `Status is ${status}` };
-    }
 
     const rewardObj = eventData?.reward || {};
     let reward = null;
@@ -301,6 +305,11 @@ export function createAlertHub(db, getKickConfig) {
       bypassCooldown: false,
     });
 
+    if (result.triggered) {
+      const eventTime=Date.parse(eventData?.redeemed_at||'');
+      const lag=Number.isFinite(eventTime)?Math.max(0,receivedAt-eventTime):null;
+      console.info('[kick] redemption dispatch source='+source+' deliveryMs='+(lag??'unknown')+' serverMs='+Math.max(0,result.alert.createdAt-receivedAt));
+    }
     if (
       !result.triggered &&
       kickRedemptionId
@@ -349,6 +358,23 @@ export function createAlertHub(db, getKickConfig) {
     return result;
   }
 
+  async function repairRewardSubscriptions() {
+    const cfg=await getKickConfig();
+    const streamers=await db.listConnectedStreamers();
+    // Sequential: two streamers share the same API and server budget.
+    for(const streamer of streamers) {
+      if(!streamer.kick_user_id)continue;
+      try {
+        const token=await getValidStreamerToken(db,streamer,cfg);
+        const ok=await ensureRewardEvent(token,streamer.kick_user_id);
+        console.info('[kick] reward webhook subscription '+(ok?'verified':'missing'));
+      } catch(error) {
+        console.warn('[kick] reward webhook verification failed'+(error.status?' status='+error.status:''));
+        if(error.status===429)break;
+      }
+    }
+  }
+
   let pollTimer = null;
   function startBackgroundPoller(intervalMs = 3000) {
     if (pollTimer) return;
@@ -356,7 +382,7 @@ export function createAlertHub(db, getKickConfig) {
     async function poll() {
       const cfg = await getKickConfig();
       const streamers = await db.listConnectedStreamers();
-      for (const streamer of streamers) {
+      async function pollStreamer(streamer) {
         try {
           const token = await getValidStreamerToken(db, streamer, cfg);
           const pending = await getKickRedemptions(token, 'pending');
@@ -366,6 +392,10 @@ export function createAlertHub(db, getKickConfig) {
         } catch (error) {
           if (error.status === 401) await db.flagKickReconnect(streamer);
         }
+      }
+      // Same poll interval and calls, bounded independent lanes for the two streamers.
+      for (let i=0;i<streamers.length;i+=2) {
+        await Promise.allSettled(streamers.slice(i,i+2).map(pollStreamer));
       }
     }
     pollTimer = setInterval(async () => {
@@ -458,6 +488,7 @@ export function createAlertHub(db, getKickConfig) {
     dispatchSoundAlert,
     sendControl,
     processKickRedemptionEvent,
+    repairRewardSubscriptions,
     startBackgroundPoller,
     stopBackgroundPoller,
   };

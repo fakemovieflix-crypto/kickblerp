@@ -321,7 +321,10 @@ export async function getKickUsernameById(accessToken, userId) {
     const resp = await kickFetch(`/users?id=${encodeURIComponent(key)}`, accessToken);
     const u = Array.isArray(resp?.data) ? resp.data[0] : resp?.data;
     const name = u?.name || u?.username || '';
-    if (name) userNameCache.set(key, name);
+    if (name) {
+      if(userNameCache.size >= 512) userNameCache.delete(userNameCache.keys().next().value);
+      userNameCache.set(key, name);
+    }
     return name;
   } catch {
     return '';
@@ -382,43 +385,38 @@ export async function rejectKickRedemption(accessToken, redemptionId) {
   }
 }
 
-export async function subscribeKickEvents(accessToken, broadcasterUserId) {
-  const events = ['channel.reward.redemption.updated', 'chat.message.sent'];
-  const results = [];
-  for (const eventName of events) {
-    try {
-      const resp = await kickFetch('/events/subscriptions', accessToken, {
-        method: 'POST',
-        body: JSON.stringify({
-          event: eventName,
-          broadcaster_user_id: Number(broadcasterUserId) || broadcasterUserId,
-          events: [{ name: eventName, version: 1 }],
-          method: 'webhook',
-        }),
-      });
-      results.push({ event: eventName, ok: true, data: resp?.data || resp });
-    } catch (err) {
-      results.push({ event: eventName, ok: false, error: err.message });
-    }
-  }
-  return results;
-}
-
-// Reconcile once, not on a timer. Only post missing subscriptions.
-export async function ensureEngagementEvents(accessToken,broadcasterUserId){
-  const wanted=Object.values(engagementTypes);
+// Verify the actual subscriptions, not merely the POST response.
+// Run only on explicit sync, account link or process startup, never per redemption.
+async function reconcileKickEvents(accessToken, broadcasterUserId, wanted) {
   const query='/events/subscriptions?broadcaster_user_id='+encodeURIComponent(broadcasterUserId);
   async function existing(){
     const r=await kickFetch(query,accessToken);
     if(!Array.isArray(r?.data))throw Error('Kick did not confirm event subscriptions.');
-    return new Set(r.data.filter(x=>x.broadcaster_user_id==null||String(x.broadcaster_user_id)===String(broadcasterUserId)).map(x=>x.event||x.name));
+    return new Set(r.data.filter(x=>(x.broadcaster_user_id==null||String(x.broadcaster_user_id)===String(broadcasterUserId)) &&
+      (x.version==null||Number(x.version)===1) && (!x.method||x.method==='webhook')).map(x=>x.event||x.name));
   }
   const before=await existing();
-  for(const name of wanted.filter(x=>!before.has(x))){
-    try{await kickFetch('/events/subscriptions',accessToken,{method:'POST',body:JSON.stringify({broadcaster_user_id:Number(broadcasterUserId),events:[{name,version:1}],method:'webhook'})});}catch{}
+  const missing=wanted.filter(event=>!before.has(event));
+  for(const name of missing){
+    try{await kickFetch('/events/subscriptions',accessToken,{method:'POST',body:JSON.stringify({broadcaster_user_id:Number(broadcasterUserId),events:[{name,version:1}],method:'webhook'})});}
+    catch(err){ if(err.status===429) throw err; }
   }
-  const after=await existing();
+  const after=missing.length?await existing():before;
   return wanted.map(event=>({event,ok:after.has(event)}));
+}
+
+export async function subscribeKickEvents(accessToken, broadcasterUserId) {
+  const wanted=['channel.reward.redemption.updated','chat.message.sent'];
+  try{return await reconcileKickEvents(accessToken,broadcasterUserId,wanted);}catch{return wanted.map(event=>({event,ok:false}));}
+}
+
+export async function ensureRewardEvent(accessToken,broadcasterUserId){
+  const [result]=await reconcileKickEvents(accessToken,broadcasterUserId,['channel.reward.redemption.updated']);
+  return result.ok;
+}
+
+export async function ensureEngagementEvents(accessToken,broadcasterUserId){
+  return reconcileKickEvents(accessToken,broadcasterUserId,Object.values(engagementTypes));
 }
 
 let cachedPublicKey = null;

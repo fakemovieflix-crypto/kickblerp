@@ -330,6 +330,7 @@ export async function createApp({
     hourTimer.unref();
     checkHours();
     hub.startBackgroundPoller(8000);
+    if (production && configuredBase?.protocol === 'https:') hub.repairRewardSubscriptions().catch(()=>console.warn('[kick] reward webhook verification unavailable'));
   }
 
   async function getHasAnyUsers() {
