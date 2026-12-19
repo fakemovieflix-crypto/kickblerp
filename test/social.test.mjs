@@ -44,3 +44,32 @@ test('OBS manual trigger, rotation, 15-minute sequence, pause and disable',()=>{
  assert.deepEqual(delays.slice(-2),[0,11000]);events.control({action:'pause'});tick();assert.equal(shown.length,6);
  events.social({config:normalizeSocial({...config,auto:false})});assert.equal(tick,null);
 });
+
+test('social names fit beside the check at preview and OBS sizes',()=>{
+ const source=readFileSync(new URL('../public/social.js',import.meta.url),'utf8');
+ let em=8,advance,resize;
+ class Element{
+  style={setProperty(){}};dataset={};nodes={};
+  append(n){this.child=n}
+  replaceChildren(n){this.child=n}
+  querySelector(s){return this.nodes[s]??=new Element()}
+  animate(){}
+  getBoundingClientRect(){return {width:em*(this.style.fontSize?parseFloat(this.style.fontSize)*advance:14.36)}}
+ }
+ const window={},host=new Element();
+ vm.runInNewContext(source,{window,document:{head:new Element(),createElement:()=>new Element()},
+  getComputedStyle:()=>({fontSize:em+'px'}),setTimeout(){},clearTimeout(){},
+  ResizeObserver:class{constructor(fn){resize=fn}observe(){}disconnect(){resize=null}}});
+ const player=window.KBSocial.player(host);
+ for(const [id,input,output,width] of [['kick','DEMOSTREAMERONE','@DEMOSTREAMERONE',8.33],['youtube','CRYSTAL ROSE','CRYSTAL ROSE',7.14],['discord','CRYSTAL ROSE','CRYSTAL ROSE',7.14],['kick','@DEMOSTREAMERONE','@DEMOSTREAMERONE',8.33],['discord','W'.repeat(40),'W'.repeat(40),39]]){
+  advance=width;
+  player.show(id,{name:input},'bottom-center');
+  const label=host.child.child.querySelector('.kb-title b');
+  assert.equal(label.textContent,output);
+  for(em of [6,20,40]){
+   resize();
+   assert.ok(label.getBoundingClientRect().width<=12.1*em);
+  }
+  player.stop();assert.equal(resize,null);
+ }
+});

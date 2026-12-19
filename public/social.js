@@ -25,10 +25,10 @@
  .kb-youtube .kb-emblem,.kb-youtube .kb-medal{color:white;background-color:var(--tone);border-radius:50%;width:5.4em;height:5.4em}
  .kb-youtube .kb-emblem{margin:auto}
  .kb-medal img{width:100%;height:100%;object-fit:cover}
- .kb-copy{position:absolute;left:7.65em;top:0;width:13.7em;height:100%;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:.14em;text-align:center;white-space:nowrap}
- .kb-title{position:relative;gap:.34em;min-width:0;height:2.15em}
- .kb-title b{display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:1.93em;font-weight:500;letter-spacing:-.025em}
- .kb-title svg{flex:none;width:1.55em;color:var(--tone)}
+ .kb-copy{position:absolute;left:7.42em;top:0;width:14.36em;height:100%;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:.14em;text-align:center;white-space:nowrap}
+ .kb-title{position:relative;gap:.29em;min-width:0;height:2.15em;padding:0 .16em}
+ .kb-title b{display:block;flex:none;width:max-content;max-width:none;white-space:pre;font:500 1.93em/1 "Segoe UI",Arial,sans-serif;letter-spacing:-.025em}
+ .kb-title svg{flex:none;width:1.42em;height:1.42em;color:var(--tone)}
  .kb-copy small{font:500 .94em/1.15 "Segoe UI",Arial,sans-serif;color:#a9e8bc;clip-path:inset(0)}
  .kb-discord small{color:#c2ccff}.kb-youtube small{color:#ffc4c5}
  .kb-action{right:1.55em;top:2.35em;width:10.15em;height:2.9em;border-radius:3em;color:var(--on);background:var(--tone);letter-spacing:.025em}
@@ -48,8 +48,8 @@
  document.head.append(style);
  function player(host){
   const stage=document.createElement('div');stage.className='kb-stage';host.append(stage);
-  let token=0, timers=[];
-  function stop(){token++;timers.forEach(clearTimeout);timers=[];stage.replaceChildren()}
+  let token=0, timers=[],observer;
+  function stop(){token++;observer?.disconnect();observer=null;timers.forEach(clearTimeout);timers=[];stage.replaceChildren()}
   function show(id,item,pos){
    stop();if(!ids.includes(id)||!item?.name)return;
    const [brand,tone,on,act,done,path]=platforms[id];
@@ -66,12 +66,26 @@
     <div class="kb-sheen"></div><div class="kb-end"><strong>${slogan}</strong>${word}</div></div>
     <svg class="kb-arrow" viewBox="0 0 28 37"><path d="M1 1L27 23L15 23L21 34L15 36L9 25L2 33Z" fill="white" stroke="#161619" stroke-width="1.3" stroke-linejoin="round"/></svg></div>`;
    const q=s=>dock.querySelector(s),medal=q('.kb-medal'),button=q('.kb-action'),name=q('.kb-title b');
-   name.textContent=id==='discord'?item.name:'@'+item.name.replace(/^@+/,'');
+   name.textContent=id==='kick'?'@'+item.name.replace(/^@+/,''):item.name;
    if(item.photo){
     const img=new Image();img.alt='';img.onerror=()=>{medal.innerHTML=svg};img.src=item.photo;medal.replaceChildren(img);
    }
    stage.replaceChildren(dock);
-   for(let size=1.93;name.scrollWidth>name.clientWidth&&size>1;){size-=.06;name.style.fontSize=size+'em'}
+   // Measure the full, unshrunk label. The badge may be scaled to zero during entry.
+   const title=q('.kb-title');
+   function fitName(){
+    const em=parseFloat(getComputedStyle(title).fontSize);
+    const available=title.getBoundingClientRect().width-em*(1.42+.29+.32+.24);
+    if(!(available>0))return;
+    name.style.fontSize='1.93em';
+    const natural=name.getBoundingClientRect().width;
+    if(natural>available)name.style.fontSize=(1.93*available/natural)+'em';
+   }
+   fitName();
+   if(typeof ResizeObserver==='function'){
+    observer=new ResizeObserver(fitName);
+    observer.observe(title);
+   }
    // Use one animation per property so delayed exit frames never mask the entrance.
    const track=(el,key,points)=>{
     const duration=points.at(-1)[0];
