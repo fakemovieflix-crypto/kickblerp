@@ -386,6 +386,19 @@
                 </label>
               </div>
 
+              <div class="form-row">
+                <label>
+                  <span>Per-viewer Reward Cooldown (seconds)</span>
+                  <input id="setViewerCooldown" type="number" min="0" max="300" required />
+                  <small class="muted">Across sound and GIF rewards on this channel. 0 = off.</small>
+                </label>
+                <label>
+                  <span>Reward Queue Limit</span>
+                  <input id="setRewardQueueLimit" type="number" min="0" max="12" required />
+                  <small class="muted">Playing + waiting. 0 = off; recommended 5. Refresh OBS before enabling. Pending blocked redemptions are rejected when auto-accept is on.</small>
+                </label>
+              </div>
+
               <label class="checkbox-row">
                 <input id="setComboEnabled" type="checkbox" checked />
                 <span>Enable Combo Streak Multiplier (🔥 2x, 3x, 5x COMBO badge on back-to-back redeems)</span>

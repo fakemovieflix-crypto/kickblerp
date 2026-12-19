@@ -61,6 +61,17 @@
   let outroTimer = null;
   let holdTimer = null;
   let overlapHideTimer = null;
+  let queueToken = '';
+  let finishCurrent = null;
+  function acknowledge(alert) {
+    if (!alert?._queueToken || !alert.id) return;
+    const token = alert._queueToken;
+    alert._queueToken = '';
+    const body = JSON.stringify({token, id: alert.id});
+    const url = BASE_URL + '/api/overlay/' + encodeURIComponent(overlayKey) + '/reward-ack';
+    const send = () => fetch(url, {method:'POST', headers:{...NGROK_HEADERS,'Content-Type':'application/json'}, body, keepalive:true});
+    send().then(r=>{if(r.status>=500) setTimeout(()=>send().catch(()=>{}),1000)}).catch(()=>setTimeout(()=>send().catch(()=>{}),1000));
+  }
 
   function getAudioContext() {
     if (sharedAudioCtx) return sharedAudioCtx;
@@ -580,6 +591,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       const finish = () => {
         if (settled) return;
         settled = true;
+        finishCurrent = null;
         clearTimeout(currentTimer);
         if (activeQueueStop) {
           const stop = activeQueueStop;
@@ -590,8 +602,10 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
         // Only the visual stays on screen. A new sound can start as soon as this one ends.
         if (!queue.length) holdTimer = setTimeout(hideCards, Math.max(0, 1800 - elapsed));
         else hideCards();
+        acknowledge(alert);
         resolve();
       };
+      finishCurrent = finish;
 
       const hasVideoNoAudio = isVideoMediaUrl(alert.imageUrl) && !alert.audioUrl && !isMutedPreview;
       showCard(alert, Math.min(maxSec, 4), {
@@ -631,17 +645,20 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
   }
 
   function handleAlert(alert) {
-    if (!alert || typeof alert !== 'object' || paused) return;
+    if (!alert || typeof alert !== 'object') return;
+    if (paused) { acknowledge(alert); return; }
     warmAlertMedia(alert);
     if (alert.queueMode === 'overlap' && alert.audioUrl) {
       const maxSec = Math.max(2, Number(alert.maxDurationSec || 15));
       if (!isMutedPreview) {
-        startSoundPlayback(
+        let timer;
+        const stop = startSoundPlayback(
           alert.audioUrl,
           alert.volume,
-          null,
+          () => {clearTimeout(timer); acknowledge(alert);},
           (realSec) => updateCardDuration(realSec, maxSec), alert
         );
+        timer = setTimeout(stop, maxSec * 1000);
       }
       showCard(alert, Math.min(maxSec, 3.5));
       clearTimeout(overlapHideTimer);
@@ -649,7 +666,8 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       return;
     }
     if (queue.length >= MAX_QUEUE_LENGTH) {
-      queue.shift();
+      acknowledge(alert);
+      return;
     }
     queue.push(alert);
     pumpQueue();
@@ -780,8 +798,10 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
     if (eventName === 'social') return socialEvent(data);
     if (eventName === 'hello') {
+      queueToken = data.queueToken || '';
       paused = Boolean(data.paused);
     } else if (eventName === 'alert') {
+      data._queueToken = queueToken;
       handleAlert(data);
     } else if (eventName === 'control') {
       if (['clear','skip','pause'].includes(data.action)) {stopEngagement();cancelSeries();}
@@ -791,17 +811,14 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
         pumpQueue();
       }
       if (data.action === 'clear') {
+        for(const alert of queue) acknowledge(alert);
         queue.length = 0;
         clearTimeout(holdTimer);
         stopAllVoices();
         hideCards();
       }
       if (data.action === 'skip' || data.action === 'clear') {
-        if (activeQueueStop) {
-          const stop = activeQueueStop;
-          activeQueueStop = null;
-          stop();
-        }
+        finishCurrent?.();
       }
     }
   }
@@ -836,7 +853,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
   }
 
-  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1'}`;
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1&queueack=1'}`;
   if (NGROK_HEADERS) {
     connectFetchStream(streamUrl);
   } else {

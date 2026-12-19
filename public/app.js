@@ -416,6 +416,8 @@ async function loadBootstrap() {
   window.rewardSizeChannel?.();
   $('setQueueMode').value = st.queue_mode || 'queue';
   $('setGlobalCooldown').value = st.global_cooldown_sec ?? 0;
+  $('setViewerCooldown').value = st.reward_viewer_cooldown_sec ?? 15;
+  $('setRewardQueueLimit').value = st.reward_queue_limit ?? 0;
   $('setComboEnabled').checked = st.combo_enabled !== false;
   $('setComboWindow').value = st.combo_window_sec ?? 20;
   $('setAutoAccept').checked = Boolean(st.auto_accept_redemptions);
@@ -1922,6 +1924,8 @@ $('overlaySettingsForm').addEventListener('submit', async (e) => {
       default_overlay_position: $('setDefaultOverlayPos')?.value || 'top-center',
       queue_mode: $('setQueueMode').value,
       global_cooldown_sec: Number($('setGlobalCooldown').value),
+      reward_viewer_cooldown_sec: Number($('setViewerCooldown').value),
+      reward_queue_limit: Number($('setRewardQueueLimit').value),
       combo_enabled: $('setComboEnabled').checked ? 1 : 0,
       combo_window_sec: Number($('setComboWindow').value),
       auto_accept_redemptions: $('setAutoAccept').checked ? 1 : 0,

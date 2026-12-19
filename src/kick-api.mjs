@@ -96,7 +96,13 @@ export async function refreshKickToken({ clientId, clientSecret, refreshToken })
   );
 }
 
+// Respect Kick throttling for redemption polling and accept/reject calls.
+let redemptionBackoffUntil = 0;
 async function kickFetch(endpoint, accessToken, options = {}) {
+  const redemptionEndpoint = endpoint.startsWith('/channels/rewards/redemptions');
+  if (redemptionEndpoint && Date.now() < redemptionBackoffUntil) {
+    throw Object.assign(new Error('Kick redemption API is rate limited'), {status:429});
+  }
   const res = await fetch(`${KICK_API_BASE}${endpoint}`, {
     ...options,
     signal: AbortSignal.timeout(10000),
@@ -108,6 +114,11 @@ async function kickFetch(endpoint, accessToken, options = {}) {
       ...(options.headers || {}),
     },
   });
+  if (redemptionEndpoint && res.status === 429) {
+    const retry = res.headers.get('retry-after');
+    const seconds = retry !== null && /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry || '') - Date.now();
+    redemptionBackoffUntil = Math.max(redemptionBackoffUntil, Date.now() + Math.max(1000, Number.isFinite(seconds) ? seconds : 30000));
+  }
   const text = await res.text();
   let json = null;
   try {

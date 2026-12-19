@@ -13,6 +13,9 @@ export function createAlertHub(db, getKickConfig) {
   const overlayClients = new Map();
   // Map<key, lastTriggeredMs>
   const cooldowns = new Map();
+  const viewerCooldowns = new Map();
+  const MAX_VIEWER_COOLDOWNS = 2048;
+  const MAX_PENDING_PER_SOURCE = 101;
   const processing = new Set();
   // Map<streamerId, { paused: boolean }>
   const queueState = new Map();
@@ -70,7 +73,7 @@ export function createAlertHub(db, getKickConfig) {
     return typeof val === 'object' ? val : (val ? { at: val, expiresAt: 0 } : null);
   }
 
-  function checkCooldown({ streamer, bypassCooldown = false }) {
+  function checkCooldown({ streamer, redeemerId, redeemerUsername, bypassCooldown = false }) {
     if (bypassCooldown) return { allowed: true };
     const now = Date.now();
     pruneExpiredCooldowns(now);
@@ -83,6 +86,17 @@ export function createAlertHub(db, getKickConfig) {
       }
     }
 
+    const viewerSec = Math.min(300, Math.max(0, Number(streamer.reward_viewer_cooldown_sec || 0)));
+    if (viewerSec > 0) {
+      const identity = redeemerId ? 'id:' + String(redeemerId).slice(0, 80) : 'name:' + String(redeemerUsername || 'Viewer').toLowerCase().slice(0, 80);
+      const key = streamer.id + ':' + identity;
+      if ((viewerCooldowns.get(key) || 0) > now) return { allowed: false, reason: 'Viewer cooldown active' };
+      if (viewerCooldowns.size >= MAX_VIEWER_COOLDOWNS) {
+        for (const [k, expiry] of viewerCooldowns) if (expiry <= now) viewerCooldowns.delete(k);
+        if (!viewerCooldowns.has(key) && viewerCooldowns.size >= MAX_VIEWER_COOLDOWNS) return { allowed: false, reason: 'Viewer cooldown capacity reached' };
+      }
+      viewerCooldowns.set(key, now + viewerSec * 1000);
+    }
     if (globalSec > 0) cooldowns.set(`global:${streamer.id}`, { at: now, expiresAt: now + globalSec * 1000 });
     return { allowed: true };
   }
@@ -123,15 +137,22 @@ export function createAlertHub(db, getKickConfig) {
     bypassCooldown = false,
   }) {
     const isMystery = Boolean(reward?.is_mystery && !sound);
-    const cd = checkCooldown({ streamer, bypassCooldown });
-    if (!cd.allowed) {
-      return { triggered: false, reason: cd.reason };
-    }
-
     const resolvedSound = sound || (isMystery
       ? await pickMysterySound(streamer.id, reward)
       : (reward?.sound_id ? await db.getSoundById(reward.sound_id) : null));
     const state = getState(streamer.id);
+    const limit = Math.min(12, Math.max(0, Number(streamer.reward_queue_limit || 0)));
+    const realClients = [...(overlayClients.get(streamer.id) || [])].filter(res => !res.destroyed && !res._kbMeta?.isPreview);
+    const tracked = realClients.filter(res => res._kbMeta?.pendingRewards);
+    // No awaits between admission, cooldown reservation, and delivery.
+    if (limit && (state.paused || (!bypassCooldown && (!realClients.length || tracked.length !== realClients.length)))) {
+      return { triggered: false, reason: state.paused ? 'Queue is paused' : 'Connect or refresh OBS to enable queue protection' };
+    }
+    if (tracked.some(res => res._kbMeta.pendingRewards.size >= (limit || MAX_PENDING_PER_SOURCE))) {
+      return { triggered: false, reason: 'Reward queue is full' };
+    }
+    const cd = checkCooldown({ streamer, redeemerId, redeemerUsername, bypassCooldown });
+    if (!cd.allowed) return { triggered: false, reason: cd.reason };
 
     const comboCount = nextComboCount(streamer);
     const redemptionId = 'red-' + crypto.randomUUID();
@@ -167,6 +188,7 @@ export function createAlertHub(db, getKickConfig) {
     };
 
     if (!state.paused) {
+      for (const res of tracked) res._kbMeta.pendingRewards.add(redemptionId);
       emitSse(overlayClients, streamer.id, 'alert', alertPayload);
     }
 
@@ -281,10 +303,21 @@ export function createAlertHub(db, getKickConfig) {
 
     if (
       !result.triggered &&
-      kickRedemptionId &&
-      (status === 'pending' || status === 'unfulfilled' || !status)
+      kickRedemptionId
     ) {
-      // Mark blocked spam redemptions processed so polling does not replay them once cooldown expires
+      // Only claim a Kick rejection after the official API confirms it.
+      let kickRejected = false;
+      if (streamer.auto_accept_redemptions && streamer.access_token && !streamer.is_demo && (status === 'pending' || status === 'unfulfilled' || !status)) {
+        try {
+          const cfg = await getKickConfig();
+          const token = await getValidStreamerToken(db, streamer, cfg);
+          await rejectKickRedemption(token, kickRedemptionId);
+          kickRejected = true;
+        } catch {
+          // Leave unresolved redemptions for the streamer's Kick reward queue.
+        }
+      }
+      result.kickRejected = kickRejected;
       await db.recordRedemption({
         streamer_id: streamer.id,
         kick_redemption_id: kickRedemptionId,
@@ -295,18 +328,9 @@ export function createAlertHub(db, getKickConfig) {
         redeemer_username: redeemerUsername,
         user_input: userInput,
         cost,
-        status: 'rejected',
+        status: kickRejected ? 'rejected' : 'blocked',
         source,
       }).catch(() => {});
-      if (streamer.auto_accept_redemptions && streamer.access_token && !streamer.is_demo) {
-        try {
-          const cfg = await getKickConfig();
-          const token = await getValidStreamerToken(db, streamer, cfg);
-          await rejectKickRedemption(token, kickRedemptionId);
-        } catch {
-          // Non-fatal if already resolved on Kick
-        }
-      }
     } else if (
       result.triggered &&
       streamer.auto_accept_redemptions &&
@@ -355,6 +379,8 @@ export function createAlertHub(db, getKickConfig) {
   }
 
   let heartbeatTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, expiry] of viewerCooldowns) if (expiry <= now) viewerCooldowns.delete(key);
     for (const set of overlayClients.values()) {
       for (const res of set) {
         try {
@@ -398,10 +424,24 @@ export function createAlertHub(db, getKickConfig) {
       }
       return sent;
     },
-    addOverlayClient: (streamerId, res, isPreview = false, social=false) => {
-      addSseClient(overlayClients, streamerId, res, { isPreview, social });
+    addOverlayClient: (streamerId, res, isPreview = false, social=false, queueAck=false) => {
+      const meta = { isPreview, social };
+      if (queueAck && !isPreview) {
+        meta.queueToken = crypto.randomUUID();
+        meta.pendingRewards = new Set();
+      }
+      addSseClient(overlayClients, streamerId, res, meta);
       const st = getState(streamerId);
-      res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused })}\n\n`);
+      res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused, queueToken: meta.queueToken })}\n\n`);
+    },
+    acknowledgeReward(streamerId, token, id) {
+      for (const res of overlayClients.get(streamerId) || []) {
+        if (res._kbMeta?.queueToken === token && token) {
+          res._kbMeta.pendingRewards.delete(id);
+          return true;
+        }
+      }
+      return false;
     },
     getEngagementClientCount: (id) => [...(overlayClients.get(id)||[])].filter(res=>res._kbMeta?.social&&res._kbMeta?.engagement&&!res.destroyed).length,
     getSocialClientCount: (streamerId) => [...(overlayClients.get(streamerId)||[])].filter(res=>res._kbMeta?.social&&!res._kbMeta.isPreview&&!res.destroyed).length,

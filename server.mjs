@@ -558,7 +558,7 @@ export async function createApp({
 
   const OVERLAY_CORS_HEADERS = {
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'ngrok-skip-browser-warning, Range, Content-Type',
     'Access-Control-Max-Age': '86400',
   };
@@ -881,6 +881,8 @@ export async function createApp({
       chat_write: hasChatWrite(streamer),
       happy_hour: hourStatus(streamer),
       global_cooldown_sec: streamer.global_cooldown_sec,
+      reward_viewer_cooldown_sec: streamer.reward_viewer_cooldown_sec ?? 15,
+      reward_queue_limit: streamer.reward_queue_limit ?? 0,
       queue_mode: streamer.queue_mode,
       alert_style: streamer.alert_style,
       default_overlay_position: cleanDefaultOverlayPos(streamer.default_overlay_position),
@@ -935,7 +937,8 @@ export async function createApp({
         if (method !== 'GET' && method !== 'HEAD') return sendError(res, 400, 'HTTPS is required.');
         return redirect(res, configuredBase.origin + pathname + url.search);
       }
-      if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && pathname !== '/api/webhooks/kick') {
+      const queueAckRoute = /^\/api\/overlay\/[^/]+\/reward-ack$/.test(pathname);
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && pathname !== '/api/webhooks/kick' && !queueAckRoute) {
         const origin = req.headers.origin;
         const expected = configuredBase?.origin || `${requestIsHttps(req) ? 'https' : 'http'}://${req.headers.host}`;
         if (req.headers['sec-fetch-site'] === 'cross-site' || (origin && origin !== expected)) {
@@ -946,6 +949,20 @@ export async function createApp({
         res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
       }
 
+      // OBS acknowledgement is authenticated by both overlay key and live connection token.
+      if (queueAckRoute && method === 'OPTIONS') {
+        res.writeHead(204, OVERLAY_CORS_HEADERS);
+        return res.end();
+      }
+      if (queueAckRoute && method === 'POST') {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        const body = await readJsonBody(req, 512);
+        if (typeof body.token !== 'string' || body.token.length !== 36 || typeof body.id !== 'string' || !/^red-[0-9a-f-]{36}$/.test(body.id)) return sendError(res, 400, 'Invalid acknowledgement');
+        const streamer = await db.getStreamerByOverlayKey(pathname.slice('/api/overlay/'.length, -'/reward-ack'.length));
+        if (!streamer || !hub.acknowledgeReward(streamer.id, body.token, body.id)) return sendError(res, 404, 'Overlay connection not found');
+        res.writeHead(204, OVERLAY_CORS_HEADERS);
+        return res.end();
+      }
       // Fast public routes that never need auth/user DB queries
       if (method === 'OPTIONS' && (pathname.startsWith('/media/') || (pathname.startsWith('/api/overlay/') && pathname.endsWith('/events')))) {
         res.writeHead(204, OVERLAY_CORS_HEADERS);
@@ -1391,6 +1408,9 @@ export async function createApp({
         if (body.global_cooldown_sec !== undefined && (!Number.isInteger(body.global_cooldown_sec) ||
             body.global_cooldown_sec < 0 || body.global_cooldown_sec > 300)) {
           return sendError(res,400,'Global cooldown must be a whole number from 0 to 300 seconds.');
+        }
+        for (const [key,max] of [['reward_viewer_cooldown_sec',300],['reward_queue_limit',12]]) {
+          if (body[key] !== undefined && (!Number.isInteger(body[key]) || body[key] < 0 || body[key] > max)) return sendError(res,400,'Invalid reward anti-spam setting.');
         }
         const updated = await db.updateStreamerSettings(streamer.id, body);
         return sendJson(res, 200, { streamer: await sanitizeStreamer(updated, req, reqUser) });
@@ -1916,7 +1936,7 @@ export async function createApp({
         const isPreviewClient = url.searchParams.get('preview') === '1';
         const supportsCards=!isPreviewClient && url.searchParams.get('social')==='1';
         const supportsHijack=!isPreviewClient && url.searchParams.get('hijack')==='1';
-        hub.addOverlayClient(streamer.id, res, isPreviewClient, false);
+        hub.addOverlayClient(streamer.id, res, isPreviewClient, false, url.searchParams.get('queueack')==='1');
         res.on('close',()=>social.disconnect(streamer.id));
         if((supportsCards||supportsHijack) && streamer.user_id){
           try {
