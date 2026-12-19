@@ -17,3 +17,18 @@
 @media(max-width:950px){.mw-viewer-body[data-chat=true]{grid-template-columns:minmax(0,1fr)}.mw-chat-frame{height:360px}.mw-viewer:fullscreen .mw-viewer-body[data-chat=true]{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:680px){.mw-viewer-body[data-chat=true] .mw-grid[data-layout=focus]:not([data-single=true]),.mw-viewer:fullscreen .mw-grid[data-layout=focus]:not([data-single=true]){grid-template-columns:minmax(0,1fr)}.mw-viewer:fullscreen .mw-grid[data-layout=focus]:not([data-single=true]) .mw-card[data-focused=true]{grid-column:1;grid-row:auto}.mw-viewer:fullscreen .mw-grid{grid-template-columns:minmax(0,1fr)}}
 .mw-card:fullscreen{display:flex;flex-direction:column;width:100%;height:100%;background:#05080a;border:0;border-radius:0}.mw-card:fullscreen .mw-screen{flex:1;aspect-ratio:auto;min-height:0}.mw-card:fullscreen .mw-card-head,.mw-card:fullscreen .mw-card-foot{flex:none;background:var(--surface)}.mw-card:fullscreen .mw-card-head{padding:10px 14px}.mw-card:fullscreen .mw-card-actions button{padding:7px 10px}.mw-card:fullscreen .mw-card-foot{padding:8px 14px}
+/* Fit the four-stream Focus board to the viewport; scroll only on shorter displays. */
+@media(min-width:951px){
+ .mw-viewer:fullscreen .mw-viewer-body{grid-template-rows:minmax(0,1fr)}
+ .mw-viewer:fullscreen .mw-grid{min-height:0;overflow:auto}
+ .mw-viewer:fullscreen .mw-chat{min-height:0}
+ .mw-viewer:fullscreen .mw-chat-frame{min-height:0}
+ .mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"]{grid-auto-rows:minmax(270px,1fr)}
+ .mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"] .mw-card{min-height:0}
+ .mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"] .mw-card:not([data-focused=true]) .mw-screen{min-height:0}
+ .mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"] .mw-card:not([data-focused=true]):has(.mw-youtube) .mw-screen{min-height:200px}
+ .mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"] .mw-card:not([data-focused=true]):has(.mw-youtube) .mw-card-foot{display:none}
+ .mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"] .mw-card:not([data-focused=true]) .mw-card-foot span,.mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"] .mw-card:not([data-focused=true]) .mw-card-foot a{display:none}
+ .mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"] .mw-card:not([data-focused=true]) .mw-card-actions button:last-child{display:none}
+ .mw-viewer:fullscreen .mw-grid[data-layout=focus][data-count="4"] .mw-card:not([data-focused=true]) .mw-card-foot{justify-content:flex-end}
+}
