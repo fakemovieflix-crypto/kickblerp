@@ -185,6 +185,7 @@ function previewReward(r){
 
 
 const TAB_META = {
+  social:{title:'Social overlays',sub:'Show your Kick, YouTube and Discord profiles on stream.'},
   community: {title:'Community Sounds',sub:'Preview shared uploads, add one to a reward or manage your own sounds.'},
   rewards: {
     title: 'Kick Channel Point Rewards',
@@ -321,6 +322,7 @@ async function loadBootstrap() {
     $('clipPair').textContent = 'Pair PC '+slot;
   }
   state.me = data;
+  window.socialChannel?.();
   const st = data.streamer;
 
   const isOwner = Boolean(data.isOwner);

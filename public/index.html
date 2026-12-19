@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=url-eye-1" />
+<link rel="stylesheet" href="/social.css">
 </head>
 <body>
   <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
@@ -44,6 +45,7 @@
         <button class="tab" data-tab="overlay">
           <span class="nav-ico">🖥️</span><span>OBS Browser Source</span>
         </button>
+        <button class="tab" id="socialNav" data-tab="social" style="display:none"><span class="nav-ico">✦</span><span>Social overlays</span></button>
         <button class="tab hidden" data-tab="guide">
           <span class="nav-ico">📖</span><span>Kick &amp; Hosting Guide</span>
         </button>
@@ -173,6 +175,39 @@
           </div>
           <p id="communityStatus" class="muted" role="status"></p>
           <div id="communityGrid"></div>
+        </div>
+      </section>
+      <section id="tab-social" class="tab-panel">
+        <div id="socialStudio">
+          <div class="panel-card socialHero">
+            <div><h3>Social overlays</h3><p class="muted">Preview here first. Play on OBS sends the animation to your active browser source.</p></div>
+            <button type="button" class="btn btn-kick" id="socialSave" disabled>Save settings</button>
+          </div>
+          <div class="socialGrid">
+            <div class="panel-card">
+              <div class="socialHero"><h3>Platform profiles</h3><span id="socialPC"></span></div>
+              <p class="muted">Add a name or handle for each platform you want to show. Photos are optional.</p>
+              <div id="socialProfiles"></div>
+            </div>
+            <div>
+              <div class="panel-card">
+                <div class="socialHero"><h3>Animation preview</h3><span>LOCAL ONLY</span></div>
+                <div class="kb-preview" id="socialPreview"><div id="socialHint">Choose Preview to watch a card</div></div>
+                <p class="muted">Uses your existing OBS Browser Source. Refresh it once after this update. For a local HTML source, download a fresh copy.</p>
+              </div>
+              <div class="panel-card" style="margin-top:16px">
+                <h3>Playback</h3>
+                <label class="socialCheck"><input id="socialAuto" type="checkbox"> Play automatically</label>
+                <div class="socialPair">
+                  <label>Every (minutes)<input type="number" min="1" max="1440" step="1" id="socialMinutes" value="10"></label>
+                  <label>Play<select id="socialMode"><option value="rotate">Rotate one at a time</option><option value="all">All in sequence</option><option value="kick">Kick only</option><option value="youtube">YouTube only</option><option value="discord">Discord only</option></select></label>
+                </div>
+                <label>OBS position<select id="socialPosition"><option value="bottom-center">Bottom center</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option><option value="top-center">Top center</option><option value="top-left">Top left</option><option value="top-right">Top right</option></select></label>
+                <p class="muted">The timer runs in the OBS source, even with this dashboard closed. Blank profiles are skipped.</p>
+              </div>
+            </div>
+          </div>
+          <p role="status" id="socialMessage"></p>
         </div>
       </section>
       <section id="tab-overlay" class="tab-panel">
@@ -671,6 +706,8 @@
     </form>
   </dialog>
 
-  <script src="/app.js?v=desktop-v2-0"></script>
+  <script src="/social.js"></script>
+  <script src="/app.js?v=social-1"></script>
+  <script src="/social-dashboard.js"></script>
 </body>
 </html>

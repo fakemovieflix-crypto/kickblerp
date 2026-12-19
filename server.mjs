@@ -3,6 +3,7 @@ import { createClips } from './src/clips.mjs';
 import http from 'node:http';
 import { isIP } from 'node:net';
 import crypto from 'node:crypto';
+import {socialService} from './src/social.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -277,6 +278,7 @@ export async function createApp({
   }
 
   const hub = createAlertHub(db, () => getKickConfig(null));
+  const social = socialService(db,hub);
   const claims = createClaimPause(db, async s => {
     const token = await getValidStreamerToken(db, s, await getKickConfig(null));
     return {
@@ -547,9 +549,9 @@ export async function createApp({
       ngrokHeaders: { 'ngrok-skip-browser-warning': 'true' },
     }).replace(/</g, '\\u003c');
     const html = fs.readFileSync(path.join(publicDir, 'overlay.html'), 'utf8');
-    const js = fs.readFileSync(path.join(publicDir, 'overlay.js'), 'utf8').replace(/<\/script>/gi, '<\\/script>');
+    const js = ['social.js','overlay.js'].map(name=>fs.readFileSync(path.join(publicDir,name),'utf8')).join('\n').replace(/<\/script>/gi, '<\\/script>');
     const inlineScripts = `<script>window.__KB_OBS_CONFIG = ${safeConfig};</script>\n  <script>\n${js}\n  </script>`;
-    return html.replace('<script src="/overlay.js"></script>', () => inlineScripts);
+    return html.replace('<script src="/social.js"></script>', '').replace('<script src="/overlay.js"></script>', () => inlineScripts);
   }
 
   function serveFile(req, res, filePath, cacheControl = 'public, max-age=3600', extraHeaders = {}) {
@@ -926,7 +928,7 @@ export async function createApp({
         res.writeHead(204, OVERLAY_CORS_HEADERS);
         return res.end();
       }
-      if (method === 'GET' && ['/logo.svg', '/logo-red.svg', '/styles.css', '/landing.css', '/landing.js', '/auth.css', '/auth.js', '/overlay.js', '/board.js'].includes(pathname)) {
+      if (method === 'GET' && ['/logo.svg', '/logo-red.svg', '/styles.css', '/landing.css', '/landing.js', '/auth.css', '/auth.js', '/overlay.js', '/social.js', '/board.js'].includes(pathname)) {
         const staticPath = safeResolve(publicDir, pathname.slice(1));
         if (staticPath && fs.existsSync(staticPath)) {
           return serveFile(req, res, staticPath, 'no-cache');
@@ -1744,6 +1746,16 @@ export async function createApp({
         });
       }
 
+      if (pathname === '/api/social-cards' && ['GET','POST'].includes(method)) {
+        if (!reqUser || !['01','02'].includes(await db.clipSlot(reqUser.id))) return sendError(res,403,'An assigned PC is required.');
+        const streamer=await getCurrentStreamer(req,reqUser);
+        if (!streamer || String(streamer.user_id)!==String(reqUser.id)) return sendError(res,403,'Select your own channel.');
+        res.setHeader('Cache-Control','no-store');
+        if (method==='GET') return sendJson(res,200,{streamerId:streamer.id,config:await social.get(streamer.id)});
+        const body=await readJsonBody(req,285000);
+        return sendJson(res,200,await social.manage(streamer.id,body));
+      }
+
       // Test / Simulate Trigger in OBS Overlay
       if (method === 'POST' && pathname === '/api/alerts/test') {
         const streamer = await getCurrentStreamer(req, reqUser);
@@ -1824,7 +1836,16 @@ export async function createApp({
           ...OVERLAY_CORS_HEADERS,
         });
         const isPreviewClient = url.searchParams.get('preview') === '1';
-        hub.addOverlayClient(streamer.id, res, isPreviewClient);
+        const supportsCards=!isPreviewClient && url.searchParams.get('social')==='1';
+        hub.addOverlayClient(streamer.id, res, isPreviewClient, supportsCards);
+        if(supportsCards && streamer.user_id){
+          try {
+            if((await Promise.all(['clipPC01','clipPC02'].map(k=>db.getSetting(k)))).includes(String(streamer.user_id))){
+              const config=await social.get(streamer.id);
+              if(!res.destroyed && !res._kbMeta.socialConfigured)res.write('event: social\ndata: '+JSON.stringify({config})+'\n\n');
+            }else res._kbMeta.social=false;
+          } catch {console.warn('Social overlay settings unavailable');}
+        }
         return;
       }
 

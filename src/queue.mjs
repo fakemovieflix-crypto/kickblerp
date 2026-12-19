@@ -376,8 +376,17 @@ export function createAlertHub(db, getKickConfig) {
   }
 
   return {
-    addOverlayClient: (streamerId, res, isPreview = false) => {
-      addSseClient(overlayClients, streamerId, res, { isPreview });
+    social(streamerId,data){
+      let sent=0;
+      const frame='event: social\ndata: '+JSON.stringify(data)+'\n\n';
+      for(const res of overlayClients.get(streamerId)||[]){
+        if(!res._kbMeta?.social||res._kbMeta.isPreview||res.destroyed)continue;
+        try{res.write(frame);if(data.config)res._kbMeta.socialConfigured=true;sent++;}catch{}
+      }
+      return sent;
+    },
+    addOverlayClient: (streamerId, res, isPreview = false, social=false) => {
+      addSseClient(overlayClients, streamerId, res, { isPreview, social });
       const st = getState(streamerId);
       res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused })}\n\n`);
     },

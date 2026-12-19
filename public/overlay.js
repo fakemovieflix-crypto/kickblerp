@@ -667,14 +667,46 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
 
   if (!overlayKey) return;
 
+  const socials=window.KBSocial?.player(document.body);
+  let schedule,series=[],rotation=0,promoConfig;
+  function cancelSeries(){
+    series.forEach(clearTimeout);series=[];socials?.stop();
+  }
+  function socialEvent(data){
+    if(!socials||isPreview)return;
+    if(data.play){
+      cancelSeries();
+      socials.show(data.play,data.card,data.position);
+      return;
+    }
+    const cfg=data.config;
+    if(!cfg)return;
+    if(JSON.stringify(promoConfig)===JSON.stringify(cfg))return;
+    clearInterval(schedule);cancelSeries();rotation=0;
+    promoConfig=cfg;
+    if(!cfg.auto)return;
+    const ids=window.KBSocial.ids.filter(id=>cfg.cards[id]?.name);
+    if(!ids.length)return;
+    schedule=setInterval(()=>{
+      if(paused||document.hidden)return;
+      const next=cfg.mode==='all'?ids:cfg.mode==='rotate'?[ids[rotation++%ids.length]]:[cfg.mode];
+      cancelSeries();
+      next.forEach((id,i)=>series.push(setTimeout(()=>{
+        if(!paused&&!document.hidden)socials.show(id,cfg.cards[id],cfg.position);
+      },i*7200)));
+    },cfg.minutes*60000);
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelSeries()});
   function onSseEvent(eventName, rawData) {
     let data = {};
     try { data = JSON.parse(rawData || '{}'); } catch { return; }
+    if (eventName === 'social') return socialEvent(data);
     if (eventName === 'hello') {
       paused = Boolean(data.paused);
     } else if (eventName === 'alert') {
       handleAlert(data);
     } else if (eventName === 'control') {
+      if (['clear','skip','pause'].includes(data.action)) cancelSeries();
       if (data.action === 'pause') paused = true;
       if (data.action === 'resume') {
         paused = false;
@@ -726,11 +758,12 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
   }
 
-  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : ''}`;
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1'}`;
   if (NGROK_HEADERS) {
     connectFetchStream(streamUrl);
   } else {
     const es = new EventSource(streamUrl);
+    es.addEventListener('social', (e) => onSseEvent('social', e.data));
     es.addEventListener('hello', (e) => onSseEvent('hello', e.data));
     es.addEventListener('alert', (e) => onSseEvent('alert', e.data));
     es.addEventListener('control', (e) => onSseEvent('control', e.data));
