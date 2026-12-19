@@ -265,6 +265,7 @@ export async function sendBotMessage(token,content,reply) {
     if (result?.data?.is_sent === false) error.code = 'CHAT_NOT_SENT';
     throw error;
   }
+  return result.data.message_id;
 }
 
 export async function getKickRewards(accessToken) {

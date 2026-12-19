@@ -1,10 +1,11 @@
 (() => {
- let current='',session=0,ready=false,saving=false,dirty=false,canSend=false,rows=[],offset=0,fetching=false;
+ let current='',session=0,ready=false,saving=false,dirty=false,canSend=false,rows=[],offset=0,fetching=false,roastSaving=false,roastEnabled=false;
  const active=()=>$('tab-bot').classList.contains('active');
  const status=(message,error=false)=>{$('botMessage').textContent=message;$('botMessage').style.color=error?'#ffb8b8':''};
  function buttons(){
+   $('botRoast').disabled=!ready||saving||roastSaving||(!canSend&&!roastEnabled);
    $('botAdd').disabled=!ready||saving||rows.length>=5;
-   $('botSave').disabled=!ready||saving||!dirty;
+   $('botSave').disabled=!ready||saving||roastSaving||!dirty;
    for(const row of rows)for(const el of row.el.querySelectorAll('input,textarea,button'))el.disabled=saving||(!canSend&&el===row.enabled&&!row.enabled.checked);
  }
  function changed(){dirty=true;buttons();status('Unsaved changes. Save timers to apply.')}
@@ -33,23 +34,37 @@
    }
  }
  function apply(data,replace){
+   if(!roastSaving){roastEnabled=data.roastEnabled===true;$('botRoast').checked=roastEnabled}
    canSend=data.canSend;offset=data.serverNow-Date.now();connection();
    if(replace){rows=[];$('botTimers').replaceChildren();data.timers.forEach(makeRow)}
    else for(const row of rows){const t=data.timers.find(t=>t.id===row.id);if(t)row.saved=t}
    displayTimes();buttons();
  }
  async function load(){
-   if(!active()||!state.me?.user||fetching||saving)return;
+   if(!active()||!state.me?.user||fetching||saving||roastSaving)return;
    const id=String(state.me.streamer.id);
    if(current!==id){current=id;session++;ready=false;dirty=false;rows=[];$('botTimers').replaceChildren();buttons();}
    const token=session;fetching=true;
    try{
      const data=await api('/api/bot-timers');
-     if(token!==session||saving||String(data.streamerId)!==current)return;
+     if(token!==session||saving||roastSaving||String(data.streamerId)!==current)return;
      apply(data,!ready||!dirty);ready=true;buttons();
    }catch(e){if(token===session)status(e.message,true)}
    finally{fetching=false}
  }
+ $('botRoast').onchange=async()=>{
+   if(!ready||roastSaving)return;
+   const enabled=$('botRoast').checked,token=session;
+   const info=$('botRoastMessage');
+   roastSaving=true;buttons();info.textContent='Saving…';
+   try{
+     const data=await api('/api/bot-comebacks',{method:'POST',body:JSON.stringify({streamerId:current,enabled})});
+     if(token!==session||String(data.streamerId)!==current)return;
+     roastEnabled=data.roastEnabled===true;
+     info.textContent=roastEnabled?'Roast mode enabled.':'Roast mode disabled.';
+   }catch(e){if(token===session)info.textContent=e.message}
+   finally{if(token===session){roastSaving=false;$('botRoast').checked=roastEnabled;buttons()}}
+ };
  $('botAdd').onclick=()=>{if(ready&&rows.length<5){makeRow();changed()}};
  $('botConnect').onclick=()=>$('btnLinkKick').click();
  $('botSave').onclick=async()=>{
@@ -69,7 +84,7 @@
  window.botChannel=()=>{
    $('botNav').style.display=state.me?.user?'':'none';
    if(current!==String(state.me?.streamer?.id)||!state.me?.user){
-     session++;current='';ready=false;dirty=false;saving=false;rows=[];$('botTimers').replaceChildren();buttons();status('');load();
+     session++;current='';ready=false;dirty=false;saving=false;roastSaving=false;roastEnabled=false;$('botRoast').checked=false;$('botRoastMessage').textContent='';rows=[];$('botTimers').replaceChildren();buttons();status('');load();
    }
  };
  $('botNav').addEventListener('click',load);

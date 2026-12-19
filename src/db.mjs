@@ -99,6 +99,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       gif_overlay_size INTEGER DEFAULT 100,
       auto_accept_redemptions INTEGER DEFAULT 1,
       chat_commands_enabled INTEGER DEFAULT 1,
+      bot_roast_enabled INTEGER NOT NULL DEFAULT 0,
       combo_enabled INTEGER DEFAULT 1,
       combo_window_sec INTEGER DEFAULT 20,
       is_demo INTEGER DEFAULT 0,
@@ -194,6 +195,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await addColumnIfMissing('streamers', 'happy_hour', "TEXT NOT NULL DEFAULT ''");
   await addColumnIfMissing('streamers', 'user_id', "TEXT DEFAULT ''");
   await run('CREATE INDEX IF NOT EXISTS idx_streamers_user ON streamers(user_id);');
+  await addColumnIfMissing('streamers', 'bot_roast_enabled', 'INTEGER NOT NULL DEFAULT 0');
   await addColumnIfMissing('streamers', 'combo_enabled', 'INTEGER DEFAULT 1');
   await addColumnIfMissing('streamers', 'combo_window_sec', 'INTEGER DEFAULT 20');
   await addColumnIfMissing('streamers', 'global_user_cooldown_sec', 'INTEGER DEFAULT 0');
@@ -540,6 +542,9 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
           kick_reconnect = 0, kick_token_version = kick_token_version + 1
         WHERE id = ? AND user_id = ? AND kick_token_version = ?`, [streamer.id, userId, streamer.kick_token_version]);
       return result.rowsAffected === 1;
+    },
+    async setBotRoast(streamerId, enabled) {
+      await run('UPDATE streamers SET bot_roast_enabled = ? WHERE id = ?', [enabled ? 1 : 0, streamerId]);
     },
     async updateStreamerSettings(streamerId, patch) {
       const allowed = [

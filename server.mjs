@@ -7,6 +7,7 @@ import {socialService} from './src/social.mjs';
 import {engagementService,engagementTypes} from './src/engagement.mjs';
 import {createHijack} from './src/hijack.mjs';
 import {createBotTimers} from './src/bot-timers.mjs';
+import {createBotChatGuard,createBotComebacks,timedChatText} from './src/bot-chat.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -289,11 +290,13 @@ export async function createApp({
   const social = socialService(db,hub);
   const engagement=engagementService(db,hub);
   const hijack=createHijack(db,hub);
-  const botTimers = createBotTimers(db, async (s,message) => {
+  const botChatGuard=createBotChatGuard(), botComebacks=createBotComebacks();
+  const sendTrackedBot=async (s,message,reply)=>{
     const token=await getValidStreamerToken(db,s,await getKickConfig(null));
     if(!hasChatWrite(s)&&await checkChatPermission(token).catch(()=>false)!==true)throw Error('Reconnect Kick with chat permission');
-    await sendBotMessage(token,message);
-  });
+    return botChatGuard.send(s,message,()=>sendBotMessage(token,message,reply));
+  };
+  const botTimers = createBotTimers(db,(s,message)=>sendTrackedBot(s,timedChatText(message)));
   const socialTimer=setInterval(()=>social.tick(),1000);
   socialTimer.unref();
   let botTimer;
@@ -1844,15 +1847,22 @@ export async function createApp({
         }
         return sendError(res,400,'Choose a valid action.');
       }
-      if (pathname === '/api/bot-timers' && ['GET','POST'].includes(method)) {
+      if ((pathname === '/api/bot-timers' && ['GET','POST'].includes(method)) || (pathname === '/api/bot-comebacks' && method==='POST')) {
         if(!reqUser)return sendError(res,401,'Sign in first.');
         const streamer=await getCurrentStreamer(req,reqUser);
         if(!streamer||String(streamer.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
         res.setHeader('Cache-Control','no-store');
         const canSend=Boolean(streamer.access_token&&!streamer.is_demo&&!streamer.kick_reconnect&&hasChatWrite(streamer));
-        if(method==='GET')return sendJson(res,200,{streamerId:streamer.id,canSend,...await botTimers.get(streamer.id)});
+        const roastEnabled=Boolean(streamer.bot_roast_enabled);
+        if(method==='GET')return sendJson(res,200,{streamerId:streamer.id,canSend,roastEnabled,...await botTimers.get(streamer.id)});
         const body=await readJsonBody(req,20000);
-        return sendJson(res,200,{streamerId:streamer.id,canSend,...await botTimers.save(streamer.id,body,canSend)});
+        if(pathname==='/api/bot-comebacks'){
+          if(String(body.streamerId)!==String(streamer.id)||typeof body.enabled!=='boolean')return sendError(res,400,'Reload the Bot section and try again.');
+          if(body.enabled&&!canSend)return sendError(res,400,'Connect Kick with chat permission first.');
+          await db.setBotRoast(streamer.id,body.enabled);
+          return sendJson(res,200,{streamerId:streamer.id,roastEnabled:body.enabled});
+        }
+        return sendJson(res,200,{streamerId:streamer.id,canSend,roastEnabled,...await botTimers.save(streamer.id,body,canSend)});
       }
       if (['/api/social-cards','/api/social-timer'].includes(pathname) && (method==='GET'||(method==='POST'&&pathname==='/api/social-cards'))) {
         if (!reqUser || !['01','02'].includes(await db.clipSlot(reqUser.id))) return sendError(res,403,'An assigned PC is required.');
@@ -2011,10 +2021,20 @@ export async function createApp({
         if (eventType === 'chat.message.sent') {
           const broadcasterId = payload?.broadcaster?.user_id || payload?.broadcaster_user_id;
           const streamer = broadcasterId ? await db.getStreamerByKickId(broadcasterId) : null;
-          if (!streamer?.access_token || streamer.kick_reconnect || !streamer.chat_commands_enabled) {
+          if (!streamer?.access_token || streamer.kick_reconnect || (!streamer.chat_commands_enabled&&!streamer.bot_roast_enabled)) {
             return sendJson(res, 200, { ok: true, ignored: true });
           }
           const content = String(payload?.content || '').trim();
+          if(botChatGuard.isOwn(streamer,payload))return sendJson(res,200,{ok:true,ignored:'Bot message'});
+          if(!content.startsWith('!')){
+            const comeback=botComebacks.take(streamer,payload);
+            if(comeback){
+              try{await sendTrackedBot(streamer,comeback.content,comeback.reply)}
+              catch{console.warn('Bot comeback delivery not confirmed')}
+            }
+            return sendJson(res,200,{ok:true});
+          }
+          if(!streamer.chat_commands_enabled)return sendJson(res,200,{ok:true,ignored:true});
           if (/^!clip(?:\s|$)/i.test(content) && clips.trigger(streamer,
             req.headers['kick-event-message-id'], req.headers['kick-event-message-timestamp'],
             content.slice(5), payload.sender?.username, payload.message_id)) {
