@@ -64,12 +64,12 @@ export function isBotTaunt(content){
  return text.length<=500&&addressed.test(text);
 }
 const lines=[
- 'Roast received. My circuits are still doing better than this trash talk. 🤖',
- 'Bold strategy: arguing with a bot. GG! 😄',
- 'My error log says: too much drama, not enough gameplay.',
- 'Skill issue detected: trash talk engine needs an update. 😄',
- 'Challenge accepted. Unfortunately, my feelings module is offline. 🤖',
- 'Nice try! That roast has been moved to the recycle bin.',
+ 'Roast mil gaya, par comeback ke liye thoda better material lao. 🤖',
+ 'Bot se panga? Bhai, gameplay pe focus karo. GG! 😄',
+ 'Mere error log mein likha hai: drama zyada, gameplay kam.',
+ 'Trash talk ka software update pending hai, lagta hai. 😄',
+ 'Bhai, meri feelings ka module offline hai. Nice try! 🤖',
+ 'Nice try! Ye roast recycle bin mein chala gaya. 😎',
 ];
 export function createBotComebacks(now=Date.now){
  const channels=new Map(), viewers=new Map(), cap=256;

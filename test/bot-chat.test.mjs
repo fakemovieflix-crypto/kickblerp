@@ -38,7 +38,7 @@ test('comebacks default off, require an identifiable viewer and valid reply ID',
  assert.equal(c.take(s,event('bot idiot',123,'invalid')),null);
  assert.equal(c.take(s,{...event(),sender:{user_id:123,is_bot:true}}),null);
  const reply=c.take(s,event());
- assert.equal(reply.reply,id);assert.ok(reply.content);
+ assert.equal(reply.reply,id);assert.match(reply.content,/mil gaya/);
  assert.equal(isBotTaunt(reply.content),false);
 });
 test('per-channel cooldown, per-viewer cooldown, and channel isolation',()=>{
