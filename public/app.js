@@ -185,6 +185,7 @@ function previewReward(r){
 
 
 const TAB_META = {
+  bot:{title:'Bot',sub:'Manage recurring Kick chat messages for your channel.'},
   social:{title:'Social overlays',sub:'Show your Kick, YouTube, Discord and Instagram profiles on stream.'},
   community: {title:'Community Sounds',sub:'Preview shared uploads, add one to a reward or manage your own sounds.'},
   rewards: {
@@ -323,6 +324,7 @@ async function loadBootstrap() {
   }
   state.me = data;
   window.socialChannel?.();
+  window.botChannel?.();
   const st = data.streamer;
 
   const isOwner = Boolean(data.isOwner);

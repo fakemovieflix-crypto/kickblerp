@@ -390,6 +390,7 @@ export function createAlertHub(db, getKickConfig) {
       const st = getState(streamerId);
       res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused })}\n\n`);
     },
+    getSocialClientCount: (streamerId) => [...(overlayClients.get(streamerId)||[])].filter(res=>res._kbMeta?.social&&!res._kbMeta.isPreview&&!res.destroyed).length,
     getOverlayClientCount: (streamerId) => {
       const set = overlayClients.get(streamerId);
       if (!set) return 0;

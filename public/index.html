@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=url-eye-1" />
-<link rel="stylesheet" href="/social.css?v=6">
+<link rel="stylesheet" href="/social.css?v=7">
 </head>
 <body>
   <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
@@ -45,6 +45,7 @@
         <button class="tab" data-tab="overlay">
           <span class="nav-ico">🖥️</span><span>OBS Browser Source</span>
         </button>
+        <button class="tab" id="botNav" data-tab="bot" style="display:none"><span class="nav-ico">💬</span><span>Bot</span></button>
         <button class="tab" id="socialNav" data-tab="social" style="display:none"><span class="nav-ico">✦</span><span>Social overlays</span></button>
         <button class="tab hidden" data-tab="guide">
           <span class="nav-ico">📖</span><span>Kick &amp; Hosting Guide</span>
@@ -209,11 +210,22 @@
                   <label>Each interval<select id="socialMode"><option value="all">Play selected in order</option><option value="rotate">Rotate one at a time</option></select></label>
                 </div>
                 <datalist id="minuteChoices"><option value="5"><option value="10"><option value="15"><option value="30"></datalist><label>OBS position<select id="socialPosition"><option value="bottom-center">Bottom center</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option><option value="top-center">Top center</option><option value="top-left">Top left</option><option value="top-right">Top right</option></select></label>
-                <p class="muted">Leave automatic playback off for manual control. Set 1–1440 minutes. The timer runs in OBS with the dashboard closed. Blank names are skipped.</p>
+                <div class="timer-readout"><div><small>Next automatic overlay</small><output id="socialCountdown">—</output></div><div><strong id="socialTimerState">Checking…</strong><p class="muted" id="socialTimerDetail"></p></div></div>
+                <p class="muted">Set 1–1440 minutes. The timer runs on the server while your OBS source is connected, even with the dashboard closed. Blank names are skipped.</p>
               </div>
             </div>
           </div>
           <p role="status" id="socialMessage"></p>
+        </div>
+      </section>
+      <section id="tab-bot" class="tab-panel">
+        <div class="panel-card">
+          <div class="socialHero"><div><h3>Timed chat messages</h3><p class="muted">Schedule recurring Kick chat messages for your selected channel.</p></div><button class="btn btn-kick" id="botSave" type="button" disabled>Save timers</button></div>
+          <div class="timer-readout"><div><small>Kick chat bot</small><strong id="botConnection">Checking connection…</strong></div><button class="btn btn-ghost" type="button" id="botConnect" hidden>Connect Kick</button></div>
+          <p class="muted">Add up to five messages, each every 5–1440 minutes. Enabled messages repeat even with OBS and the dashboard closed, including when you are offline. Disable them when you want chat messages to stop.</p>
+          <div id="botTimers"></div>
+          <button class="btn btn-ghost" type="button" id="botAdd" disabled>+ Add timed message</button>
+          <p role="status" id="botMessage"></p>
         </div>
       </section>
       <section id="tab-overlay" class="tab-panel">
@@ -717,7 +729,8 @@
   </dialog>
 
   <script src="/social.js?v=6"></script>
-  <script src="/app.js?v=social-5"></script>
-  <script src="/social-dashboard.js?v=6"></script>
+  <script src="/app.js?v=timers-1"></script>
+  <script src="/social-dashboard.js?v=7"></script>
+  <script src="/bot-dashboard.js?v=1"></script>
 </body>
 </html>

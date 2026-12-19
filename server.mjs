@@ -4,6 +4,7 @@ import http from 'node:http';
 import { isIP } from 'node:net';
 import crypto from 'node:crypto';
 import {socialService} from './src/social.mjs';
+import {createBotTimers} from './src/bot-timers.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -30,6 +31,7 @@ import {
   KICK_DEFAULT_SCOPES,
   announceClaims,
   testKickBot,
+  sendBotMessage,
   confirmKickClip,
   checkChatPermission,
   hasChatWrite,
@@ -279,6 +281,19 @@ export async function createApp({
 
   const hub = createAlertHub(db, () => getKickConfig(null));
   const social = socialService(db,hub);
+  const botTimers = createBotTimers(db, async (s,message) => {
+    const token=await getValidStreamerToken(db,s,await getKickConfig(null));
+    if(!hasChatWrite(s)&&await checkChatPermission(token).catch(()=>false)!==true)throw Error('Reconnect Kick with chat permission');
+    await sendBotMessage(token,message);
+  });
+  const socialTimer=setInterval(()=>social.tick(),1000);
+  socialTimer.unref();
+  let botTimer;
+  if(enablePoller){
+    const check=()=>botTimers.tick().catch(()=>console.warn('Bot timer check will retry'));
+    botTimer=setInterval(check,15000);botTimer.unref();
+    check();
+  }
   const claims = createClaimPause(db, async s => {
     const token = await getValidStreamerToken(db, s, await getKickConfig(null));
     return {
@@ -1746,14 +1761,28 @@ export async function createApp({
         });
       }
 
-      if (pathname === '/api/social-cards' && ['GET','POST'].includes(method)) {
+      if (pathname === '/api/bot-timers' && ['GET','POST'].includes(method)) {
+        if(!reqUser)return sendError(res,401,'Sign in first.');
+        const streamer=await getCurrentStreamer(req,reqUser);
+        if(!streamer||String(streamer.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
+        res.setHeader('Cache-Control','no-store');
+        const canSend=Boolean(streamer.access_token&&!streamer.is_demo&&!streamer.kick_reconnect&&hasChatWrite(streamer));
+        if(method==='GET')return sendJson(res,200,{streamerId:streamer.id,canSend,...await botTimers.get(streamer.id)});
+        const body=await readJsonBody(req,20000);
+        return sendJson(res,200,{streamerId:streamer.id,canSend,...await botTimers.save(streamer.id,body,canSend)});
+      }
+      if (['/api/social-cards','/api/social-timer'].includes(pathname) && (method==='GET'||(method==='POST'&&pathname==='/api/social-cards'))) {
         if (!reqUser || !['01','02'].includes(await db.clipSlot(reqUser.id))) return sendError(res,403,'An assigned PC is required.');
         const streamer=await getCurrentStreamer(req,reqUser);
         if (!streamer || String(streamer.user_id)!==String(reqUser.id)) return sendError(res,403,'Select your own channel.');
         res.setHeader('Cache-Control','no-store');
-        if (method==='GET') return sendJson(res,200,{streamerId:streamer.id,config:await social.get(streamer.id)});
+        if(method==='GET'){
+          const config=await social.get(streamer.id);
+          return sendJson(res,200,{streamerId:streamer.id,...(pathname==='/api/social-cards'?{config}:{}),timer:social.timer(streamer.id,config)});
+        }
         const body=await readJsonBody(req,375000);
-        return sendJson(res,200,await social.manage(streamer.id,body));
+        const result=await social.manage(streamer.id,body);
+        return sendJson(res,200,{...result,timer:social.timer(streamer.id,await social.get(streamer.id))});
       }
 
       // Test / Simulate Trigger in OBS Overlay
@@ -1837,12 +1866,16 @@ export async function createApp({
         });
         const isPreviewClient = url.searchParams.get('preview') === '1';
         const supportsCards=!isPreviewClient && url.searchParams.get('social')==='1';
-        hub.addOverlayClient(streamer.id, res, isPreviewClient, supportsCards);
+        hub.addOverlayClient(streamer.id, res, isPreviewClient, false);
+        res.on('close',()=>social.disconnect(streamer.id));
         if(supportsCards && streamer.user_id){
           try {
             if((await Promise.all(['clipPC01','clipPC02'].map(k=>db.getSetting(k)))).includes(String(streamer.user_id))){
               const config=await social.overlay(streamer.id);
-              if(!res.destroyed && !res._kbMeta.socialConfigured)res.write('event: social\ndata: '+JSON.stringify({config})+'\n\n');
+              if(!res.destroyed){
+                res._kbMeta.social=true;
+                res.write('event: social\ndata: '+JSON.stringify({config:social.connect(streamer.id,config)})+'\n\n');
+              }
             }else res._kbMeta.social=false;
           } catch {console.warn('Social overlay settings unavailable');}
         }
@@ -1942,6 +1975,8 @@ export async function createApp({
     hub,
     close: async () => {
       clearInterval(hourTimer);
+      clearInterval(socialTimer);
+      clearInterval(botTimer);
       hub.stopBackgroundPoller();
       await cleanup.stop();
       if (typeof server.closeAllConnections === 'function') {

@@ -27,7 +27,41 @@ export function normalizeSocial(input){
  if(auto&&!ids.some(id=>cards[id].enabled&&cards[id].name&&(!ids.includes(input.mode)||id===input.mode)))fail('Enable a platform and add its name for automatic playback.');
  return {minutes,position,size,auto,mode:input.mode,cards};
 }
-export function socialService(db,hub){
+export function socialService(db,hub,now=Date.now){
+ const schedules=new Map();
+ const connected=id=>hub.getSocialClientCount?.(id)||0;
+ const paused=id=>!!hub.getQueueState?.(id)?.paused;
+ function active(config){return ids.filter(id=>config.cards[id]?.name&&config.cards[id].enabled!==false&&(!ids.includes(config.mode)||id===config.mode))}
+ function sync(id,config){
+  if(!connected(id)||!config.auto||!active(config).length){schedules.delete(id);return}
+  const previous=schedules.get(id);
+  const same=previous?.config.minutes===config.minutes&&previous?.config.mode===config.mode;
+  schedules.set(id,{config,nextAt:same?previous.nextAt:now()+config.minutes*60000,rotation:same?previous.rotation:0,lastSentAt:previous?.lastSentAt??null});
+ }
+ function timer(id,config){
+  const current=schedules.get(id),sources=connected(id);
+  return {serverNow:now(),sources,state:!config.auto?'off':!sources?'disconnected':paused(id)?'paused':current?'running':'waiting',
+   nextAt:config.auto&&sources&&!paused(id)?current?.nextAt??null:null,lastSentAt:current?.lastSentAt??null};
+ }
+ function tick(){
+  for(const [id,entry] of schedules){
+   if(!connected(id)){schedules.delete(id);continue}
+   const {config}=entry,interval=config.minutes*60000;
+   if(paused(id)){entry.nextAt=now()+interval;continue}
+   if(now()<entry.nextAt)continue;
+   const list=active(config);
+   const selected=config.mode==='rotate'?[list[entry.rotation++%list.length]]:list;
+   const cards=Object.fromEntries(ids.map(k=>[k,selected.includes(k)?config.cards[k]:{name:'',enabled:false}]));
+   // A single server clock broadcasts to all connected OBS sources; no browser visibility gate.
+   const sent=hub.social(id,{sequence:{...config,auto:false,cards}});
+   if(sent)entry.lastSentAt=now();
+   entry.nextAt=now()+interval;
+  }
+ }
+ function manualSent(id,sent){
+  const entry=schedules.get(id);
+  if(sent&&entry){entry.lastSentAt=now();entry.nextAt=now()+entry.config.minutes*60000}
+ }
  const key=id=>'social-cards:v1:'+id;
  async function get(id){
   const raw=await db.getSetting(key(id));
@@ -51,19 +85,23 @@ export function socialService(db,hub){
    const config=normalizeSocial(body.config);
    if(body.config.size===undefined)config.size=(await get(id)).size;
    await db.setSetting(key(id),JSON.stringify(config));
-   hub.social(id,{config:forOverlay(config)});
+   sync(id,forOverlay(config));
+   hub.social(id,{config:{...forOverlay(config),auto:false}});
    return {ok:true};
   }
   if(body.action==='selected'){
    const config=forOverlay(await get(id));
    if(!ids.some(k=>config.cards[k].name))fail('Enable a platform and save a name first.');
-   return {sent:hub.social(id,{sequence:config})};
+   const sent=hub.social(id,{sequence:config});manualSent(id,sent);return {sent};
   }
   if(body.action!=='play'||!ids.includes(body.platform))fail('Choose a platform.');
   const config=await get(id);
   if(!config.cards[body.platform].enabled)fail('Enable this platform before playing it.');
   if(!config.cards[body.platform].name)fail('Save a display name first.');
-  return {sent:hub.social(id,{play:body.platform,card:config.cards[body.platform],position:config.position,size:config.size})};
+  const sent=hub.social(id,{play:body.platform,card:config.cards[body.platform],position:config.position,size:config.size});manualSent(id,sent);return {sent};
  }
- return {get,manage,overlay:async id=>forOverlay(await get(id))};
+ return {get,manage,tick,timer,overlay:async id=>forOverlay(await get(id)),
+  connect(id,config){sync(id,config);return {...config,auto:false}},
+  disconnect(id){if(!connected(id))schedules.delete(id)}
+ };
 }

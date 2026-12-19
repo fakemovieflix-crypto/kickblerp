@@ -139,3 +139,37 @@ test('overlay size is bounded and saved separately for each channel',async()=>{
  await send({action:'selected'});assert.equal(frames.at(-1).sequence.size,56);
  await send({action:'save',config});assert.equal((await service.get('a')).size,56);
 });
+
+test('authoritative OBS timer broadcasts only when due, rotates, pauses and resets after disconnect',async()=>{
+ const mem=new Map(),frames=[];
+ let now=1000000,sourceCount=1,paused=false;
+ const service=socialService({getSetting:k=>mem.get(k),setSetting:(k,v)=>mem.set(k,v)},{
+   getSocialClientCount:()=>sourceCount,getQueueState:()=>({paused}),social:(id,p)=>{frames.push({id,p});return sourceCount}
+ },()=>now);
+ const c=normalizeSocial({...config,minutes:1});
+ await service.manage('a',{streamerId:'a',action:'save',config:c});
+ assert.equal(frames.at(-1).p.config.auto,false,'older clients must not schedule a duplicate');
+ assert.equal(service.timer('a',c).nextAt,now+60000);
+ const initial=service.timer('a',c).nextAt;
+ sourceCount=2;
+ assert.equal(service.connect('a',await service.overlay('a')).auto,false);
+ assert.equal(service.timer('a',c).nextAt,initial,'second source must share existing clock');
+ now+=59999;service.tick();assert.equal(frames.length,1);
+ now++;service.tick();assert.equal(frames.length,2);
+ assert.equal(frames.at(-1).p.sequence.cards.kick.name,'Alpha');
+ assert.equal(frames.at(-1).p.sequence.cards.discord.name,'');
+ const next=service.timer('a',c).nextAt;
+ await service.manage('a',{streamerId:'a',action:'save',config:{...c,size:42}});
+ assert.equal(service.timer('a',c).nextAt,next,'appearance edits preserve countdown');
+ now+=60000;service.tick();assert.equal(frames.at(-1).p.sequence.cards.discord.name,'Beta');
+ assert.equal(frames.at(-1).p.sequence.size,42);
+ paused=true;now+=60000;service.tick();assert.equal(service.timer('a',c).state,'paused');
+ assert.equal(service.timer('a',c).nextAt,null);
+ paused=false;service.tick();assert.equal(service.timer('a',c).nextAt,now+60000);
+ sourceCount=0;service.disconnect('a');assert.equal(service.timer('a',c).state,'disconnected');
+ assert.equal(service.timer('a',c).nextAt,null);
+ sourceCount=1;service.connect('a',await service.overlay('a'));
+ assert.equal(service.timer('a',c).nextAt,now+60000);
+ now+=5000;await service.manage('a',{streamerId:'a',action:'play',platform:'kick'});
+ assert.equal(service.timer('a',c).nextAt,now+60000,'manual play restarts the interval');
+});

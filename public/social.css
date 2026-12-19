@@ -54,3 +54,14 @@
 #socialStudio .socialSizeRow label{margin:0;color:#e4edf8}
 #socialSizeValue{color:#94fc71;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 #socialStudio #socialSize{accent-color:#53fc18;height:26px;margin:4px 0;padding:0;background:transparent;cursor:pointer;border:0;appearance:auto}
+
+.timer-readout{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:rgba(120,145,160,.08);border:1px solid rgba(120,145,160,.25);border-radius:10px;padding:14px;margin:16px 0}
+.timer-readout small{display:block;color:var(--muted,#9aa5b4);margin-bottom:5px}
+.timer-readout output{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.04em;display:block}
+.timer-readout p{margin:4px 0 0;font-size:12px}
+#botTimers{display:grid;gap:12px;margin:16px 0}
+.bot-timer-row{border:1px solid rgba(120,145,160,.25);border-radius:10px;padding:14px;display:grid;gap:10px}
+.bot-timer-row textarea{width:100%;min-height:64px;resize:vertical;color:inherit;background:rgba(120,145,160,.08);border:1px solid rgba(120,145,160,.25);border-radius:6px;padding:10px;font:inherit}
+.bot-row-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bot-row-controls input[type=number]{width:110px}
+.bot-timer-status{font-size:13px;color:var(--muted,#9aa5b4);font-variant-numeric:tabular-nums}

@@ -326,6 +326,15 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
         [key, String(value ?? '')]
       );
     },
+    async listBotTimerSettings() {
+      return all("SELECT key, value FROM settings WHERE key LIKE 'bot-timers:v1:%'");
+    },
+    async swapSetting(key, before, after) {
+      const result = before === null
+        ? await run('INSERT OR IGNORE INTO settings (key,value) VALUES (?,?)', [key,after])
+        : await run('UPDATE settings SET value = ? WHERE key = ? AND value = ?', [after,key,before]);
+      return result.rowsAffected === 1;
+    },
     async getAllSettings() {
       const rows = await all('SELECT key, value FROM settings');
       const out = {};

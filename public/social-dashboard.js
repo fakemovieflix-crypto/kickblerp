@@ -3,7 +3,26 @@
  const preview=player($('socialPreview'));
  let current='',session=0,ready=false,processing=0,lock=false,dirty=false,hintTimer;
  const pictures={},names={},redraw={},controls={};
- let previewTimers=[];
+ let previewTimers=[],timerState=null,timerOffset=0,timerFetching=false;
+ function updateTimer(t){
+   if(!t)return;
+   timerState=t;timerOffset=t.serverNow-Date.now();renderTimer();
+ }
+ function renderTimer(){
+   const t=timerState,remaining=t?.nextAt?Math.max(0,Math.ceil((t.nextAt-Date.now()-timerOffset)/1000)):null;
+   const fmt=n=>String(n).padStart(2,'0');
+   $('socialCountdown').textContent=remaining===null?'—':(remaining>=3600?fmt(Math.floor(remaining/3600))+':':'')+fmt(Math.floor(remaining/60)%60)+':'+fmt(remaining%60);
+   $('socialTimerState').textContent=({off:'Automatic playback off',disconnected:'OBS source disconnected',paused:'Playback paused',waiting:'Waiting for scheduler',running:'Automatic playback active'})[t?.state]||'Checking…';
+   $('socialTimerDetail').textContent=t?t.sources+' connected social source(s)'+(t.lastSentAt?' · Last sent '+new Date(t.lastSentAt).toLocaleTimeString():''):'';
+ }
+ async function refreshTimer(){
+   if(!ready||timerFetching||document.hidden||!$('tab-social').classList.contains('active'))return;
+   const token=session;timerFetching=true;
+   try{const r=await api('/api/social-timer');if(token===session&&String(r.streamerId)===current)updateTimer(r.timer)}
+   catch{if(token===session){timerState=null;renderTimer();$('socialTimerState').textContent='Timer status unavailable'}}
+   finally{timerFetching=false}
+ }
+ setInterval(renderTimer,1000);setInterval(refreshTimer,15000);
  const selected=()=>ids.filter(id=>controls[id].enabled.checked&&names[id].value.trim());
  function selection(){
    const list=selected(),busy=!ready||lock||!!processing;
@@ -76,6 +95,7 @@
    try{
      const r=await api('/api/social-cards',{method:'POST',body:JSON.stringify({streamerId:current,action,platform,config:action==='save'?config:undefined})});
      if(token!==session)return;
+     updateTimer(r.timer);
      if(action==='save'){dirty=false;status('Saved. '+(config.auto?'Automatic playback every '+config.minutes+' min.':'Automatic playback is off.'))}
      else status(r.sent?'Sent '+(platform==='selected'?selected().map(id=>platforms[id][0]).join(' → '):platforms[platform][0])+' to '+r.sent+' connected OBS source(s).':'No updated OBS source connected. Refresh your OBS Browser Source or download a new local HTML file.',!r.sent);
    }catch(e){if(token===session)status(e.message,true)}finally{if(token===session){lock=false;refresh()}}
@@ -116,12 +136,13 @@
  async function open(){
    if(!state.me?.clipSlot||!$('tab-social').classList.contains('active'))return;
    const st=String(state.me.streamer.id);
-   if(st===current)return;
+   if(st===current){refreshTimer();return;}
    const t=++session;current=st;ready=false;dirty=false;lock=false;refresh();status('Loading profiles…');
    try{
      const r=await api('/api/social-cards');
      if(t!==session)return;
      if(String(r.streamerId)!==st)throw Error('Channel changed. Reload the dashboard.');
+     updateTimer(r.timer);
      const c=r.config;setSize(c.size??100);
      for(const id of ids){
        const item=c.cards[id],ui=controls[id];
@@ -139,7 +160,7 @@
    $('socialShortcut').style.display=state.me?.clipSlot?'flex':'none';
    $('socialNav').style.display=state.me?.clipSlot?'':'none';
    if(current!==String(state.me?.streamer?.id)||!state.me?.clipSlot){
-    session++;current='';ready=false;stopPreviewList();setSize(100);
+    session++;current='';ready=false;timerState=null;renderTimer();stopPreviewList();setSize(100);
     $('socialPC').textContent='';$('socialAuto').checked=false;$('socialMinutes').value=10;$('socialPosition').value='bottom-center';$('socialMode').value='all';
     for(const id of ids){controls[id].enabled.checked=true;controls[id].accent.value=platforms[id][1];controls[id].surface.value='brand'}
     for(const id of ids){names[id].value='';pictures[id]='';redraw[id]()}

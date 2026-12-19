@@ -242,7 +242,7 @@ export function confirmKickClip(token,viewer,reply) {
   return sendBotMessage(token,who+'🎬 Clip saved!',id);
 }
 
-async function sendBotMessage(token,content,reply) {
+export async function sendBotMessage(token,content,reply) {
   const result = await kickFetch('/chat', token, {
     method: 'POST',
     body: JSON.stringify({ type: 'bot', content, reply_to_message_id:reply }),
