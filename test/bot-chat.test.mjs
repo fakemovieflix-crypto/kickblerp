@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBotChatGuard,createBotComebacks,timedChatText,isBotTaunt} from '../src/bot-chat.mjs';
+import {createBotChatGuard,createBotComebacks,timedChatText,isBotTaunt,comebackLanguage} from '../src/bot-chat.mjs';
 const s={id:'channel1',bot_roast_enabled:1}, other={id:'channel2',bot_roast_enabled:1};
 const id='98b74378-a112-4910-9aaf-5e3f12345678', id2='98b74378-a112-4910-9aaf-5e3f12345679';
 const event=(content='bot useless',user_id=123,message_id=id)=>({message_id,content,sender:{user_id,username:'viewer'}});
@@ -38,7 +38,7 @@ test('comebacks default off, require an identifiable viewer and valid reply ID',
  assert.equal(c.take(s,event('bot idiot',123,'invalid')),null);
  assert.equal(c.take(s,{...event(),sender:{user_id:123,is_bot:true}}),null);
  const reply=c.take(s,event());
- assert.equal(reply.reply,id);assert.match(reply.content,/mil gaya/);
+ assert.equal(reply.reply,id);assert.match(reply.content,/Roast received/);
  assert.equal(isBotTaunt(reply.content),false);
 });
 test('per-channel cooldown, per-viewer cooldown, and channel isolation',()=>{
@@ -48,4 +48,12 @@ test('per-channel cooldown, per-viewer cooldown, and channel isolation',()=>{
  t+=90001;assert.equal(c.take(s,event()),null);
  assert.ok(c.take(s,event('bot idiot',321,id2)));
  t+=600001;assert.ok(c.take(s,event()));
+});
+
+test('English taunts receive English comebacks and Hinglish taunts receive Hinglish comebacks',()=>{
+ const c=createBotComebacks();
+ for(const msg of ['bot useless','@KickBlerp fuck you','stupid bot'])assert.equal(comebackLanguage(msg),'english');
+ for(const msg of ['bot tu pagal','bot bakwas','bot stupid yaar','bot chutiya','bot पागल'])assert.equal(comebackLanguage(msg),'hinglish');
+ assert.match(c.take(s,event('bot useless')).content,/Roast received/);
+ assert.match(c.take(other,event('bot tu pagal')).content,/mil gaya/);
 });

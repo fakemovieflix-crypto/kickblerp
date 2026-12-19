@@ -57,13 +57,13 @@ export function createBotChatGuard(now=Date.now){
 }
 
 const bot='(?:@?kickblerp(?: bot)?|@?bot)';
-const taunt='(?:shut up|stupid|dumb|useless|trash|idiot|noob|sucks|bakwa[as]+s|bakwas|bekaar|bekar|pagal|chup(?: kar)?)';
+const taunt='(?:shut up|stupid|dumb|useless|trash|idiot|noob|sucks|fuck you|asshole|fucking useless|bakwa[as]+s|bakwas|bekaar|bekar|pagal|chup(?: kar)?|chutiya|chutiy[a-z]*|bhosdike|bhosdi[kw]ale|madarchod|behenchod|gandu|गां[डड़]ू|चूतिया|पागल|बकवास|बेकार|चुप)';
 const addressed=new RegExp('^(?:'+bot+'[\\s,:.!-]+(?:(?:you(?: are|\\x27re)?|tu|tum|is)\\s+)?'+taunt+'|'+taunt+'\\s+'+bot+')(?=$|[\\s.!?,:])','i');
 export function isBotTaunt(content){
  const text=messageText(content).normalize('NFKC').replace(/\s+/g,' ');
  return text.length<=500&&addressed.test(text);
 }
-const lines=[
+const hinglishLines=[
  'Roast mil gaya, par comeback ke liye thoda better material lao. 🤖',
  'Bot se panga? Bhai, gameplay pe focus karo. GG! 😄',
  'Mere error log mein likha hai: drama zyada, gameplay kam.',
@@ -71,9 +71,21 @@ const lines=[
  'Bhai, meri feelings ka module offline hai. Nice try! 🤖',
  'Nice try! Ye roast recycle bin mein chala gaya. 😎',
 ];
+const englishLines=[
+ 'Roast received. Bring some better material next time. 🤖',
+ 'Arguing with a bot? Bold strategy. GG! 😄',
+ 'My error log says: too much drama, not enough gameplay.',
+ 'That trash-talk software needs an update. 😄',
+ 'Nice try! My feelings module is offline. 🤖',
+ 'That roast just went straight to the recycle bin. 😎',
+];
+export function comebackLanguage(content){
+ const text=messageText(content).normalize('NFKC').toLowerCase();
+ return /[\u0900-\u097f]/u.test(text)||/\b(?:tu|tum|tera|teri|tere|bhai|yaar|hai|hain|kar|karo|kya|kyu|kyun|mat|mein|mera|bakwa[as]+s|bakwas|bekaar|bekar|pagal|chup|chutiy[a-z]*|bhosdike|bhosdi[kw]ale|madarchod|behenchod|gandu)\b/i.test(text)?'hinglish':'english';
+}
 export function createBotComebacks(now=Date.now){
  const channels=new Map(), viewers=new Map(), cap=256;
- let index=0;
+ const indexes={english:0,hinglish:0};
  function prune(map,t){for(const [k,v] of map)if(v<=t)map.delete(k)}
  function take(streamer,payload){
   if(!streamer.bot_roast_enabled||!isBotTaunt(payload?.content))return null;
@@ -87,7 +99,8 @@ export function createBotComebacks(now=Date.now){
   // Reserve before sending, including on failure, to prevent concurrent replies.
   channels.set(channel,t+90_000);
   viewers.set(key,t+10*60_000);
-  return {content:lines[index++%lines.length],reply:payload.message_id};
+  const language=comebackLanguage(payload.content),lines=language==='hinglish'?hinglishLines:englishLines;
+  return {content:lines[indexes[language]++%lines.length],reply:payload.message_id};
  }
  return {take};
 }
