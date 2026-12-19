@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseStream,parseWatchlist,watchlistQuery,embedUrl} from '../public/multiwatch.js';
+import {parseStream,parseWatchlist,watchlistQuery,embedUrl,chatUrl,toggleFocus} from '../public/multiwatch.js';
 import {readFile} from 'node:fs/promises';
 const kick={platform:'kick',id:'demostreamertwo'},yt={platform:'youtube',id:'dQw4w9WgXcQ'};
 test('accept Kick usernames, Kick URLs and YouTube live/video URL formats',()=>{
@@ -21,7 +21,7 @@ test('watchlist sharing is bounded, canonical and deduplicated',()=>{
 });
 test('official embed hosts only and autoplay explicitly disabled',()=>{
  const a=new URL(embedUrl(kick)),b=new URL(embedUrl(yt));
- assert.equal(a.origin,'https://player.kick.com');assert.equal(a.searchParams.get('autoplay'),'false');
+ assert.equal(a.origin,'https://player.kick.com');assert.equal(a.searchParams.get('autoplay'),'false');assert.equal(a.searchParams.get('muted'),'false');assert.equal(new URL(embedUrl(kick,true)).searchParams.get('muted'),'true');assert.equal(a.searchParams.get('allowfullscreen'),'true');
  assert.equal(b.origin,'https://www.youtube-nocookie.com');assert.equal(b.searchParams.get('autoplay'),'0');
  assert.equal(b.searchParams.get('controls'),'1');assert.throws(()=>embedUrl({platform:'kick',id:'../evil'}));
 });
@@ -29,4 +29,16 @@ test('public page is static, provider-only frame CSP and no initial iframe',asyn
  const html=await readFile(new URL('../public/multiwatch.html',import.meta.url),'utf8'),server=await readFile(new URL('../server.mjs',import.meta.url),'utf8');
  assert.doesNotMatch(html,/<iframe\b/);assert.match(server,/frame-src https:\/\/player\.kick\.com https:\/\/www\.youtube-nocookie\.com/);assert.match(html,/type="module" src="\/multiwatch\.js/);
  assert.match(server,/pathname === '\/multiwatch'/);
+});
+
+test('focus toggles back to grid and switches the selected stream',()=>{
+ assert.deepEqual(toggleFocus('grid','kick:a','kick:b'),{layout:'focus',focus:'kick:b'});
+ assert.deepEqual(toggleFocus('focus','kick:b','kick:b'),{layout:'grid',focus:'kick:b'});
+ assert.deepEqual(toggleFocus('focus','kick:b','kick:a'),{layout:'focus',focus:'kick:a'});
+});
+test('chat URLs use official providers and correct embedding domain',()=>{
+ assert.equal(chatUrl(kick,'kickblerp.onrender.com'),'https://kick.com/popout/demostreamertwo/chat');
+ const url=new URL(chatUrl(yt,'kickblerp.onrender.com'));
+ assert.equal(url.origin,'https://www.youtube.com');assert.equal(url.pathname,'/live_chat');assert.equal(url.searchParams.get('v'),yt.id);assert.equal(url.searchParams.get('embed_domain'),'kickblerp.onrender.com');
+ assert.throws(()=>chatUrl({platform:'kick',id:'../../../x'},'kickblerp.onrender.com'));assert.throws(()=>chatUrl(yt,'evil.com/path'));
 });

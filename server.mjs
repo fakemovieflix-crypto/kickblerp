@@ -995,7 +995,7 @@ export async function createApp({
       if (['GET','HEAD'].includes(method) && (pathname === '/multiwatch' || pathname === '/multiwatch/')) {
         // Public static page only; provider video traffic never reaches this server.
         res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
-        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src https://player.kick.com https://www.youtube-nocookie.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src https://player.kick.com https://www.youtube-nocookie.com https://kick.com https://www.youtube.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
         return serveFile(req,res,path.join(publicDir,'multiwatch.html'),'no-cache');
       }
       if (['GET','HEAD'].includes(method) && ['/multiwatch.js','/multiwatch.css'].includes(pathname)) {
