@@ -670,12 +670,24 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
   const socials=window.KBSocial?.player(document.body);
   let schedule,series=[],rotation=0,promoConfig;
   function cancelSeries(){
-    series.forEach(clearTimeout);series=[];socials?.stop();
+    series.forEach(clearTimeout);busyUntil=0;series=[];socials?.stop();
+  }
+  const activeCards=cfg=>window.KBSocial.ids.filter(id=>cfg.cards[id]?.name&&cfg.cards[id].enabled!==false);
+  let busyUntil=0;
+  function playCards(cfg,list,manual){
+    if(!list.length)return;
+    cancelSeries();
+    const gap=window.KBSocial.duration+400;
+    busyUntil=Date.now()+gap*list.length;
+    list.forEach((id,i)=>series.push(setTimeout(()=>{
+      if(manual||(!paused&&!document.hidden))socials.show(id,cfg.cards[id],cfg.position);
+    },i*gap)));
   }
   function socialEvent(data){
     if(!socials||isPreview)return;
+    if(data.sequence)return playCards(data.sequence,activeCards(data.sequence),true);
     if(data.play){
-      cancelSeries();
+      cancelSeries();busyUntil=Date.now()+window.KBSocial.duration+400;
       socials.show(data.play,data.card,data.position);
       return;
     }
@@ -685,15 +697,12 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     clearInterval(schedule);cancelSeries();rotation=0;
     promoConfig=cfg;
     if(!cfg.auto)return;
-    const ids=window.KBSocial.ids.filter(id=>cfg.cards[id]?.name);
+    const ids=activeCards(cfg);
     if(!ids.length)return;
     schedule=setInterval(()=>{
-      if(paused||document.hidden)return;
+      if(paused||document.hidden||Date.now()<busyUntil)return;
       const next=cfg.mode==='all'?ids:cfg.mode==='rotate'?[ids[rotation++%ids.length]]:[cfg.mode];
-      cancelSeries();
-      next.forEach((id,i)=>series.push(setTimeout(()=>{
-        if(!paused&&!document.hidden)socials.show(id,cfg.cards[id],cfg.position);
-      },i*(window.KBSocial.duration+400))));
+      playCards(cfg,next.filter(id=>ids.includes(id)),false);
     },cfg.minutes*60000);
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelSeries()});

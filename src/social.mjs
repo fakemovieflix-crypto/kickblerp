@@ -16,30 +16,48 @@ export function normalizeSocial(input){
    const bytes=Buffer.from(photo.split(',')[1],'base64');
    if(bytes.length<20||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')fail('Invalid image.');
   }else if(photo!=='')fail('Invalid image.');
-  cards[id]={name,photo};
+  const accent=v.accent??'',surface=v.surface??'brand';
+  if(typeof accent!=='string'||(accent&&!/^#[0-9a-f]{6}$/i.test(accent)))fail('Choose a valid accent color.');
+  if(!['brand','midnight','charcoal','plum'].includes(surface))fail('Choose a card background.');
+  cards[id]={name,photo,enabled:v.enabled!==false,accent,surface};
  }
  const auto=input.auto===true;
- if(auto&&!(ids.includes(input.mode)?cards[input.mode].name:ids.some(id=>cards[id].name)))fail('Add a name for automatic playback.');
+ if(auto&&!ids.some(id=>cards[id].enabled&&cards[id].name&&(!ids.includes(input.mode)||id===input.mode)))fail('Enable a platform and add its name for automatic playback.');
  return {minutes,position,auto,mode:input.mode,cards};
 }
 export function socialService(db,hub){
  const key=id=>'social-cards:v1:'+id;
  async function get(id){
   const raw=await db.getSetting(key(id));
-  return normalizeSocial(raw?JSON.parse(raw):{minutes:10,position:'bottom-center',mode:'rotate'});
+  return normalizeSocial(raw?JSON.parse(raw):{minutes:10,position:'bottom-center',mode:'all'});
+ }
+ // Older OBS pages skip empty names. Never send disabled profiles to the browser source.
+ function forOverlay(config){
+  const cards={};
+  for(const id of ids){
+   const c=config.cards[id];
+   cards[id]=c.enabled&&c.name?c:{name:'',enabled:false};
+  }
+  return {...config,cards};
  }
  async function manage(id,body){
   if(String(body.streamerId)!==String(id))fail('Channel changed. Reopen Social overlays.');
   if(body.action==='save'){
    const config=normalizeSocial(body.config);
    await db.setSetting(key(id),JSON.stringify(config));
-   hub.social(id,{config});
+   hub.social(id,{config:forOverlay(config)});
    return {ok:true};
+  }
+  if(body.action==='selected'){
+   const config=forOverlay(await get(id));
+   if(!ids.some(k=>config.cards[k].name))fail('Enable a platform and save a name first.');
+   return {sent:hub.social(id,{sequence:config})};
   }
   if(body.action!=='play'||!ids.includes(body.platform))fail('Choose a platform.');
   const config=await get(id);
+  if(!config.cards[body.platform].enabled)fail('Enable this platform before playing it.');
   if(!config.cards[body.platform].name)fail('Save a display name first.');
   return {sent:hub.social(id,{play:body.platform,card:config.cards[body.platform],position:config.position})};
  }
- return {get,manage};
+ return {get,manage,overlay:async id=>forOverlay(await get(id))};
 }

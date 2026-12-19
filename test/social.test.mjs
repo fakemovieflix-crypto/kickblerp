@@ -30,11 +30,11 @@ test('OBS manual trigger, rotation, 15-minute sequence, pause and disable',()=>{
  const source=readFileSync(new URL('../public/overlay.js',import.meta.url),'utf8');
  const events={},shown=[],delays=[];
  const el={style:{setProperty(){}},appendChild(){},addEventListener(){},classList:{add(){}}};
- let tick,ms;
+ let tick,ms,now=0;
  const window={location:{pathname:'/overlay/key',search:''},addEventListener(){},KBSocial:{duration:10600,ids:['kick','youtube','discord'],player:()=>({show:id=>shown.push(id),stop(){}})}};
  const document={body:el,getElementById:()=>el,createDocumentFragment:()=>el,createElement:()=>el,addEventListener(){}};
  vm.runInNewContext(source,{window,document,URLSearchParams,console,
-  setInterval:(fn,n)=>{tick=fn;ms=n;return 1},clearInterval:()=>{tick=null},
+  Date:{now:()=>now},setInterval:(fn,n)=>{tick=()=>{now+=n;fn()};ms=n;return 1},clearInterval:()=>{tick=null},
   setTimeout:(fn,n)=>{delays.push(n);fn()},clearTimeout(){},
   EventSource:class {constructor(url){assert.match(url,/social=1/)}addEventListener(n,cb){events[n]=x=>cb({data:JSON.stringify(x)})}}});
  events.social({config:normalizeSocial(config)});assert.equal(ms,600000);tick();tick();tick();
@@ -43,6 +43,17 @@ test('OBS manual trigger, rotation, 15-minute sequence, pause and disable',()=>{
  events.social({config:normalizeSocial({...config,minutes:15,mode:'all'})});assert.equal(ms,900000);tick();
  assert.deepEqual(delays.slice(-2),[0,11000]);events.control({action:'pause'});tick();assert.equal(shown.length,6);
  events.social({config:normalizeSocial({...config,auto:false})});assert.equal(tick,null);
+ events.control({action:'resume'});
+ const pair=normalizeSocial({...config,minutes:5,mode:'all',cards:{kick:{name:'K'},youtube:{name:'Y'},discord:{name:'D',enabled:false}}});
+ events.social({sequence:pair});
+ assert.deepEqual(shown.slice(6),['kick','youtube']);
+ events.social({config:pair});assert.equal(ms,300000);tick();
+ assert.deepEqual(shown.slice(8),['kick','youtube']);
+ pair.cards.discord.enabled=true;
+ events.social({sequence:pair});assert.deepEqual(shown.slice(10),['kick','youtube','discord']);
+ pair.cards.discord.enabled=false;pair.cards.youtube.enabled=false;
+ events.social({sequence:pair});assert.deepEqual(shown.slice(13),['kick']);
+ pair.cards.kick.enabled=false;events.social({sequence:pair});assert.equal(shown.length,14);
 });
 
 test('social names fit beside the check at preview and OBS sizes',()=>{
@@ -72,4 +83,26 @@ test('social names fit beside the check at preview and OBS sizes',()=>{
   }
   player.stop();assert.equal(resize,null);
  }
+});
+
+test('two users retain independent profiles, photos, selection and colors',async()=>{
+ const db=new Map(),frames=[];
+ const s=socialService({getSetting:key=>db.get(key),setSetting:(k,v)=>db.set(k,v)},{social:(id,p)=>frames.push([id,p])});
+ const photo='data:image/webp;base64,'+Buffer.from('RIFF1234WEBP12345678').toString('base64');
+ const cards={kick:{name:'DEMOSTREAMERONE',accent:'#fadb10',surface:'plum'},youtube:{name:'CRYSTAL ROSE',photo},discord:{name:'Secret',enabled:false,photo}};
+ const save=(streamerId,c)=>s.manage(streamerId,{action:'save',streamerId,config:c});
+ await save('a',{...config,cards});await save('b',config);
+ assert.equal((await s.get('b')).cards.kick.name,'Alpha');
+ assert.equal((await s.get('a')).cards.discord.photo,photo);
+ assert.equal((await s.overlay('a')).cards.discord.photo,undefined);
+ await s.manage('a',{streamerId:'a',action:'selected'});
+ const [id,{sequence}]=frames.at(-1);
+ assert.equal(id,'a');assert.equal(sequence.cards.kick.accent,'#fadb10');assert.equal(sequence.cards.kick.surface,'plum');
+ assert.equal(sequence.cards.youtube.photo,photo);assert.equal(sequence.cards.discord.name,'');
+ await assert.rejects(s.manage('a',{streamerId:'a',action:'play',platform:'discord'}));
+ for(const bad of [{accent:'red'},{surface:'url(x)'},{enabled:false}]){
+  await assert.rejects(save('a',{...config,cards:{kick:{name:'K',...bad}}}));
+ }
+ await save('a',{...config,auto:false,cards:{kick:{name:'K',enabled:false}}});
+ await assert.rejects(s.manage('a',{streamerId:'a',action:'selected'}));
 });

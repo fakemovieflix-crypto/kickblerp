@@ -31,3 +31,18 @@
 #socialStudio .socialImage svg{color:var(--color)}
 #socialProfiles article:nth-child(2) .socialImage svg{color:white}
 #socialStudio [hidden]{display:none!important}
+
+.socialControls,.socialAppearance{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.socialAppearance label:first-child{flex:1 1 110px}
+#socialStudio .socialAppearance input[type=color]{width:52px;padding:4px;cursor:pointer}
+#socialStudio .socialAppearance button{background:none;border:none;color:#b7c9df;cursor:pointer;padding:6px 0}
+#socialStudio .socialAppearance button:hover{text-decoration:underline}
+#socialStudio article .socialCheck{margin:0;gap:8px;color:white}
+#socialStudio article .socialCheck input{accent-color:var(--color)}
+#socialStudio article[data-off=true] .socialImage{opacity:.5}
+#socialStudio button:disabled{opacity:.5;cursor:default}
+#socialStudio #socialSelection{color:#e1ebfc;font-weight:600;overflow-wrap:anywhere;margin:14px 0}
+#socialStudio .socialControls{padding-bottom:10px;border-bottom:1px solid #ffffff18}
+#socialStudio .socialControls button{white-space:normal}
+#socialStudio .socialAppearance{align-items:baseline}
+#socialStudio .socialAppearance button{align-self:center;font-family:inherit;font-weight:600;font-size:12px}

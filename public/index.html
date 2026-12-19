@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=url-eye-1" />
-<link rel="stylesheet" href="/social.css">
+<link rel="stylesheet" href="/social.css?v=4">
 </head>
 <body>
   <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
@@ -180,13 +180,13 @@
       <section id="tab-social" class="tab-panel">
         <div id="socialStudio">
           <div class="panel-card socialHero">
-            <div><h3>Social overlays</h3><p class="muted">Preview here first. Play on OBS sends the animation to your active browser source.</p></div>
+            <div><h3>Social overlays</h3><p class="muted">Save changes before playing. Selected profiles appear one after another on your OBS source.</p></div>
             <button type="button" class="btn btn-kick" id="socialSave" disabled>Save settings</button>
           </div>
           <div class="socialGrid">
             <div class="panel-card">
               <div class="socialHero"><h3>Platform profiles</h3><span id="socialPC"></span></div>
-              <p class="muted">Add a name or handle for each platform you want to show. Photos are optional.</p>
+              <p class="muted">Each channel has its own settings. Turning a profile off keeps its name, photo and colors. PNG, JPG or WebP up to 8 MB.</p>
               <div id="socialProfiles"></div>
             </div>
             <div>
@@ -197,13 +197,15 @@
               </div>
               <div class="panel-card" style="margin-top:16px">
                 <h3>Playback</h3>
+                <p class="muted" id="socialSelection"></p>
+                <div class="socialControls"><button type="button" id="previewSelected" class="btn btn-ghost">Preview selected</button><button type="button" class="btn btn-kick" id="playSelected">Play selected on OBS</button></div>
                 <label class="socialCheck"><input id="socialAuto" type="checkbox"> Play automatically</label>
                 <div class="socialPair">
-                  <label>Every (minutes)<input type="number" min="1" max="1440" step="1" id="socialMinutes" value="10"></label>
-                  <label>Play<select id="socialMode"><option value="rotate">Rotate one at a time</option><option value="all">All in sequence</option><option value="kick">Kick only</option><option value="youtube">YouTube only</option><option value="discord">Discord only</option></select></label>
+                  <label>Every (minutes)<input type="number" min="1" max="1440" step="1" id="socialMinutes" value="10" list="minuteChoices"></label>
+                  <label>Each interval<select id="socialMode"><option value="all">Play selected in order</option><option value="rotate">Rotate one at a time</option></select></label>
                 </div>
-                <label>OBS position<select id="socialPosition"><option value="bottom-center">Bottom center</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option><option value="top-center">Top center</option><option value="top-left">Top left</option><option value="top-right">Top right</option></select></label>
-                <p class="muted">The timer runs in the OBS source, even with this dashboard closed. Blank profiles are skipped.</p>
+                <datalist id="minuteChoices"><option value="5"><option value="10"><option value="15"><option value="30"></datalist><label>OBS position<select id="socialPosition"><option value="bottom-center">Bottom center</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option><option value="top-center">Top center</option><option value="top-left">Top left</option><option value="top-right">Top right</option></select></label>
+                <p class="muted">Leave automatic playback off for manual control. Set 1–1440 minutes. The timer runs in OBS with the dashboard closed. Blank names are skipped.</p>
               </div>
             </div>
           </div>
@@ -211,6 +213,10 @@
         </div>
       </section>
       <section id="tab-overlay" class="tab-panel">
+        <div id="socialShortcut" class="panel-card socialHero" style="display:none;margin-bottom:20px">
+          <div><h3>Social overlays</h3><p class="muted">Choose profiles, colors, screen position and playback for this OBS source.</p></div>
+          <button class="btn btn-kick" type="button" id="openSocial">Edit social overlays</button>
+        </div>
         <div class="panel-card" id="clipPanel" style="margin-bottom:20px;display:none">
           <h3>Auto Clips · KickBlerp Desktop v2.0.6</h3>
           <p class="muted">Windows x64 · 108 MB · Drive uploads are grouped by PC and replay date (YYYY-MM-DD). Paired PCs running v2.0.5 can update automatically. Adjust updates and local file cleanup in Preferences. In Preferences, choose a clip frame rate or leave Source selected to match OBS. Close the old console agent and remove its autostart script from OBS before pairing.</p>
@@ -706,8 +712,8 @@
     </form>
   </dialog>
 
-  <script src="/social.js"></script>
+  <script src="/social.js?v=4"></script>
   <script src="/app.js?v=social-1"></script>
-  <script src="/social-dashboard.js"></script>
+  <script src="/social-dashboard.js?v=4"></script>
 </body>
 </html>

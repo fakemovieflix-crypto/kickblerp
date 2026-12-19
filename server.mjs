@@ -1841,7 +1841,7 @@ export async function createApp({
         if(supportsCards && streamer.user_id){
           try {
             if((await Promise.all(['clipPC01','clipPC02'].map(k=>db.getSetting(k)))).includes(String(streamer.user_id))){
-              const config=await social.get(streamer.id);
+              const config=await social.overlay(streamer.id);
               if(!res.destroyed && !res._kbMeta.socialConfigured)res.write('event: social\ndata: '+JSON.stringify({config})+'\n\n');
             }else res._kbMeta.social=false;
           } catch {console.warn('Social overlay settings unavailable');}

@@ -43,6 +43,11 @@
  .kb-end svg{width:11.7em}
  .kb-end b{font-size:3em;letter-spacing:-.05em}
  .kb-discord .kb-end{color:#adb6ff}.kb-youtube .kb-end{color:#ff475c}
+ .kb-dock[data-surface="midnight"] .kb-pill{background:linear-gradient(125deg,#142744,#081322)}
+ .kb-dock[data-surface="charcoal"] .kb-pill{background:linear-gradient(125deg,#34363a,#101113)}
+ .kb-dock[data-surface="plum"] .kb-pill{background:linear-gradient(125deg,#412642,#1f1227)}
+ .kb-tinted .kb-title svg,.kb-tinted .kb-end,.kb-tinted .kb-copy small{color:var(--highlight)}
+ .kb-tinted .kb-emblem,.kb-tinted .kb-medal{--tone:var(--brand)}
  .kb-preview .kb-dock{top:0;bottom:0;justify-content:center;font-size:2.42cqw}
  `;
  document.head.append(style);
@@ -55,7 +60,19 @@
    const [brand,tone,on,act,done,path]=platforms[id];
    const svg='<svg viewBox="0 0 24 24" fill="currentColor">'+path+'</svg>';
    const dock=document.createElement('div');dock.className='kb-dock kb-'+id;dock.dataset.pos=pos;
-   dock.style.setProperty('--tone',tone);dock.style.setProperty('--on',on);
+   dock.dataset.surface=item.surface||'brand';
+   dock.style.setProperty('--brand',tone);
+   const custom=/^#[0-9a-f]{6}$/i.test(item.accent||'');
+   const accent=custom?item.accent:tone;
+   dock.style.setProperty('--tone',accent);
+   if(custom){
+    const rgb=accent.slice(1).match(/../g).map(x=>parseInt(x,16));
+    const light=rgb.map(v=>v<=10?v/3294.6:((v/255+.055)/1.055)**2.4);
+    const lum=.2126*light[0]+.7152*light[1]+.0722*light[2];
+    dock.style.setProperty('--on',lum>.18?'#080808':'white');
+    dock.style.setProperty('--highlight',lum>.36?accent:'rgb('+rgb.map(v=>Math.round(v*.45+140)).join(',')+')');
+    dock.classList.add('kb-tinted');
+   }else dock.style.setProperty('--on',on);
    const slogan={kick:'Follow on',youtube:'Subscribe to',discord:'Join our'}[id];
    const word=id==='kick'?'<svg viewBox="0 0 31 10" fill="currentColor"><path d="M0 0h3v3h1V2h1V0h4v4H8v1H7v1h1v1h1v3H5V9H4V8H3v2H0z"/><path d="M10 0h3v10h-3zM15 0h6v3h-4v4h4v3h-6V9h-1V1h1zM22 0h3v3h1V2h1V0h4v4h-1v1h-1v1h1v1h1v3h-4V9h-1V8h-1v2h-3z"/></svg>':'<b>'+brand+'</b>';
    dock.innerHTML=`<div class="kb-unit"><div class="kb-pill">
