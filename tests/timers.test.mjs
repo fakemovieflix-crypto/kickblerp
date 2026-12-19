@@ -3,6 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {randomBytes} from 'node:crypto';
 import {createApp} from '../server.mjs';
 import {listenTestServer} from './listen.mjs';
 
@@ -20,7 +21,7 @@ test('authenticated timer APIs persist channel settings and report live OBS conn
  t.after(async()=>{abort.abort();await app.close();fs.rmSync(dataDir,{recursive:true,force:true})});
  const request=(route,body,session)=>fetch(base+route,{method:body===undefined?'GET':'POST',headers:{...(session?{Cookie:session}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const cookie=(res,name)=>res.headers.getSetCookie().find(s=>s.startsWith(name+'='))?.split(';')[0];
- const signup=await request('/api/auth/register',{email:'timer-test@example.net',password:'a brand new passphrase 72!'});
+ const signup=await request('/api/auth/register',{email:'timer-test@example.net',password:randomBytes(24).toString('hex')+'!Aa2'});
  assert.equal(signup.status,202);
  const verify=await request('/api/auth/email/verify',{code:emails.at(-1).code},cookie(signup,'kb_verify'));
  assert.equal(verify.status,200);
@@ -40,7 +41,7 @@ test('authenticated timer APIs persist channel settings and report live OBS conn
  const c={auto:true,minutes:1,mode:'all',position:'bottom-center',cards:{kick:{name:'Test'}}};
  const social=await request('/api/social-cards',{streamerId:id,action:'save',config:c},session);
  assert.equal(social.status,200);assert.equal((await social.json()).timer.state,'disconnected');
- const stream=await fetch(base+'/api/overlay/'+me.streamer.overlay_key+'/events?social=1',{signal:abort.signal});
+ const stream=await fetch(base+'/api/overlay/'+me.streamer.overlay_key+'/events?social=1&engagement=1',{signal:abort.signal});
  const reader=stream.body.getReader();let buffer='';
  while(!buffer.includes('event: social')){const {value,done}=await reader.read();assert.equal(done,false);buffer+=new TextDecoder().decode(value)}
  assert.match(buffer,/"auto":false/);
@@ -48,5 +49,15 @@ test('authenticated timer APIs persist channel settings and report live OBS conn
  assert.equal(status.timer.state,'running');assert.equal(status.timer.sources,1);
  assert.ok(status.timer.nextAt-status.timer.serverNow>55000);
  assert.equal(status.config,undefined);
+ const engagement=await request('/api/engagement-alerts',undefined,session);
+ assert.equal(engagement.status,200);
+ const alerts=await engagement.json();
+ assert.equal(alerts.streamerId,id);assert.equal(alerts.sources,1);
+ assert.equal(alerts.config.alerts.follow.enabled,false);
+ assert.equal((await request('/api/engagement-alerts',{streamerId:id,action:'save',config:{...alerts.config,size:65}},session)).status,200);
+ const tested=await request('/api/engagement-alerts',{streamerId:id,action:'test',type:'kicks'},session);
+ assert.equal(tested.status,200);assert.equal((await tested.json()).sent,1);
+ while(!buffer.includes('"engagement"')){const {value,done}=await reader.read();assert.equal(done,false);buffer+=new TextDecoder().decode(value)}
+ assert.match(buffer,/"giftName":"Whale"/);assert.match(buffer,/"size":65/);
  abort.abort();
 });

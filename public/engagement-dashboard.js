@@ -8,7 +8,7 @@
   $('engagementSave').disabled=!ready||busy||!dirty;
   $('engagementConnect').disabled=!ready||busy||!connected;
   for(const el of $('tab-engagement').querySelectorAll('input,select'))el.disabled=!ready||busy;
-  for(const r of Object.values(rows)){r.preview.disabled=!ready||busy;r.test.disabled=!ready||busy||dirty;}
+  for(const r of Object.values(rows)){r.preview.disabled=busy;r.test.disabled=!ready||busy||dirty;}
  }
  function changed(){dirty=true;controls();status('Unsaved changes. Save before testing on OBS.')}
  function config(){return {size:Number($('engagementSize').value),position:$('engagementPosition').value,showPhoto:$('engagementPhoto').checked,alerts:Object.fromEntries(Object.entries(rows).map(([k,r])=>[k,{enabled:r.enabled.checked,accent:r.color.value,soundId:r.sound.value}]))}}
@@ -34,7 +34,7 @@
   if(!state.me?.clipSlot||!$('tab-engagement').classList.contains('active'))return;
   const id=String(state.me.streamer.id);if(id===current&&ready)return;
   current=id;const t=++token;ready=false;dirty=false;controls();status('Loading…');
-  try{const data=await api('/api/engagement-alerts');if(t!==token||String(data.streamerId)!==id)return;apply(data);ready=true;status('')}
+  try{const data=await api('/api/engagement-alerts');if(t!==token)return;if(String(data.streamerId)!==id)throw Error('Channel changed. Reopen Kick alerts.');apply(data);ready=true;status('')}
   catch(e){if(t===token)status(e.message,true)}finally{if(t===token)controls()}
  }
  async function send(action,type){
@@ -52,6 +52,6 @@
   }catch(e){if(t===token)status(e.message,true)}finally{if(t===token){busy=false;controls()}}
  }
  $('engagementSave').onclick=()=>send('save');$('engagementConnect').onclick=()=>send('connect');
- window.engagementChannel=()=>{const has=!!state.me?.clipSlot;$('engagementNav').style.display=has?'':'none';if(!has||current!==String(state.me?.streamer?.id)){token++;current='';ready=false;busy=false;dirty=false;preview.stop();$('engagementHint').hidden=false;controls();load()}};
+ window.engagementChannel=()=>{const has=!!state.me?.clipSlot;$('engagementNav').style.display=has?'':'none';if(!has||current!==String(state.me?.streamer?.id)){token++;current='';ready=false;busy=false;dirty=false;clearTimeout(hintTimer);preview.stop();$('engagementHint').hidden=false;controls();load()}};
  $('engagementNav').addEventListener('click',load);controls();if(state.me)window.engagementChannel();
 })();
