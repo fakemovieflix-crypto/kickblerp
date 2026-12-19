@@ -380,7 +380,7 @@ export function createAlertHub(db, getKickConfig) {
       let sent=0;
       const frame='event: social\ndata: '+JSON.stringify(data)+'\n\n';
       for(const res of overlayClients.get(streamerId)||[]){
-        if(!res._kbMeta?.social||res._kbMeta.isPreview||res.destroyed)continue;
+        if(!res._kbMeta?.social||res._kbMeta.isPreview||res.destroyed||(data.engagement&&!res._kbMeta.engagement))continue;
         try{res.write(frame);if(data.config)res._kbMeta.socialConfigured=true;sent++;}catch{}
       }
       return sent;
@@ -390,6 +390,7 @@ export function createAlertHub(db, getKickConfig) {
       const st = getState(streamerId);
       res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused })}\n\n`);
     },
+    getEngagementClientCount: (id) => [...(overlayClients.get(id)||[])].filter(res=>res._kbMeta?.social&&res._kbMeta?.engagement&&!res.destroyed).length,
     getSocialClientCount: (streamerId) => [...(overlayClients.get(streamerId)||[])].filter(res=>res._kbMeta?.social&&!res._kbMeta.isPreview&&!res.destroyed).length,
     getOverlayClientCount: (streamerId) => {
       const set = overlayClients.get(streamerId);

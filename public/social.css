@@ -65,3 +65,7 @@
 .bot-row-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .bot-row-controls input[type=number]{width:110px}
 .bot-timer-status{font-size:13px;color:var(--muted,#9aa5b4);font-variant-numeric:tabular-nums}
+#engagementRows{display:grid;gap:12px;margin:14px 0}
+#engagementSize{width:100%}
+#engagementHint{color:#9aa5b4;text-align:center;position:absolute;inset:0;display:grid;place-items:center}
+#engagementHint[hidden]{display:none}

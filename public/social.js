@@ -6,6 +6,11 @@
   instagram: ['Instagram','#d62976','#fff','Follow','Following','<g fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.7"/></g><circle cx="18" cy="6" r="1.35"/>']
  };
  const ids=Object.keys(platforms);
+ const eventLabels={follow:['New follower','Follow','Following'],subscribe:['New subscriber','Subscribe','Subscribed'],renew:['Resubscribed','Renew','Renewed'],gift:['Gifted subs','Gift','Gifted'],kicks:['Kicks gift','Gift','Gifted']};
+ function eventCopy(type,count,giftName){
+  const [label,act,done]=eventLabels[type]||eventLabels.follow;
+  return {label:type==='gift'?'Gifted '+count+' sub'+(count===1?'':'s'):type==='kicks'?(giftName?giftName.slice(0,20)+' · ':'')+count+' Kicks':type==='renew'?'Resubscribed · '+count+' mo':label,act,done};
+ }
  const style=document.createElement('style');
  style.textContent=`
  .kb-stage{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:100;container-type:inline-size}
@@ -61,6 +66,7 @@
  .kb-dock[data-surface="charcoal"] .kb-pill{background:linear-gradient(125deg,#34363a,#101113)}
  .kb-dock[data-surface="plum"] .kb-pill{background:linear-gradient(125deg,#412642,#1f1227)}
  .kb-tinted .kb-title svg,.kb-tinted .kb-end,.kb-tinted .kb-copy small{color:var(--highlight)}
+ .kb-event .kb-end{gap:.9em}.kb-event .kb-end strong{font-size:1.75em;max-width:22em;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-event .kb-end svg{width:7em}.kb-event .kb-copy small{overflow:hidden;text-overflow:ellipsis}
  .kb-tinted .kb-emblem,.kb-tinted .kb-medal{--tone:var(--brand)}
  .kb-preview .kb-dock{top:0;bottom:0;justify-content:center;font-size:calc(2.42cqw * var(--kb-scale,1))}
  `;
@@ -73,12 +79,14 @@
    const percent=Number.isInteger(size)&&size>=30&&size<=100?size:100;
    stage.style.setProperty('--kb-scale',String(percent/100));
   }
-  function show(id,item,pos,size=100){
+  function show(id,item,pos,size=100,eventType){
    resize(size);
    stop();if(!ids.includes(id)||!item?.name)return;
-   const [brand,tone,on,act,done,path]=platforms[id];
+   const [brand,tone,on,baseAct,baseDone,path]=platforms[id];
+   const meta=eventType&&eventLabels[eventType]?eventCopy(eventType,Math.max(1,Math.min(99999999,Number(item.count)||1)),item.giftName):null;
+   const act=meta?.act||baseAct,done=meta?.done||baseDone;
    const svg='<svg viewBox="0 0 24 24" fill="currentColor">'+path+'</svg>';
-   const dock=document.createElement('div');dock.className='kb-dock kb-'+id;dock.dataset.pos=pos;
+   const dock=document.createElement('div');dock.className='kb-dock kb-'+id+(meta?' kb-event':'');dock.dataset.pos=pos;
    dock.dataset.surface=item.surface||'brand';
    dock.style.setProperty('--brand',tone);
    const custom=/^#[0-9a-f]{6}$/i.test(item.accent||'');
@@ -102,6 +110,7 @@
     <div class="kb-sheen"></div><div class="kb-end"><strong>${slogan}</strong>${word}</div></div>
     <svg class="kb-arrow" viewBox="0 0 28 37"><path d="M1 1L27 23L15 23L21 34L15 36L9 25L2 33Z" fill="white" stroke="#161619" stroke-width="1.3" stroke-linejoin="round"/></svg></div>`;
    const q=s=>dock.querySelector(s),medal=q('.kb-medal'),button=q('.kb-action'),name=q('.kb-title b');
+   if(meta){q('small').textContent=meta.label;q('.kb-end strong').textContent=meta.label;}
    name.textContent=(id==='kick'||id==='instagram')?'@'+item.name.replace(/^@+/,''):item.name;
    if(item.photo){
     const img=new Image();img.alt='';img.onerror=()=>{medal.innerHTML=svg};img.src=item.photo;medal.replaceChildren(img);
@@ -162,5 +171,5 @@
   }
   return {show,stop,resize};
  }
- window.KBSocial={platforms,ids,player,duration:10600};
+ window.KBSocial={platforms,ids,player,eventCopy,duration:10600};
 })();

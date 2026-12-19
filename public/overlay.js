@@ -673,7 +673,29 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     series.forEach(clearTimeout);busyUntil=0;series=[];socials?.stop();
   }
   const activeCards=cfg=>window.KBSocial.ids.filter(id=>cfg.cards[id]?.name&&cfg.cards[id].enabled!==false);
-  let busyUntil=0;
+  let busyUntil=0,engagementRunning=false,engagementWake,engagementAudio,pendingPromo;
+  const engagementQueue=[];
+  function stopEngagement(){
+    clearTimeout(engagementWake);engagementWake=null;engagementQueue.length=0;engagementRunning=false;pendingPromo=null;
+    if(engagementAudio){engagementAudio.pause();engagementAudio.src='';engagementAudio=null}
+  }
+  function drainEngagement(){
+    clearTimeout(engagementWake);engagementWake=null;
+    if(paused||engagementRunning)return;
+    if(!engagementQueue.length){if(pendingPromo){const p=pendingPromo;pendingPromo=null;socialEvent(p)}return;}
+    const wait=Math.max(0,busyUntil-Date.now());
+    if(wait){engagementWake=setTimeout(drainEngagement,wait);return}
+    const e=engagementQueue.shift();
+    engagementRunning=true;busyUntil=Date.now()+window.KBSocial.duration+400;
+    socials.show('kick',e.card,e.position,e.size,e.type);
+    if(e.audioUrl&&!isMutedPreview){
+      try{engagementAudio=new Audio(resolveMediaUrl(e.audioUrl));engagementAudio.volume=Math.max(0,Math.min(1,Number(e.volume??1)));engagementAudio.play().catch(()=>{})}catch{}
+    }
+    engagementWake=setTimeout(()=>{
+      if(engagementAudio){engagementAudio.pause();engagementAudio.src='';engagementAudio=null}
+      engagementRunning=false;busyUntil=0;drainEngagement();
+    },window.KBSocial.duration+400);
+  }
   function playCards(cfg,list,manual){
     if(!list.length)return;
     cancelSeries();
@@ -685,6 +707,14 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
   }
   function socialEvent(data){
     if(!socials||isPreview)return;
+    if(data.engagement){
+      const e=data.engagement;
+      if(!paused&&['follow','subscribe','renew','gift','kicks'].includes(e.type)&&e.card?.name&&engagementQueue.length<8){
+        engagementQueue.push(e);if(!engagementRunning)drainEngagement();
+      }
+      return;
+    }
+    if(engagementRunning&&(data.sequence||data.play)){pendingPromo=data;return}
     if(data.sequence)return playCards(data.sequence,activeCards(data.sequence),true);
     if(data.play){
       cancelSeries();busyUntil=Date.now()+window.KBSocial.duration+400;
@@ -694,7 +724,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     const cfg=data.config;
     if(!cfg)return;
     if(JSON.stringify(promoConfig)===JSON.stringify(cfg))return;
-    clearInterval(schedule);cancelSeries();rotation=0;
+    clearInterval(schedule);if(!engagementRunning)cancelSeries();rotation=0;
     promoConfig=cfg;
     if(!cfg.auto)return;
     const ids=activeCards(cfg);
@@ -705,7 +735,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       playCards(cfg,next.filter(id=>ids.includes(id)),false);
     },cfg.minutes*60000);
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelSeries()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopEngagement();cancelSeries()}});
   function onSseEvent(eventName, rawData) {
     let data = {};
     try { data = JSON.parse(rawData || '{}'); } catch { return; }
@@ -715,7 +745,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     } else if (eventName === 'alert') {
       handleAlert(data);
     } else if (eventName === 'control') {
-      if (['clear','skip','pause'].includes(data.action)) cancelSeries();
+      if (['clear','skip','pause'].includes(data.action)) {stopEngagement();cancelSeries();}
       if (data.action === 'pause') paused = true;
       if (data.action === 'resume') {
         paused = false;
@@ -767,7 +797,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
   }
 
-  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1'}`;
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1'}`;
   if (NGROK_HEADERS) {
     connectFetchStream(streamUrl);
   } else {

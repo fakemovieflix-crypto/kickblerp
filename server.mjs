@@ -4,6 +4,7 @@ import http from 'node:http';
 import { isIP } from 'node:net';
 import crypto from 'node:crypto';
 import {socialService} from './src/social.mjs';
+import {engagementService,engagementTypes} from './src/engagement.mjs';
 import {createBotTimers} from './src/bot-timers.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,6 +39,7 @@ import {
   rejectKickRedemption,
   revokeKickToken,
   subscribeKickEvents,
+  ensureEngagementEvents,
   updateKickReward,
   verifyKickWebhookSignature,
 } from './src/kick-api.mjs';
@@ -281,6 +283,7 @@ export async function createApp({
 
   const hub = createAlertHub(db, () => getKickConfig(null));
   const social = socialService(db,hub);
+  const engagement=engagementService(db,hub);
   const botTimers = createBotTimers(db, async (s,message) => {
     const token=await getValidStreamerToken(db,s,await getKickConfig(null));
     if(!hasChatWrite(s)&&await checkChatPermission(token).catch(()=>false)!==true)throw Error('Reconnect Kick with chat permission');
@@ -1761,6 +1764,30 @@ export async function createApp({
         });
       }
 
+      if(pathname==='/api/engagement-alerts'&&['GET','POST'].includes(method)){
+        if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
+        const s=await getCurrentStreamer(req,reqUser);
+        if(!s||String(s.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
+        res.setHeader('Cache-Control','no-store');
+        if(method==='GET'){
+          const sounds=await db.listSoundsForStreamer(s.id,{userId:reqUser.id});
+          return sendJson(res,200,{streamerId:s.id,config:await engagement.get(s.id),sources:hub.getEngagementClientCount(s.id),connected:!!(s.access_token&&!s.kick_reconnect&&!s.is_demo),sounds:sounds.map(({id,title})=>({id,title}))});
+        }
+        const body=await readJsonBody(req,16000);
+        if(String(body.streamerId)!==String(s.id))return sendError(res,400,'Channel changed. Reload the page.');
+        if(body.action==='save')return sendJson(res,200,{config:await engagement.save(s,body.config)});
+        if(body.action==='test')return sendJson(res,200,{sent:await engagement.test(s,body.type)});
+        if(body.action==='connect'){
+          if(!s.access_token||s.kick_reconnect||s.is_demo)return sendError(res,400,'Connect your Kick account first.');
+          if(await accounts.rate(req,'engagement-connect:'+reqUser.id,3))return accounts.tooMany(res);
+          try{
+            const token=await getValidStreamerToken(db,s,await getKickConfig(req));
+            const events=await ensureEngagementEvents(token,s.kick_user_id);
+            return sendJson(res,200,{events});
+          }catch{return sendError(res,400,'Kick could not verify event subscriptions. Reconnect Kick and try again.');}
+        }
+        return sendError(res,400,'Choose a valid action.');
+      }
       if (pathname === '/api/bot-timers' && ['GET','POST'].includes(method)) {
         if(!reqUser)return sendError(res,401,'Sign in first.');
         const streamer=await getCurrentStreamer(req,reqUser);
@@ -1874,6 +1901,7 @@ export async function createApp({
               const config=await social.overlay(streamer.id);
               if(!res.destroyed){
                 res._kbMeta.social=true;
+                res._kbMeta.engagement=url.searchParams.get('engagement')==='1';
                 res.write('event: social\ndata: '+JSON.stringify({config:social.connect(streamer.id,config)})+'\n\n');
               }
             }else res._kbMeta.social=false;
@@ -1896,6 +1924,13 @@ export async function createApp({
         const eventType = String(req.headers['kick-event-type'] || '');
         const payload = JSON.parse(rawBody.toString('utf8') || '{}');
 
+        if(Object.values(engagementTypes).includes(eventType)){
+          const id=payload?.broadcaster?.user_id;
+          const s=id?await db.getStreamerByKickId(id):null;
+          if(s?.user_id&&s.access_token&&!s.kick_reconnect)
+            await engagement.handle(s,eventType,payload,String(req.headers['kick-event-message-id']||''));
+          return sendJson(res,200,{ok:true});
+        }
         if (eventType === 'channel.reward.redemption.updated') {
           const broadcasterId = payload?.broadcaster?.user_id || payload?.broadcaster_user_id;
           const streamer = broadcasterId ? await db.getStreamerByKickId(broadcasterId) : null;

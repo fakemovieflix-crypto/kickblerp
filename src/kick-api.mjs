@@ -1,3 +1,4 @@
+import {engagementTypes} from './engagement.mjs';
 import crypto from 'node:crypto';
 
 const KICK_AUTH_URL = 'https://id.kick.com/oauth/authorize';
@@ -390,6 +391,23 @@ export async function subscribeKickEvents(accessToken, broadcasterUserId) {
     }
   }
   return results;
+}
+
+// Reconcile once, not on a timer. Only post missing subscriptions.
+export async function ensureEngagementEvents(accessToken,broadcasterUserId){
+  const wanted=Object.values(engagementTypes);
+  const query='/events/subscriptions?broadcaster_user_id='+encodeURIComponent(broadcasterUserId);
+  async function existing(){
+    const r=await kickFetch(query,accessToken);
+    if(!Array.isArray(r?.data))throw Error('Kick did not confirm event subscriptions.');
+    return new Set(r.data.filter(x=>x.broadcaster_user_id==null||String(x.broadcaster_user_id)===String(broadcasterUserId)).map(x=>x.event||x.name));
+  }
+  const before=await existing();
+  for(const name of wanted.filter(x=>!before.has(x))){
+    try{await kickFetch('/events/subscriptions',accessToken,{method:'POST',body:JSON.stringify({broadcaster_user_id:Number(broadcasterUserId),events:[{name,version:1}],method:'webhook'})});}catch{}
+  }
+  const after=await existing();
+  return wanted.map(event=>({event,ok:after.has(event)}));
 }
 
 let cachedPublicKey = null;
