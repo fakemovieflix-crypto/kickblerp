@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Watch Kick and YouTube streams side by side with KickBlerp Multiwatch.">
+  <title>Multiwatch · KickBlerp</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/multiwatch.css?v=1">
+</head>
+<body>
+  <header class="mw-header">
+    <a class="mw-brand" href="/"><img src="/logo.svg" alt="" width="38" height="38"><span>KickBlerp <strong>Multiwatch</strong></span></a>
+    <nav aria-label="Site navigation"><a href="/showcase">Showcase</a><a class="mw-studio" href="/login">Open Studio</a></nav>
+  </header>
+  <main class="mw-main">
+    <section class="mw-heading">
+      <div><h1>Multiwatch</h1><p>Watch Kick and YouTube streams together, in one place.</p></div>
+      <div class="mw-platforms"><span class="mw-kick">KICK</span><span class="mw-youtube">YouTube</span></div>
+    </section>
+    <section class="mw-panel mw-controls" aria-label="Watchlist controls">
+      <form id="mw-form" autocomplete="off">
+        <label for="mw-input">Add a stream</label>
+        <div class="mw-input-row">
+          <select id="mw-platform" aria-label="Platform"><option value="auto">Auto detect</option><option value="kick">Kick</option><option value="youtube">YouTube</option></select>
+          <input id="mw-input" type="text" maxlength="512" placeholder="Kick username or YouTube livestream URL" required>
+          <button class="mw-primary" id="mw-add" type="submit">+ Add stream</button>
+        </div>
+        <small id="mw-hint">Up to 4 streams. YouTube requires a specific video or livestream link.</small>
+      </form>
+      <div class="mw-toolbar">
+        <div class="mw-layout" role="group" aria-label="Player layout"><button id="mw-grid" aria-pressed="true" type="button">Grid</button><button id="mw-focus" aria-pressed="false" type="button">Focus</button></div>
+        <span id="mw-count" class="mw-count">0 / 4 streams</span>
+        <button id="mw-share" type="button" disabled>Copy watchlist link</button>
+        <button id="mw-clear" type="button" disabled>Clear all</button>
+      </div>
+      <p id="mw-status" role="status" aria-live="polite"></p>
+    </section>
+    <section id="mw-empty" class="mw-empty" aria-label="Empty watchlist">
+      <div class="mw-illustration" aria-hidden="true"><span></span><span></span></div>
+      <h2>Your streams will appear here</h2>
+      <p>Add a Kick channel or YouTube livestream, then load the official player and press play.</p>
+      <p>Nothing plays automatically when you open a shared watchlist.</p>
+    </section>
+    <section id="mw-players" class="mw-grid" data-layout="grid" aria-label="Stream players"></section>
+    <section class="mw-panel mw-notes">
+      <div><h2>Session notes</h2><p>Keep track of moments while you watch. Notes stay on this page and are not shared.</p></div>
+      <textarea id="mw-notes" rows="3" maxlength="2000" placeholder="Add your own notes while watching…"></textarea>
+      <div class="mw-note-actions"><button id="mw-mark" type="button">Add timestamp</button><button id="mw-copy-notes" type="button">Copy notes</button></div>
+    </section>
+    <footer>Videos stream directly from Kick or YouTube. Use official player controls to adjust playback, quality, audio and fullscreen.</footer>
+  </main>
+  <script type="module" src="/multiwatch.js?v=1"></script>
+</body>
+</html>
