@@ -1752,7 +1752,7 @@ export async function createApp({
         if (!streamer || String(streamer.user_id)!==String(reqUser.id)) return sendError(res,403,'Select your own channel.');
         res.setHeader('Cache-Control','no-store');
         if (method==='GET') return sendJson(res,200,{streamerId:streamer.id,config:await social.get(streamer.id)});
-        const body=await readJsonBody(req,285000);
+        const body=await readJsonBody(req,375000);
         return sendJson(res,200,await social.manage(streamer.id,body));
       }
 

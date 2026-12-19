@@ -185,7 +185,7 @@ function previewReward(r){
 
 
 const TAB_META = {
-  social:{title:'Social overlays',sub:'Show your Kick, YouTube and Discord profiles on stream.'},
+  social:{title:'Social overlays',sub:'Show your Kick, YouTube, Discord and Instagram profiles on stream.'},
   community: {title:'Community Sounds',sub:'Preview shared uploads, add one to a reward or manage your own sounds.'},
   rewards: {
     title: 'Kick Channel Point Rewards',

@@ -31,7 +31,7 @@ test('OBS manual trigger, rotation, 15-minute sequence, pause and disable',()=>{
  const events={},shown=[],delays=[];
  const el={style:{setProperty(){}},appendChild(){},addEventListener(){},classList:{add(){}}};
  let tick,ms,now=0;
- const window={location:{pathname:'/overlay/key',search:''},addEventListener(){},KBSocial:{duration:10600,ids:['kick','youtube','discord'],player:()=>({show:id=>shown.push(id),stop(){}})}};
+ const window={location:{pathname:'/overlay/key',search:''},addEventListener(){},KBSocial:{duration:10600,ids:['kick','youtube','discord','instagram'],player:()=>({show:id=>shown.push(id),stop(){}})}};
  const document={body:el,getElementById:()=>el,createDocumentFragment:()=>el,createElement:()=>el,addEventListener(){}};
  vm.runInNewContext(source,{window,document,URLSearchParams,console,
   Date:{now:()=>now},setInterval:(fn,n)=>{tick=()=>{now+=n;fn()};ms=n;return 1},clearInterval:()=>{tick=null},
@@ -54,6 +54,10 @@ test('OBS manual trigger, rotation, 15-minute sequence, pause and disable',()=>{
  pair.cards.discord.enabled=false;pair.cards.youtube.enabled=false;
  events.social({sequence:pair});assert.deepEqual(shown.slice(13),['kick']);
  pair.cards.kick.enabled=false;events.social({sequence:pair});assert.equal(shown.length,14);
+ pair.cards.instagram={name:'rose',enabled:true};
+ events.social({config:pair});tick();assert.deepEqual(shown.slice(14),['instagram']);
+ pair.cards.kick.enabled=true;
+ events.social({sequence:pair});assert.deepEqual(shown.slice(15),['kick','instagram']);
 });
 
 test('social names fit beside the check at preview and OBS sizes',()=>{
@@ -72,7 +76,7 @@ test('social names fit beside the check at preview and OBS sizes',()=>{
   getComputedStyle:()=>({fontSize:em+'px'}),setTimeout(){},clearTimeout(){},
   ResizeObserver:class{constructor(fn){resize=fn}observe(){}disconnect(){resize=null}}});
  const player=window.KBSocial.player(host);
- for(const [id,input,output,width] of [['kick','DEMOSTREAMERONE','@DEMOSTREAMERONE',8.33],['youtube','CRYSTAL ROSE','CRYSTAL ROSE',7.14],['discord','CRYSTAL ROSE','CRYSTAL ROSE',7.14],['kick','@DEMOSTREAMERONE','@DEMOSTREAMERONE',8.33],['discord','W'.repeat(40),'W'.repeat(40),39]]){
+ for(const [id,input,output,width] of [['instagram','crystal.rose','@crystal.rose',7.5],['instagram','@rose','@rose',3],['kick','DEMOSTREAMERONE','@DEMOSTREAMERONE',8.33],['youtube','CRYSTAL ROSE','CRYSTAL ROSE',7.14],['discord','CRYSTAL ROSE','CRYSTAL ROSE',7.14],['kick','@DEMOSTREAMERONE','@DEMOSTREAMERONE',8.33],['discord','W'.repeat(40),'W'.repeat(40),39]]){
   advance=width;
   player.show(id,{name:input},'bottom-center');
   const label=host.child.child.querySelector('.kb-title b');
@@ -105,4 +109,17 @@ test('two users retain independent profiles, photos, selection and colors',async
  }
  await save('a',{...config,auto:false,cards:{kick:{name:'K',enabled:false}}});
  await assert.rejects(s.manage('a',{streamerId:'a',action:'selected'}));
+});
+
+test('Instagram can be added to an older profile and played separately',async()=>{
+ let raw=JSON.stringify(config),last;
+ const s=socialService({getSetting:()=>raw,setSetting:(_,v)=>raw=v},{social:(_,p)=>last=p});
+ const c=await s.get('a');
+ assert.equal(c.cards.instagram.name,'');
+ c.cards.instagram={name:'rose',accent:'#ff44ab',surface:'plum'};
+ await s.manage('a',{streamerId:'a',action:'save',config:c});
+ await s.manage('a',{streamerId:'a',action:'play',platform:'instagram'});
+ assert.equal(last.card.name,'rose');assert.equal(last.play,'instagram');
+ await assert.rejects(s.manage('a',{streamerId:'a',action:'save',config}),/Refresh/);
+ assert.equal((await s.get('a')).cards.kick.name,'Alpha');
 });

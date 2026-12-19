@@ -1,4 +1,4 @@
-const ids=['kick','youtube','discord'];
+const ids=['kick','youtube','discord','instagram'];
 const positions=['bottom-left','bottom-center','bottom-right','top-left','top-center','top-right'];
 function fail(error){throw Object.assign(new Error(error),{status:400})}
 export function normalizeSocial(input){
@@ -43,6 +43,9 @@ export function socialService(db,hub){
  async function manage(id,body){
   if(String(body.streamerId)!==String(id))fail('Channel changed. Reopen Social overlays.');
   if(body.action==='save'){
+   // A dashboard left open before Instagram was added cannot submit that profile.
+   if(!body.config?.cards?.instagram&&(await get(id)).cards.instagram.name)
+    fail('Refresh the dashboard before saving to keep your Instagram profile.');
    const config=normalizeSocial(body.config);
    await db.setSetting(key(id),JSON.stringify(config));
    hub.social(id,{config:forOverlay(config)});

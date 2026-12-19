@@ -2,7 +2,8 @@
  const platforms = {
   kick: ['Kick','#53fc18','#081007','Follow','Following','<path d="M2 2h7v5h3V4h3V2h7v7h-3v2h-3v2h3v2h3v7h-7v-2h-3v-3H9v5H2z"/>'],
   youtube: ['YouTube','#ff0033','#fff','Subscribe','Subscribed','<rect x="0" y="4" width="24" height="16" rx="5"/><path fill="#ff0033" d="M10 8v8l7-4z"/>'],
-  discord: ['Discord','#5865f2','#fff','Join','Joined','<path d="M5 4l4-1 1 2h4l1-2 4 1q4 6 4 14l-6 3-1.5-2.5 2-1.5q-5.5 2-11 0l2 1.5L7 21l-6-3q0-8 4-14"/><g fill="#5865f2"><ellipse cx="8.2" cy="12.5" rx="1.65" ry="2.1"/><ellipse cx="15.8" cy="12.5" rx="1.65" ry="2.1"/></g>']
+  discord: ['Discord','#5865f2','#fff','Join','Joined','<path d="M5 4l4-1 1 2h4l1-2 4 1q4 6 4 14l-6 3-1.5-2.5 2-1.5q-5.5 2-11 0l2 1.5L7 21l-6-3q0-8 4-14"/><g fill="#5865f2"><ellipse cx="8.2" cy="12.5" rx="1.65" ry="2.1"/><ellipse cx="15.8" cy="12.5" rx="1.65" ry="2.1"/></g>'],
+  instagram: ['Instagram','#d62976','#fff','Follow','Following','<g fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.7"/></g><circle cx="18" cy="6" r="1.35"/>']
  };
  const ids=Object.keys(platforms);
  const style=document.createElement('style');
@@ -15,6 +16,19 @@
  .kb-dock *{box-sizing:border-box}
  .kb-unit{position:relative;width:34em;height:7.6em;filter:drop-shadow(0 .45em .85em #0005);font-family:"Segoe UI",Arial,sans-serif;text-transform:uppercase}
  .kb-pill{position:absolute;inset:0;overflow:hidden;border-radius:5em;background:linear-gradient(115deg,#19171af7,#0f0e10f5 65%);box-shadow:inset 0 0 0 .07em #ffffff21}
+ .kb-instagram{--insta:linear-gradient(135deg,#7638bf,#d62976 58%,#ff923d)}
+ .kb-instagram .kb-pill{background:linear-gradient(115deg,#31172f,#171021 65%,#321a22)}
+ .kb-instagram .kb-emblem,.kb-instagram .kb-medal{width:5.4em;height:5.4em;background:var(--insta);border-radius:50%;color:white}
+ .kb-instagram .kb-emblem{margin:auto}
+ .kb-instagram .kb-emblem svg{width:68%}
+ .kb-instagram:not(.kb-tinted) .kb-action:not(.kb-done){background:linear-gradient(115deg,#7935bc,#c51d64 70%,#b94325)}
+ .kb-instagram small{color:#ffc3dc}
+ .kb-instagram .kb-title b{text-transform:none}
+ .kb-instagram .kb-title svg,.kb-instagram .kb-end{color:#ff93c5}
+ .kb-instagram .kb-end{gap:1em}
+ .kb-instagram .kb-end strong{font-size:1.65em}
+ .kb-instagram .kb-end b{font-size:2.48em;text-transform:none}
+ .kb-instagram:not(.kb-tinted) .kb-end b{background:linear-gradient(105deg,#caa5ff,#ff87be,#ffc17d);background-clip:text;-webkit-background-clip:text;color:transparent}
  .kb-discord .kb-pill{background:linear-gradient(115deg,#20234a,#101124)}
  .kb-youtube .kb-pill{background:linear-gradient(115deg,#23171a,#100f11)}
  .kb-emblem,.kb-medal,.kb-action,.kb-title,.kb-end{position:absolute;display:flex;align-items:center;justify-content:center}
@@ -73,7 +87,7 @@
     dock.style.setProperty('--highlight',lum>.36?accent:'rgb('+rgb.map(v=>Math.round(v*.45+140)).join(',')+')');
     dock.classList.add('kb-tinted');
    }else dock.style.setProperty('--on',on);
-   const slogan={kick:'Follow on',youtube:'Subscribe to',discord:'Join our'}[id];
+   const slogan={kick:'Follow on',youtube:'Subscribe to',discord:'Join our',instagram:'Follow on'}[id];
    const word=id==='kick'?'<svg viewBox="0 0 31 10" fill="currentColor"><path d="M0 0h3v3h1V2h1V0h4v4H8v1H7v1h1v1h1v3H5V9H4V8H3v2H0z"/><path d="M10 0h3v10h-3zM15 0h6v3h-4v4h4v3h-6V9h-1V1h1zM22 0h3v3h1V2h1V0h4v4h-1v1h-1v1h1v1h1v3h-4V9h-1V8h-1v2h-3z"/></svg>':'<b>'+brand+'</b>';
    dock.innerHTML=`<div class="kb-unit"><div class="kb-pill">
     <div class="kb-emblem">${svg}</div>
@@ -83,7 +97,7 @@
     <div class="kb-sheen"></div><div class="kb-end"><strong>${slogan}</strong>${word}</div></div>
     <svg class="kb-arrow" viewBox="0 0 28 37"><path d="M1 1L27 23L15 23L21 34L15 36L9 25L2 33Z" fill="white" stroke="#161619" stroke-width="1.3" stroke-linejoin="round"/></svg></div>`;
    const q=s=>dock.querySelector(s),medal=q('.kb-medal'),button=q('.kb-action'),name=q('.kb-title b');
-   name.textContent=id==='kick'?'@'+item.name.replace(/^@+/,''):item.name;
+   name.textContent=(id==='kick'||id==='instagram')?'@'+item.name.replace(/^@+/,''):item.name;
    if(item.photo){
     const img=new Image();img.alt='';img.onerror=()=>{medal.innerHTML=svg};img.src=item.photo;medal.replaceChildren(img);
    }

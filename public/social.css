@@ -46,3 +46,6 @@
 #socialStudio .socialControls button{white-space:normal}
 #socialStudio .socialAppearance{align-items:baseline}
 #socialStudio .socialAppearance button{align-self:center;font-family:inherit;font-weight:600;font-size:12px}
+
+#socialProfiles article:nth-child(4) .socialImage{background:linear-gradient(135deg,#7638bf,#d62976 58%,#ff923d)}
+#socialProfiles article:nth-child(4) .socialImage svg{color:white}
