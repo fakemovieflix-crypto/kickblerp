@@ -25,6 +25,19 @@ export function createAlertHub(db, getKickConfig, overlayVersion) {
   // Map<rewardId, lastSoundId>
   const lastMysteryPick = new Map();
 
+  function getOverlayVersionStatus(streamerId) {
+    let current=0,outdated=0,unknown=0;
+    for(const res of overlayClients.get(streamerId)||[]) {
+      if(res.destroyed||res._kbMeta?.isPreview)continue;
+      const version=res._kbMeta?.overlayBuild;
+      if(!version)unknown++;
+      else if(version===overlayVersion)current++;
+      else outdated++;
+    }
+    const connected=current+outdated+unknown;
+    return {status:!connected?'disconnected':current===connected?'current':'pending',connected,current,outdated,unknown,latest:overlayVersion||''};
+  }
+
   function getState(streamerId) {
     if (!queueState.has(streamerId)) {
       queueState.set(streamerId, { paused: false });
@@ -454,8 +467,8 @@ export function createAlertHub(db, getKickConfig, overlayVersion) {
       }
       return sent;
     },
-    addOverlayClient: (streamerId, res, isPreview = false, social=false, queueAck=false) => {
-      const meta = { isPreview, social };
+    addOverlayClient: (streamerId, res, isPreview = false, social=false, queueAck=false, clientBuild='') => {
+      const meta = { isPreview, social, overlayBuild:typeof clientBuild==='string'&&/^[a-f0-9]{20}$/.test(clientBuild)?clientBuild:'' };
       if (queueAck && !isPreview) {
         meta.queueToken = crypto.randomUUID();
         meta.pendingRewards = new Set();
@@ -475,15 +488,8 @@ export function createAlertHub(db, getKickConfig, overlayVersion) {
     },
     getEngagementClientCount: (id) => [...(overlayClients.get(id)||[])].filter(res=>res._kbMeta?.social&&res._kbMeta?.engagement&&!res.destroyed).length,
     getSocialClientCount: (streamerId) => [...(overlayClients.get(streamerId)||[])].filter(res=>res._kbMeta?.social&&!res._kbMeta.isPreview&&!res.destroyed).length,
-    getOverlayClientCount: (streamerId) => {
-      const set = overlayClients.get(streamerId);
-      if (!set) return 0;
-      let count = 0;
-      for (const client of set) {
-        if (!client._kbMeta?.isPreview) count += 1;
-      }
-      return count;
-    },
+    getOverlayVersionStatus,
+    getOverlayClientCount: streamerId => getOverlayVersionStatus(streamerId).connected,
     getQueueState: (streamerId) => getState(streamerId),
     dispatchSoundAlert,
     sendControl,

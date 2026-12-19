@@ -869,6 +869,7 @@ export async function createApp({
 
   async function sanitizeStreamer(streamer, req, reqUser = null) {
     const cfg = await getKickConfig(req);
+    const obsVersion = hub.getOverlayVersionStatus(streamer.id);
 
     return {
       id: streamer.id,
@@ -903,7 +904,8 @@ export async function createApp({
       kick_reconnect: Boolean(streamer.kick_reconnect),
       kick_linked_at: streamer.kick_linked_at,
       kick_synced_at: streamer.kick_synced_at,
-      overlay_clients: hub.getOverlayClientCount(streamer.id),
+      overlay_clients: obsVersion.connected,
+      obs_version: obsVersion,
       queue_paused: hub.getQueueState(streamer.id).paused,
     };
   }
@@ -1148,7 +1150,12 @@ export async function createApp({
           channels = connectedList.length > 0 ? connectedList : (demo ? [demo] : []);
         }
         const ownerFlag = await isOwnerUser(req, reqUser);
+        // The owner can monitor the two existing paired PC accounts, without exposing tokens or URLs.
+        const pairedObs = ownerFlag ? (await db.listPairedObsChannels()).map(c=>({
+          username:c.username, slot:c.slot, version:hub.getOverlayVersionStatus(c.id),
+        })) : [];
         return sendJson(res, 200, {
+          pairedObs,
           clipSlot: reqUser ? await db.clipSlot(reqUser.id) : null,
           isOwner: ownerFlag,
           user: reqUser
@@ -1943,7 +1950,16 @@ export async function createApp({
         const isPreviewClient = url.searchParams.get('preview') === '1';
         const supportsCards=!isPreviewClient && url.searchParams.get('social')==='1';
         const supportsHijack=!isPreviewClient && url.searchParams.get('hijack')==='1';
-        hub.addOverlayClient(streamer.id, res, isPreviewClient, false, url.searchParams.get('queueack')==='1');
+        hub.addOverlayClient(streamer.id, res, isPreviewClient, false, url.searchParams.get('queueack')==='1', url.searchParams.get('build') || '');
+        if(!isPreviewClient){
+          // Log only connection changes; never log the secret overlay key or tokens.
+          const logVersion = () => {
+            const {status,connected,current,outdated,unknown}=hub.getOverlayVersionStatus(streamer.id);
+            console.info('[obs] version '+JSON.stringify({channel:streamer.username,status,connected,current,outdated,unknown}));
+          };
+          logVersion();
+          res.on('close',logVersion);
+        }
         res.on('close',()=>social.disconnect(streamer.id));
         if((supportsCards||supportsHijack) && streamer.user_id){
           try {

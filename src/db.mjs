@@ -428,6 +428,12 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       await run('UPDATE users SET active_streamer_id = ? WHERE id = ?', [streamerId, userId]);
       return true;
     },
+    async listPairedObsChannels() {
+      return all(`SELECT s.id,s.username,substr(p.key,-2) AS slot
+        FROM settings p JOIN streamers s ON s.user_id=p.value
+        WHERE p.key IN ('clipPC01','clipPC02') AND s.is_demo=0 AND s.kick_user_id IS NOT NULL
+        ORDER BY p.key,s.created_at`);
+    },
     async listStreamersForUser(userId) {
       return (await all('SELECT * FROM streamers WHERE user_id = ? ORDER BY is_demo ASC, created_at ASC', [userId])).map(streamerWithTokens);
     },

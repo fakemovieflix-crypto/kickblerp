@@ -208,7 +208,7 @@
                 <input type="range" min="30" max="100" step="1" value="100" id="socialSize" aria-describedby="socialSizeHelp">
                 <div class="socialSizeRow"><small>30%</small><small>100%</small></div>
                 <p class="muted" id="socialSizeHelp">Scales all four social overlays for this channel. Save settings to apply the size in OBS.</p>
-                <p class="muted">Uses your existing OBS Browser Source. Refresh it once after this update. For a local HTML source, download a fresh copy.</p>
+                <p class="muted">Uses your existing OBS Browser Source. Once the auto-updater has loaded, future overlay updates apply automatically when playback is idle. For an older local HTML source, download a fresh copy.</p>
               </div>
               <div class="panel-card" style="margin-top:16px">
                 <h3>Playback</h3>
@@ -286,6 +286,18 @@
               <a href="/api/assets/logo.svg" download="kickblerp-animated-logo.svg" class="btn btn-ghost btn-sm">Download Animated Logo (.svg)</a>
               <a href="/api/assets/logo.html" download="kickblerp-logo-obs.html" class="btn btn-ghost btn-sm">Download OBS Logo Widget (.html)</a>
             </div>
+
+            <section class="obs-version-section" aria-labelledby="obsVersionHeading">
+              <div class="obs-version-head">
+                <h3 id="obsVersionHeading">OBS Version Status</h3>
+                <strong id="obsVersionValue" class="obs-version-badge disconnected" role="status">Checking…</strong>
+              </div>
+              <p id="obsVersionDetails" class="muted"></p>
+              <div id="obsPairedVersionPanel" class="hidden">
+                <h4>Paired streamers</h4>
+                <div id="obsPairedVersionRows"></div>
+              </div>
+            </section>
 
             <h3 style="margin-top:20px;">2. Shareable Viewer Soundboard</h3>
             <p class="muted">Share this public page so viewers can browse rewards and preview shared sounds.</p>

@@ -306,6 +306,44 @@ function updateConnectionLogo(isConnected, detail = null) {
   }
 }
 
+function obsVersionLabel(version) {
+  if(version?.status==='current')return 'Up to date';
+  if(version?.status==='pending')return 'Update pending';
+  return 'OBS disconnected';
+}
+function obsVersionDetail(v) {
+  if(!v?.connected)return 'No live OBS source connected.';
+  const parts=[v.current+' / '+v.connected+' up to date'];
+  if(v.outdated)parts.push(v.outdated+' older build');
+  if(v.unknown)parts.push(v.unknown+' version not reported');
+  return parts.join(' · ');
+}
+function renderObsVersion(data) {
+  const v=data.streamer?.obs_version;
+  const value=$('obsVersionValue');
+  const status=v?.status==='current'?'current':v?.status==='pending'?'pending':'disconnected';
+  if(value){
+    value.className='obs-version-badge '+status;
+    value.textContent=obsVersionLabel(v);
+    $('obsVersionDetails').textContent=obsVersionDetail(v)+(v?.latest?' · Latest '+v.latest.slice(0,8):'')+
+      (v?.unknown?' — Older sources may need one OBS restart.':'');
+  }
+  const panel=$('obsPairedVersionPanel'), rows=$('obsPairedVersionRows');
+  if(!panel||!rows)return;
+  const paired=data.isOwner&&Array.isArray(data.pairedObs)?data.pairedObs:[];
+  panel.classList.toggle('hidden',!paired.length);
+  rows.replaceChildren();
+  for(const row of paired){
+    const item=document.createElement('div');item.className='obs-version-row';
+    const name=document.createElement('div');name.className='obs-version-channel';
+    name.textContent='PC '+row.slot+' · '+row.username;
+    const count=document.createElement('span');count.className='obs-version-count';count.textContent=obsVersionDetail(row.version);name.append(count);
+    const badge=document.createElement('strong');
+    badge.className='obs-version-badge '+(row.version?.status==='current'?'current':row.version?.status==='pending'?'pending':'disconnected');
+    badge.textContent=obsVersionLabel(row.version);item.append(name,badge);rows.append(item);
+  }
+}
+
 async function loadBootstrap() {
   let data;
   try {
@@ -358,15 +396,18 @@ async function loadBootstrap() {
 
   // Header & Sidebar status
   const pill = $('obsStatusPill');
-  pill.classList.toggle('online', st.overlay_clients > 0);
-  pill.classList.toggle('offline', st.overlay_clients === 0);
-  $('obsStatusText').textContent = `OBS Overlay: ${st.overlay_clients} connected`;
+  const version=st.obs_version;
+  pill.classList.toggle('online', version?.status==='current');
+  pill.classList.toggle('pending', version?.status==='pending');
+  pill.classList.toggle('offline', !obsConnected);
+  $('obsStatusText').textContent = 'OBS: '+obsVersionLabel(version);
+  renderObsVersion(data);
 
   const sysObs = $('sysObsVal');
   const sysKick = $('sysKickVal');
   if (sysObs) {
-    sysObs.textContent = st.overlay_clients > 0 ? `${st.overlay_clients} Connected` : 'Waiting';
-    sysObs.className = st.overlay_clients > 0 ? 'sys-ok' : 'sys-bad';
+    sysObs.textContent = version?.status==='current'?'Up to date':version?.status==='pending'?'Update pending':'Disconnected';
+    sysObs.className = version?.status==='current'?'sys-ok':version?.status==='pending'?'sys-warn':'sys-bad';
   }
   if (sysKick) {
     sysKick.textContent = st.kick_connected ? 'Connected' : 'Disconnected';

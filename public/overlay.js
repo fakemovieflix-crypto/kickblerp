@@ -892,7 +892,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
   }
 
-  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1&queueack=1'}`;
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1&queueack=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
   if (NGROK_HEADERS) {
     connectFetchStream(streamUrl);
   } else {

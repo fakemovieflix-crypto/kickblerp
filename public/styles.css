@@ -1328,3 +1328,22 @@ dialog.modal::backdrop {
 }
 .url-eye[aria-pressed="false"] .eye-slash { display: none; }
 @media (max-width: 540px) { .url-field { flex-basis: 100%; } }
+
+/* Version status uses the existing connection state and dashboard refresh. */
+.status-pill.pending{border-color:#eab30872;color:#fde68a}
+.status-pill.pending .dot{background:#facc15;box-shadow:0 0 10px #facc1580}
+.status-pill.offline{border-color:#f8717140;color:#fca5a5}
+.status-pill.offline .dot{background:#f87171;box-shadow:none}
+.obs-version-section{margin:18px 0;padding:14px 16px;border:1px solid var(--border-light);border-radius:12px;background:var(--surface-recessed)}
+.obs-version-head,.obs-version-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.obs-version-head h3{margin:0}
+.obs-version-section p{margin:8px 0 0;line-height:1.5}
+.obs-version-section h4{font-size:13px;margin:16px 0 6px;color:var(--muted)}
+.obs-version-row{padding:9px 0;border-top:1px solid var(--border-light)}
+.obs-version-channel{min-width:0;overflow-wrap:anywhere;font-size:13px;font-weight:700}
+.obs-version-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;border:1px solid currentColor;font-size:11px;font-weight:800;white-space:nowrap}
+.obs-version-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.obs-version-badge.current,.sys-ok{color:#4ade80}
+.obs-version-badge.pending,.sys-warn{color:#facc15}
+.obs-version-badge.disconnected{color:#fca5a5}
+.obs-version-count{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:3px}
