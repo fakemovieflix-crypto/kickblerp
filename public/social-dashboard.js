@@ -48,17 +48,27 @@
    stopPreviewList();
    list.forEach((id,i)=>previewTimers.push(setTimeout(()=>watch(id),i*(window.KBSocial.duration+400))));
  }
+ function setSize(value){
+   $('socialSize').value=value;
+   $('socialSizeValue').textContent=value+'%';
+   $('socialSize').setAttribute('aria-valuetext',value+'%');
+   preview.resize(value);
+ }
+ $('socialSize').addEventListener('input',()=>{
+   setSize(Number($('socialSize').value));
+   if(!$('socialHint').hidden)watch(selected()[0]||'kick');
+ });
  function watch(id){
    const c=card(id);c.name=c.name||state.me?.streamer?.username||'Your name';
    clearTimeout(hintTimer);$('socialHint').hidden=true;
-   preview.show(id,c,'bottom-center');
+   preview.show(id,c,'bottom-center',Number($('socialSize').value));
    hintTimer=setTimeout(()=>$('socialHint').hidden=false,window.KBSocial.duration+50);
  }
  async function send(action,platform){
    if(!ready||lock||processing)return;
    if(action!=='save'&&dirty)return status('Save your changes before playing on OBS.',true);
    if(action==='play'&&!card(platform).name)return status('Add and save a name first.',true);
-   const config={minutes:Number($('socialMinutes').value),auto:$('socialAuto').checked,mode:$('socialMode').value,position:$('socialPosition').value,cards:Object.fromEntries(ids.map(id=>[id,card(id)]))};
+   const config={size:Number($('socialSize').value),minutes:Number($('socialMinutes').value),auto:$('socialAuto').checked,mode:$('socialMode').value,position:$('socialPosition').value,cards:Object.fromEntries(ids.map(id=>[id,card(id)]))};
    if(action==='save'&&!selected().length){config.auto=false;$('socialAuto').checked=false}
    if(config.auto&&(!Number.isInteger(config.minutes)||config.minutes<1||config.minutes>1440))return status('Choose a whole number of minutes from 1 to 1440.',true);
    if(!config.auto&&(!Number.isInteger(config.minutes)||config.minutes<1||config.minutes>1440))config.minutes=10;
@@ -112,7 +122,7 @@
      const r=await api('/api/social-cards');
      if(t!==session)return;
      if(String(r.streamerId)!==st)throw Error('Channel changed. Reload the dashboard.');
-     const c=r.config;
+     const c=r.config;setSize(c.size??100);
      for(const id of ids){
        const item=c.cards[id],ui=controls[id];
        names[id].value=item.name;pictures[id]=item.photo;
@@ -129,7 +139,7 @@
    $('socialShortcut').style.display=state.me?.clipSlot?'flex':'none';
    $('socialNav').style.display=state.me?.clipSlot?'':'none';
    if(current!==String(state.me?.streamer?.id)||!state.me?.clipSlot){
-    session++;current='';ready=false;stopPreviewList();
+    session++;current='';ready=false;stopPreviewList();setSize(100);
     $('socialPC').textContent='';$('socialAuto').checked=false;$('socialMinutes').value=10;$('socialPosition').value='bottom-center';$('socialMode').value='all';
     for(const id of ids){controls[id].enabled.checked=true;controls[id].accent.value=platforms[id][1];controls[id].surface.value='brand'}
     for(const id of ids){names[id].value='';pictures[id]='';redraw[id]()}

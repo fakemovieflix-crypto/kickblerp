@@ -9,7 +9,7 @@
  const style=document.createElement('style');
  style.textContent=`
  .kb-stage{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:100;container-type:inline-size}
- .kb-dock{position:absolute;display:flex;justify-content:center;align-items:center;left:0;right:0;bottom:11%;padding-inline:4%;font:700 min(1.1vw,2vh)/1.1 "Segoe UI",Arial,sans-serif;font-size:1.045cqw;color:white}
+ .kb-dock{position:absolute;display:flex;justify-content:center;align-items:center;left:0;right:0;bottom:11%;padding-inline:4%;font:700 min(1.1vw,2vh)/1.1 "Segoe UI",Arial,sans-serif;font-size:calc(1.045cqw * var(--kb-scale,1));color:white}
  .kb-dock[data-pos^="top"]{top:11%;bottom:auto}
  .kb-dock[data-pos$="left"]{justify-content:flex-start}
  .kb-dock[data-pos$="right"]{justify-content:flex-end}
@@ -62,14 +62,19 @@
  .kb-dock[data-surface="plum"] .kb-pill{background:linear-gradient(125deg,#412642,#1f1227)}
  .kb-tinted .kb-title svg,.kb-tinted .kb-end,.kb-tinted .kb-copy small{color:var(--highlight)}
  .kb-tinted .kb-emblem,.kb-tinted .kb-medal{--tone:var(--brand)}
- .kb-preview .kb-dock{top:0;bottom:0;justify-content:center;font-size:2.42cqw}
+ .kb-preview .kb-dock{top:0;bottom:0;justify-content:center;font-size:calc(2.42cqw * var(--kb-scale,1))}
  `;
  document.head.append(style);
  function player(host){
   const stage=document.createElement('div');stage.className='kb-stage';host.append(stage);
   let token=0, timers=[],observer;
   function stop(){token++;observer?.disconnect();observer=null;timers.forEach(clearTimeout);timers=[];stage.replaceChildren()}
-  function show(id,item,pos){
+  function resize(size){
+   const percent=Number.isInteger(size)&&size>=30&&size<=100?size:100;
+   stage.style.setProperty('--kb-scale',String(percent/100));
+  }
+  function show(id,item,pos,size=100){
+   resize(size);
    stop();if(!ids.includes(id)||!item?.name)return;
    const [brand,tone,on,act,done,path]=platforms[id];
    const svg='<svg viewBox="0 0 24 24" fill="currentColor">'+path+'</svg>';
@@ -125,7 +130,8 @@
    const move=(el,...pts)=>track(el,'transform',pts);
    const fade=(el,...pts)=>track(el,'opacity',pts);
    const closed='inset(0 13.2em round 4em)',open='inset(0 0em round 4em)';
-   move(q('.kb-unit'),[0,'translateY(22em)','cubic-bezier(.12,.75,.23,1)'],[520,'translateY(-.35em)'],[790,'translateY(0)'],[10020,'translateY(0)','ease-in'],[10500,'translateY(23em)']);
+   const outside=pos?.startsWith('top')?'translateY(-24cqw)':'translateY(24cqw)';
+   move(q('.kb-unit'),[0,outside,'cubic-bezier(.12,.75,.23,1)'],[520,'translateY(-.35em)'],[790,'translateY(0)'],[10020,'translateY(0)','ease-in'],[10500,outside]);
    track(q('.kb-pill'),'clipPath',[[0,closed],[920,closed,'cubic-bezier(.54,.02,.16,1)'],[2180,open],[9420,open],[10050,closed]]);
    const emblem=q('.kb-emblem');
    move(emblem,[0,'none'],[920,'translateX(0)'],[1500,'translateX(-12.7em)'],[1600,'translateX(0)']);
@@ -154,7 +160,7 @@
    fade(end,[0,1],[9640,1],[9900,0]);
    timers.push(setTimeout(stop,10600));
   }
-  return {show,stop};
+  return {show,stop,resize};
  }
  window.KBSocial={platforms,ids,player,duration:10600};
 })();

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=url-eye-1" />
-<link rel="stylesheet" href="/social.css?v=5">
+<link rel="stylesheet" href="/social.css?v=6">
 </head>
 <body>
   <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
@@ -193,6 +193,10 @@
               <div class="panel-card">
                 <div class="socialHero"><h3>Animation preview</h3><span>LOCAL ONLY</span></div>
                 <div class="kb-preview" id="socialPreview"><div id="socialHint">Choose Preview to watch a card</div></div>
+                <div class="socialSizeRow"><label for="socialSize">Overlay size</label><output id="socialSizeValue" for="socialSize">100%</output></div>
+                <input type="range" min="30" max="100" step="1" value="100" id="socialSize" aria-describedby="socialSizeHelp">
+                <div class="socialSizeRow"><small>30%</small><small>100%</small></div>
+                <p class="muted" id="socialSizeHelp">Scales all four social overlays for this channel. Save settings to apply the size in OBS.</p>
                 <p class="muted">Uses your existing OBS Browser Source. Refresh it once after this update. For a local HTML source, download a fresh copy.</p>
               </div>
               <div class="panel-card" style="margin-top:16px">
@@ -712,8 +716,8 @@
     </form>
   </dialog>
 
-  <script src="/social.js?v=5"></script>
+  <script src="/social.js?v=6"></script>
   <script src="/app.js?v=social-5"></script>
-  <script src="/social-dashboard.js?v=4"></script>
+  <script src="/social-dashboard.js?v=6"></script>
 </body>
 </html>

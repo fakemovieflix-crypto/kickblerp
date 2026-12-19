@@ -49,3 +49,8 @@
 
 #socialProfiles article:nth-child(4) .socialImage{background:linear-gradient(135deg,#7638bf,#d62976 58%,#ff923d)}
 #socialProfiles article:nth-child(4) .socialImage svg{color:white}
+
+.socialSizeRow{display:flex;justify-content:space-between;align-items:center;color:#a8b6c9}
+#socialStudio .socialSizeRow label{margin:0;color:#e4edf8}
+#socialSizeValue{color:#94fc71;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+#socialStudio #socialSize{accent-color:#53fc18;height:26px;margin:4px 0;padding:0;background:transparent;cursor:pointer;border:0;appearance:auto}

@@ -2,6 +2,8 @@ const ids=['kick','youtube','discord','instagram'];
 const positions=['bottom-left','bottom-center','bottom-right','top-left','top-center','top-right'];
 function fail(error){throw Object.assign(new Error(error),{status:400})}
 export function normalizeSocial(input){
+ const size=input?.size===undefined?100:input.size;
+ if(!Number.isInteger(size)||size<30||size>100)fail('Choose an overlay size from 30% to 100%.');
  const minutes=input?.minutes,position=input?.position;
  if(!Number.isInteger(minutes)||minutes<1||minutes>1440)fail('Choose a whole number of minutes from 1 to 1440.');
  if(!positions.includes(position)||!['rotate','all',...ids].includes(input.mode))fail('Select a valid position and playback mode.');
@@ -23,7 +25,7 @@ export function normalizeSocial(input){
  }
  const auto=input.auto===true;
  if(auto&&!ids.some(id=>cards[id].enabled&&cards[id].name&&(!ids.includes(input.mode)||id===input.mode)))fail('Enable a platform and add its name for automatic playback.');
- return {minutes,position,auto,mode:input.mode,cards};
+ return {minutes,position,size,auto,mode:input.mode,cards};
 }
 export function socialService(db,hub){
  const key=id=>'social-cards:v1:'+id;
@@ -47,6 +49,7 @@ export function socialService(db,hub){
    if(!body.config?.cards?.instagram&&(await get(id)).cards.instagram.name)
     fail('Refresh the dashboard before saving to keep your Instagram profile.');
    const config=normalizeSocial(body.config);
+   if(body.config.size===undefined)config.size=(await get(id)).size;
    await db.setSetting(key(id),JSON.stringify(config));
    hub.social(id,{config:forOverlay(config)});
    return {ok:true};
@@ -60,7 +63,7 @@ export function socialService(db,hub){
   const config=await get(id);
   if(!config.cards[body.platform].enabled)fail('Enable this platform before playing it.');
   if(!config.cards[body.platform].name)fail('Save a display name first.');
-  return {sent:hub.social(id,{play:body.platform,card:config.cards[body.platform],position:config.position})};
+  return {sent:hub.social(id,{play:body.platform,card:config.cards[body.platform],position:config.position,size:config.size})};
  }
  return {get,manage,overlay:async id=>forOverlay(await get(id))};
 }

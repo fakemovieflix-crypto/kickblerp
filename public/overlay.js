@@ -680,7 +680,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     const gap=window.KBSocial.duration+400;
     busyUntil=Date.now()+gap*list.length;
     list.forEach((id,i)=>series.push(setTimeout(()=>{
-      if(manual||(!paused&&!document.hidden))socials.show(id,cfg.cards[id],cfg.position);
+      if(manual||(!paused&&!document.hidden))socials.show(id,cfg.cards[id],cfg.position,cfg.size);
     },i*gap)));
   }
   function socialEvent(data){
@@ -688,7 +688,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     if(data.sequence)return playCards(data.sequence,activeCards(data.sequence),true);
     if(data.play){
       cancelSeries();busyUntil=Date.now()+window.KBSocial.duration+400;
-      socials.show(data.play,data.card,data.position);
+      socials.show(data.play,data.card,data.position,data.size);
       return;
     }
     const cfg=data.config;
