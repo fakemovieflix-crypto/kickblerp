@@ -27,7 +27,7 @@
    const c=card(id);c.name=c.name||state.me?.streamer?.username||'Your name';
    clearTimeout(hintTimer);$('socialHint').hidden=true;
    preview.show(id,c,'bottom-center');
-   hintTimer=setTimeout(()=>$('socialHint').hidden=false,6850);
+   hintTimer=setTimeout(()=>$('socialHint').hidden=false,window.KBSocial.duration+50);
  }
  async function send(action,platform){
    if(!ready||lock||processing)return;

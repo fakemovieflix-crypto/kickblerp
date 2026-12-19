@@ -693,7 +693,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       cancelSeries();
       next.forEach((id,i)=>series.push(setTimeout(()=>{
         if(!paused&&!document.hidden)socials.show(id,cfg.cards[id],cfg.position);
-      },i*7200)));
+      },i*(window.KBSocial.duration+400))));
     },cfg.minutes*60000);
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelSeries()});

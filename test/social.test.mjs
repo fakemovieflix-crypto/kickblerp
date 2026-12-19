@@ -31,7 +31,7 @@ test('OBS manual trigger, rotation, 15-minute sequence, pause and disable',()=>{
  const events={},shown=[],delays=[];
  const el={style:{setProperty(){}},appendChild(){},addEventListener(){},classList:{add(){}}};
  let tick,ms;
- const window={location:{pathname:'/overlay/key',search:''},addEventListener(){},KBSocial:{ids:['kick','youtube','discord'],player:()=>({show:id=>shown.push(id),stop(){}})}};
+ const window={location:{pathname:'/overlay/key',search:''},addEventListener(){},KBSocial:{duration:10600,ids:['kick','youtube','discord'],player:()=>({show:id=>shown.push(id),stop(){}})}};
  const document={body:el,getElementById:()=>el,createDocumentFragment:()=>el,createElement:()=>el,addEventListener(){}};
  vm.runInNewContext(source,{window,document,URLSearchParams,console,
   setInterval:(fn,n)=>{tick=fn;ms=n;return 1},clearInterval:()=>{tick=null},
@@ -41,6 +41,6 @@ test('OBS manual trigger, rotation, 15-minute sequence, pause and disable',()=>{
  assert.deepEqual(shown,['kick','discord','kick']);
  events.social({play:'youtube',card:{name:'YT'}});assert.equal(shown.at(-1),'youtube');
  events.social({config:normalizeSocial({...config,minutes:15,mode:'all'})});assert.equal(ms,900000);tick();
- assert.deepEqual(delays.slice(-2),[0,7200]);events.control({action:'pause'});tick();assert.equal(shown.length,6);
+ assert.deepEqual(delays.slice(-2),[0,11000]);events.control({action:'pause'});tick();assert.equal(shown.length,6);
  events.social({config:normalizeSocial({...config,auto:false})});assert.equal(tick,null);
 });
