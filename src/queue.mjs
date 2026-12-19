@@ -9,7 +9,7 @@ import {
   rejectKickRedemption,
 } from './kick-api.mjs';
 
-export function createAlertHub(db, getKickConfig) {
+export function createAlertHub(db, getKickConfig, overlayVersion) {
   // Map<streamerId, Set<http.ServerResponse>>
   const overlayClients = new Map();
   // Map<key, lastTriggeredMs>
@@ -462,7 +462,7 @@ export function createAlertHub(db, getKickConfig) {
       }
       addSseClient(overlayClients, streamerId, res, meta);
       const st = getState(streamerId);
-      res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused, queueToken: meta.queueToken })}\n\n`);
+      res.write(`event: hello\ndata: ${JSON.stringify({ paused: st.paused, queueToken: meta.queueToken, overlayVersion })}\n\n`);
     },
     acknowledgeReward(streamerId, token, id) {
       for (const res of overlayClients.get(streamerId) || []) {

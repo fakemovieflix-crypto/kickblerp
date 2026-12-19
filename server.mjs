@@ -16,6 +16,7 @@ import { parseMultipart } from './src/multipart.mjs';
 import { createClaimPause, claimStatus, inspectClaims, kickClaimError } from './src/claim-pause.mjs';
 import { createHappyHour, hourStatus } from './src/happy-hour.mjs';
 import { createAlertHub } from './src/queue.mjs';
+import { buildOverlayVersion } from './src/overlay-version.mjs';
 import {rewardSize,validRewardSize} from './src/reward-size.mjs';
 import { createR2Client } from './src/r2.mjs';
 import { keyedDigest, randomToken, tokenVault } from './src/auth-crypto.mjs';
@@ -124,6 +125,7 @@ export async function createApp({
   kickOAuth = { exchangeKickCode, fetchKickUserAndChannel, revokeKickToken, subscribeKickEvents },
   gifFetcher = null,
 } = {}) {
+  const overlayBuild = buildOverlayVersion(publicDir);
   const audioDir = path.join(dataDir, 'builtin-audio');
   const uploadsDir = path.join(dataDir, 'uploads');
   const production = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
@@ -283,7 +285,7 @@ export async function createApp({
     return { configured: true, provider: cfg.provider, envLocked: cfg.envLocked, items };
   }
 
-  const hub = createAlertHub(db, () => getKickConfig(null));
+  const hub = createAlertHub(db, () => getKickConfig(null), overlayBuild.version);
   const social = socialService(db,hub);
   const engagement=engagementService(db,hub);
   const hijack=createHijack(db,hub);
@@ -569,8 +571,11 @@ export async function createApp({
       baseUrl: String(baseUrl || '').replace(/\/+$/, ''),
       overlayKey: String(overlayKey || ''),
       ngrokHeaders: { 'ngrok-skip-browser-warning': 'true' },
+      // New local files can switch to the hosted overlay after a version change.
+      autoUpdateUrl: production && configuredBase?.protocol === 'https:'
+        ? new URL('/overlay/' + encodeURIComponent(overlayKey), configuredBase).href : '',
     }).replace(/</g, '\\u003c');
-    const html = fs.readFileSync(path.join(publicDir, 'overlay.html'), 'utf8');
+    const html = overlayBuild.template;
     const js = ['social.js','overlay.js'].map(name=>fs.readFileSync(path.join(publicDir,name),'utf8')).join('\n').replace(/<\/script>/gi, '<\\/script>');
     const inlineScripts = `<script>window.__KB_OBS_CONFIG = ${safeConfig};</script>\n  <script>\n${js}\n  </script>`;
     return html.replace('<script src="/social.js"></script>', '').replace('<script src="/overlay.js"></script>', () => inlineScripts);
@@ -1119,7 +1124,8 @@ export async function createApp({
 
       // OBS Overlay & Public Viewer Soundboard pages
       if (method === 'GET' && pathname.startsWith('/overlay/')) {
-        return serveFile(req, res, path.join(publicDir, 'overlay.html'), 'no-store');
+        res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Length':Buffer.byteLength(overlayBuild.html)});
+        return res.end(overlayBuild.html);
       }
       if (method === 'GET' && pathname.startsWith('/u/')) {
         res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data:; media-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");

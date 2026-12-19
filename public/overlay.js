@@ -8,6 +8,8 @@
   const isPreview = searchParams.get('preview') === '1';
   const isMutedPreview = isPreview && searchParams.get('sound') !== '1';
   const posOverride = searchParams.get('pos') || '';
+  const overlayBuild = document.documentElement?.getAttribute?.('data-kb-overlay-build') || '';
+  const validBuild = v => typeof v === 'string' && /^[a-f0-9]{20}$/.test(v);
   const safeSize=v=>Number.isInteger(v)&&v>=30&&v<=100?v:100;
   let previewRewardSizes=null;
 
@@ -774,9 +776,59 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     },cfg.minutes*60000);
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden){stopEngagement();cancelSeries()}});
+  // The existing SSE hello advertises the build. No separate version polling.
+  let targetBuild='', updateTimer=null, idleSince=0, lastReloadAt=0;
+  const updateStorageKey='kb-overlay-last-update';
+  try {lastReloadAt=Number(window.sessionStorage?.getItem(updateStorageKey))||0;}catch{}
+  function hasOverlayWork() {
+    const hijacked=document.getElementById('kb-hijack')?.hidden===false;
+    return isPlaying || queue.length>0 || activeVoices.length>0 ||
+      [cardS,cardG,fsBox].some(el=>el?.classList.contains('rd-show')) ||
+      engagementRunning || engagementQueue.length>0 || Boolean(pendingPromo) ||
+      busyUntil>Date.now() || hijacked;
+  }
+  function checkOverlayUpdate() {
+    updateTimer=null;
+    if(!targetBuild)return;
+    const now=Date.now();
+    if(hasOverlayWork()){idleSince=0;updateTimer=setTimeout(checkOverlayUpdate,500);return;}
+    if(!idleSince)idleSince=now;
+    // A quiet window avoids cutting off a newly-arrived alert, and storage prevents reload loops.
+    const wait=Math.max(750-(now-idleSince),15000-(now-lastReloadAt),0);
+    if(wait>0){updateTimer=setTimeout(checkOverlayUpdate,wait);return;}
+    try {
+      const next=localCfg ? new URL(localCfg.autoUpdateUrl) : new URL(window.location.href);
+      if(!['http:','https:'].includes(next.protocol))return;
+      if(localCfg){
+        if(next.origin!==new URL(BASE_URL).origin || next.pathname!=='/overlay/'+encodeURIComponent(overlayKey))return;
+        // Keep source positioning/options when moving the downloaded file to its hosted equivalent.
+        for(const [key,value] of searchParams)next.searchParams.set(key,value);
+        next.hash=window.location.hash;
+      }
+      next.searchParams.set('kbv',targetBuild);
+      lastReloadAt=now;
+      try{window.sessionStorage?.setItem(updateStorageKey,String(now));}catch{}
+      window.location.replace(next.href);
+    }catch{}
+  }
+  function noticeOverlayVersion(version) {
+    if(isPreview || !validBuild(overlayBuild) || !validBuild(version) ||
+      (localCfg&&!localCfg.autoUpdateUrl))return;
+    if(version===overlayBuild){
+      targetBuild='';idleSince=0;
+      if(updateTimer!==null)clearTimeout(updateTimer);
+      updateTimer=null;return;
+    }
+    if(targetBuild===version && updateTimer!==null)return;
+    targetBuild=version;idleSince=0;
+    if(updateTimer!==null)clearTimeout(updateTimer);
+    updateTimer=setTimeout(checkOverlayUpdate,0);
+  }
+
   function onSseEvent(eventName, rawData) {
     let data = {};
     try { data = JSON.parse(rawData || '{}'); } catch { return; }
+    if (eventName!=='hello' && targetBuild) idleSince=0;
     if (eventName === 'hijack') {
       const display=document.getElementById('kb-hijack');
       if(display&&!isPreview&&typeof data.active==='boolean')display.hidden=!data.active;
@@ -786,6 +838,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     if (eventName === 'hello') {
       queueToken = data.queueToken || '';
       paused = Boolean(data.paused);
+      noticeOverlayVersion(data.overlayVersion);
     } else if (eventName === 'alert') {
       data._queueToken = queueToken;
       handleAlert(data);
