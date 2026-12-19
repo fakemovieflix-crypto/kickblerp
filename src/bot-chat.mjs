@@ -42,7 +42,7 @@ export function createBotChatGuard(now=Date.now){
   prune();
   const id=payload?.message_id;
   if(sent.has(key(s,id)))return true;
-  if(payload?.sender?.is_bot===true)return true;
+  if(payload?.sender?.is_bot===true||/^kickblerprfx$/i.test(String(payload?.sender?.username||'')))return true;
   const content=messageText(payload?.content);
   // The webhook can arrive before the send response identifies the message.
   for(const p of pending){
@@ -56,9 +56,10 @@ export function createBotChatGuard(now=Date.now){
  return {send,isOwn};
 }
 
-const bot='(?:@?kickblerp(?: bot)?|@?bot)';
-const taunt='(?:shut up|stupid|dumb|useless|trash|idiot|noob|sucks|fuck you|asshole|fucking useless|bakwa[as]+s|bakwas|bekaar|bekar|pagal|chup(?: kar)?|chutiya|chutiy[a-z]*|bhosdike|bhosdi[kw]ale|madarchod|behenchod|gandu|गां[डड़]ू|चूतिया|पागल|बकवास|बेकार|चुप)';
-const addressed=new RegExp('^(?:'+bot+'[\\s,:.!-]+(?:(?:you(?: are|\\x27re)?|tu|tum|is)\\s+)?'+taunt+'|'+taunt+'\\s+'+bot+')(?=$|[\\s.!?,:])','i');
+// Require an explicit tag so unrelated viewer conversation never triggers banter.
+const bot='@kickblerp(?:rfx)?';
+const taunt='(?:shut up|get lost|go away|leave me alone|fuck off|stupid|dumb|useless|trash|idiot|noob|sucks|fuck you|asshole|fucking useless|bakwa[as]+s|bakwas|bekaar|bekar|pagal|chup(?: kar)?|chal(?:a)? ja|chal nikal|nikal(?: ja)?|bhaag(?: ja)?|hatt(?: ja)?|hat ja|dafa ho|chutiya|chutiy[a-z]*|bhosdike|bhosdi[kw]ale|madarchod|behenchod|gandu|गां[डड़]ू|चूतिया|पागल|बकवास|बेकार|चुप)';
+const addressed=new RegExp('^(?:(?:hey[\\s,:]+)?'+bot+'[\\s,:.!-]+(?:(?:you(?: are|\\x27re)?|tu|tum|is|saale|bhai)\\s+)?'+taunt+'|'+taunt+'\\s+'+bot+')(?=$|[\\s.!?,:])','i');
 export function isBotTaunt(content){
  const text=messageText(content).normalize('NFKC').replace(/\s+/g,' ');
  return text.length<=500&&addressed.test(text);
@@ -81,7 +82,7 @@ const englishLines=[
 ];
 export function comebackLanguage(content){
  const text=messageText(content).normalize('NFKC').toLowerCase();
- return /[\u0900-\u097f]/u.test(text)||/\b(?:tu|tum|tera|teri|tere|bhai|yaar|hai|hain|kar|karo|kya|kyu|kyun|mat|mein|mera|bakwa[as]+s|bakwas|bekaar|bekar|pagal|chup|chutiy[a-z]*|bhosdike|bhosdi[kw]ale|madarchod|behenchod|gandu)\b/i.test(text)?'hinglish':'english';
+ return /[\u0900-\u097f]/u.test(text)||/\b(?:tu|tum|tera|teri|tere|bhai|chala|chal|ja|nikal|bhaag|yha|yaha|yahaan|yahan|saale|dafa|hatt|yaar|hai|hain|kar|karo|kya|kyu|kyun|mat|mein|mera|bakwa[as]+s|bakwas|bekaar|bekar|pagal|chup|chutiy[a-z]*|bhosdike|bhosdi[kw]ale|madarchod|behenchod|gandu)\b/i.test(text)?'hinglish':'english';
 }
 export function createBotComebacks(now=Date.now){
  const channels=new Map(), viewers=new Map(), cap=256;
