@@ -37,6 +37,7 @@ test('OBS manual trigger, rotation, 15-minute sequence, pause and disable',()=>{
   Date:{now:()=>now},setInterval:(fn,n)=>{tick=()=>{now+=n;fn()};ms=n;return 1},clearInterval:()=>{tick=null},
   setTimeout:(fn,n)=>{delays.push(n);fn()},clearTimeout(){},
   EventSource:class {constructor(url){assert.match(url,/social=1/)}addEventListener(n,cb){events[n]=x=>cb({data:JSON.stringify(x)})}}});
+ events.hijack({active:true});assert.equal(el.hidden,false);events.hijack({active:false});assert.equal(el.hidden,true);
  events.social({config:normalizeSocial(config)});assert.equal(ms,600000);tick();tick();tick();
  assert.deepEqual(shown,['kick','discord','kick']);
  events.social({play:'youtube',card:{name:'YT'},size:42});assert.equal(sizes.at(-1),42);assert.equal(shown.at(-1),'youtube');

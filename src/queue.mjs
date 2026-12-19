@@ -376,6 +376,16 @@ export function createAlertHub(db, getKickConfig) {
   }
 
   return {
+    hijack(streamerId,active){
+      let sent=0;
+      const frame='event: hijack\ndata: '+JSON.stringify({active})+'\n\n';
+      for(const res of overlayClients.get(streamerId)||[]){
+        if(!res._kbMeta?.hijack||res._kbMeta.isPreview||res.destroyed)continue;
+        try{res.write(frame);sent++;}catch{}
+      }
+      return sent;
+    },
+    getHijackClientCount: id=>[...(overlayClients.get(id)||[])].filter(res=>res._kbMeta?.hijack&&!res._kbMeta.isPreview&&!res.destroyed).length,
     social(streamerId,data){
       let sent=0;
       const frame='event: social\ndata: '+JSON.stringify(data)+'\n\n';

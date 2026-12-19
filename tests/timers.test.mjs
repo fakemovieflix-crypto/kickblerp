@@ -41,7 +41,7 @@ test('authenticated timer APIs persist channel settings and report live OBS conn
  const c={auto:true,minutes:1,mode:'all',position:'bottom-center',cards:{kick:{name:'Test'}}};
  const social=await request('/api/social-cards',{streamerId:id,action:'save',config:c},session);
  assert.equal(social.status,200);assert.equal((await social.json()).timer.state,'disconnected');
- const stream=await fetch(base+'/api/overlay/'+me.streamer.overlay_key+'/events?social=1&engagement=1',{signal:abort.signal});
+ const stream=await fetch(base+'/api/overlay/'+me.streamer.overlay_key+'/events?social=1&engagement=1&hijack=1',{signal:abort.signal});
  const reader=stream.body.getReader();let buffer='';
  while(!buffer.includes('event: social')){const {value,done}=await reader.read();assert.equal(done,false);buffer+=new TextDecoder().decode(value)}
  assert.match(buffer,/"auto":false/);
@@ -59,5 +59,16 @@ test('authenticated timer APIs persist channel settings and report live OBS conn
  assert.equal(tested.status,200);assert.equal((await tested.json()).sent,1);
  while(!buffer.includes('"engagement"')){const {value,done}=await reader.read();assert.equal(done,false);buffer+=new TextDecoder().decode(value)}
  assert.match(buffer,/"giftName":"Whale"/);assert.match(buffer,/"size":65/);
+ assert.match(buffer,/event: hijack\ndata: {"active":false}/);
+ const mode=await (await request('/api/stream-hijack',undefined,session)).json();
+ assert.equal(mode.active,false);assert.equal(mode.sources,1);
+ assert.equal((await request('/api/stream-hijack',{streamerId:'wrong',active:true},session)).status,400);
+ assert.equal((await request('/api/stream-hijack',{streamerId:id,active:'true'},session)).status,400);
+ assert.ok([401,403].includes((await request('/api/stream-hijack',{streamerId:id,active:true})).status));
+ const on=await (await request('/api/stream-hijack',{streamerId:id,active:true},session)).json();
+ assert.equal(on.active,true);assert.equal(on.sources,1);
+ while(!buffer.includes('event: hijack\ndata: {"active":true}')){const {value,done}=await reader.read();assert.equal(done,false);buffer+=new TextDecoder().decode(value)}
+ const off=await (await request('/api/stream-hijack',{streamerId:id,active:false},session)).json();
+ assert.equal(off.active,false);assert.equal(off.sources,1);
  abort.abort();
 });

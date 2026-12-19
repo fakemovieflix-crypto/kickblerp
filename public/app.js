@@ -327,6 +327,7 @@ async function loadBootstrap() {
   window.socialChannel?.();
   window.botChannel?.();
   window.engagementChannel?.();
+  window.hijackChannel?.();
   const st = data.streamer;
 
   const isOwner = Boolean(data.isOwner);

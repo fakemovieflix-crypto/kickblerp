@@ -5,6 +5,7 @@ import { isIP } from 'node:net';
 import crypto from 'node:crypto';
 import {socialService} from './src/social.mjs';
 import {engagementService,engagementTypes} from './src/engagement.mjs';
+import {createHijack} from './src/hijack.mjs';
 import {createBotTimers} from './src/bot-timers.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -284,6 +285,7 @@ export async function createApp({
   const hub = createAlertHub(db, () => getKickConfig(null));
   const social = socialService(db,hub);
   const engagement=engagementService(db,hub);
+  const hijack=createHijack(db,hub);
   const botTimers = createBotTimers(db, async (s,message) => {
     const token=await getValidStreamerToken(db,s,await getKickConfig(null));
     if(!hasChatWrite(s)&&await checkChatPermission(token).catch(()=>false)!==true)throw Error('Reconnect Kick with chat permission');
@@ -1764,6 +1766,17 @@ export async function createApp({
         });
       }
 
+      if(pathname==='/api/stream-hijack'&&['GET','POST'].includes(method)){
+        if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
+        const s=await getCurrentStreamer(req,reqUser);
+        if(!s||String(s.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
+        res.setHeader('Cache-Control','no-store');
+        if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await hijack.get(s.id)});
+        const body=await readJsonBody(req,2048);
+        if(String(body?.streamerId)!==String(s.id)||typeof body.active!=='boolean')return sendError(res,400,'Choose a valid mode for your channel.');
+        return sendJson(res,200,{streamerId:s.id,...await hijack.set(s.id,body.active)});
+      }
+
       if(pathname==='/api/engagement-alerts'&&['GET','POST'].includes(method)){
         if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
         const s=await getCurrentStreamer(req,reqUser);
@@ -1893,13 +1906,15 @@ export async function createApp({
         });
         const isPreviewClient = url.searchParams.get('preview') === '1';
         const supportsCards=!isPreviewClient && url.searchParams.get('social')==='1';
+        const supportsHijack=!isPreviewClient && url.searchParams.get('hijack')==='1';
         hub.addOverlayClient(streamer.id, res, isPreviewClient, false);
         res.on('close',()=>social.disconnect(streamer.id));
-        if(supportsCards && streamer.user_id){
+        if((supportsCards||supportsHijack) && streamer.user_id){
           try {
             if((await Promise.all(['clipPC01','clipPC02'].map(k=>db.getSetting(k)))).includes(String(streamer.user_id))){
-              const config=await social.overlay(streamer.id);
-              if(!res.destroyed){
+              if(supportsHijack)try{await hijack.connect(streamer.id,res)}catch{console.warn('Stream hijack state unavailable');}
+              const config=supportsCards?await social.overlay(streamer.id):null;
+              if(config&&!res.destroyed){
                 res._kbMeta.social=true;
                 res._kbMeta.engagement=url.searchParams.get('engagement')==='1';
                 res.write('event: social\ndata: '+JSON.stringify({config:social.connect(streamer.id,config)})+'\n\n');

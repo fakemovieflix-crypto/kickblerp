@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=url-eye-1" />
-<link rel="stylesheet" href="/social.css?v=9">
+<link rel="stylesheet" href="/social.css?v=10">
 </head>
 <body>
   <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
@@ -35,6 +35,7 @@
         <small id="claimReport" role="status" style="overflow-wrap:anywhere" class="hidden"></small>
         <button id="quickClaimRetry" type="button" class="btn btn-ghost btn-sm hidden">Retry Pause</button>
       </div>
+      <div id="hijackControl" class="hijack-control" hidden><button id="hijackToggle" type="button" class="btn" aria-pressed="false" disabled>HIJACK STREAM</button><small id="hijackStatus" role="status">OFF</small></div>
       <nav class="sidebar-nav tabs" role="tablist">
         <button class="tab active" data-tab="rewards">
           <span class="nav-ico">🎁</span><span>Channel Point Rewards</span>
@@ -738,9 +739,10 @@
   </dialog>
 
   <script src="/social.js?v=9"></script>
-  <script src="/app.js?v=engagement-1"></script>
+  <script src="/app.js?v=hijack-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
   <script src="/bot-dashboard.js?v=1"></script>
   <script src="/engagement-dashboard.js?v=3"></script>
+  <script src="/hijack-dashboard.js?v=1"></script>
 </body>
 </html>
