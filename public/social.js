@@ -187,7 +187,9 @@
  .kb-context-icon{width:6.5em;height:6.5em;border-radius:50%;background:#ffffff13;display:grid;place-items:center;flex:none;color:var(--accent);position:relative}
  .kb-context-icon::before{content:"";position:absolute;inset:0;border:1px solid var(--accent);border-radius:50%;animation:kbCtxRing 2.5s ease-in-out infinite}
  .kb-context-icon[hidden],.kb-context-status[hidden]{display:none!important}
- .kb-context-icon img{display:block;width:78%;height:78%;object-fit:contain;animation:kbCtxPulse 2.5s ease-in-out infinite}
+ .kb-context-icon img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center;border-radius:50%;clip-path:circle(50%);margin:0;padding:0}
+ .kb-context-icon img[data-fit="contain"]{inset:15%;width:70%;height:70%;object-fit:contain;border-radius:0;clip-path:none}
+ .kb-context-icon:has(img:not([hidden]))::before{z-index:1;pointer-events:none}
  .kb-context-icon img[hidden],.kb-context-icon svg[hidden]{display:none!important}
  .kb-context.kb-ctx-text-only .kb-context-copy{text-align:center}
  .kb-context-icon svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:kbCtxPulse 2.5s ease-in-out infinite}
@@ -213,6 +215,13 @@
  const icons={gang:'<path d="M5 4l2 8 18 17M5 4l8 2 6 6M18 22l7-7M27 4l-2 8-18 17M27 4l-8 2-6 6M14 22l-7-7"/>',rp:'<path d="M16 4l13 24H3zM16 13v7M16 24h.01"/>',custom:'<path d="M5 5h22v17H14l-7 5v-5H5zM10 11h12M10 16h9"/>',prediction:'<path d="M5 26V6h22M9 22l6-8 5 4 7-9M21 9h6v6"/>'};
  const color=(s,f)=>/^#[0-9a-f]{6}$/i.test(s||'')?s:f;
  const number=(v,f,min,max)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):f;
+ // Normalized positions map to the entire usable canvas with no hidden edge inset.
+ function contextPosition(width,height,cardWidth,cardHeight,x,y){
+  return {left:Math.max(0,width-cardWidth)*number(x,50,0,100)/100,top:Math.max(0,height-cardHeight)*number(y,100,0,100)/100};
+ }
+ function contextPointer(width,height,cardWidth,cardHeight,x,y){
+  return {x:Math.round(number((x-cardWidth/2)/Math.max(1,width-cardWidth)*100,50,0,100)),y:Math.round(number((y-cardHeight/2)/Math.max(1,height-cardHeight)*100,100,0,100))};
+ }
  function player(host){
   if(!css.isConnected)document.head.append(css);
   const layer=document.createElement('div');layer.className='kb-context-layer';layer.hidden=true;host.appendChild(layer);
@@ -221,13 +230,12 @@
   const left=card.querySelector('.kb-context-left'),right=card.querySelector('.kb-context-right'),badge=card.querySelector('.kb-context-status');
   const leftImg=left.querySelector('img'),rightImg=right.querySelector('img');
   const validLogo=v=>typeof v==='string'&&v.length<=16000&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
-  function updateLogo(img,value){if(validLogo(value)){if(img.getAttribute('src')!==value)img.setAttribute('src',value);img.hidden=false;return true}img.hidden=true;if(img.hasAttribute('src'))img.removeAttribute('src');return false}
+  function updateLogo(img,value,fit){if(validLogo(value)){if(img.getAttribute('src')!==value)img.setAttribute('src',value);img.dataset.fit=fit==='contain'?'contain':'cover';img.hidden=false;return true}img.hidden=true;if(img.hasAttribute('src'))img.removeAttribute('src');return false}
   let timer=0,prev='',cfg;
   function layout(){
    if(layer.hidden||!cfg)return;
-   const w=layer.clientWidth,h=layer.clientHeight,m=Math.min(w,h)*.055;
-   card.style.left=(m+Math.max(0,w-2*m-card.offsetWidth)*number(cfg.x,50,0,100)/100)+'px';
-   card.style.top=(m+Math.max(0,h-2*m-card.offsetHeight)*number(cfg.y,100,0,100)/100)+'px';
+   const position=contextPosition(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,cfg.x,cfg.y);
+   card.style.left=position.left+'px';card.style.top=position.top+'px';
    title.style.fontSize='2.05em';let size=2.05;while(title.scrollWidth>title.clientWidth+1&&size>1.15){size-=.07;title.style.fontSize=size+'em'}
   }
   const observer=new ResizeObserver(layout);observer.observe(layer);
@@ -241,9 +249,9 @@
    const c=color(p.statusColor,'#53fc18');let rgb=c.slice(1).match(/../g).map(x=>parseInt(x,16));card.style.setProperty('--ink',.299*rgb[0]+.587*rgb[1]+.114*rgb[2]>145?'#111318':'#ffffff');
    const leftOn=p.leftEnabled!==false,rightOn=p.rightEnabled===true&&validLogo(p.rightLogo);
    left.hidden=!leftOn;right.hidden=!rightOn;
-   icon.hidden=leftOn&&updateLogo(leftImg,leftOn?p.leftLogo:'');
+   icon.hidden=leftOn&&updateLogo(leftImg,leftOn?p.leftLogo:'',p.leftFit);
    if(!leftOn)updateLogo(leftImg,'');
-   updateLogo(rightImg,rightOn?p.rightLogo:'');
+   updateLogo(rightImg,rightOn?p.rightLogo:'',p.rightFit);
    badge.hidden=p.showStatus===false||(!leftOn&&!rightOn);
    badge.querySelector('span').textContent=cfg.preset==='prediction'?'OPEN':'LIVE';
    card.classList.toggle('kb-ctx-text-only',!leftOn&&!rightOn);
@@ -253,5 +261,5 @@
   }
   return {show,layout};
  }
- window.KBContext={player};
+ window.KBContext={player,position:contextPosition,fromPoint:contextPointer};
 })();

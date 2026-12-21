@@ -52,3 +52,9 @@ test('manual Kick prediction preset preserves its title, logos and custom colors
  assert.deepEqual(Object.keys(frames[0].profiles),['prediction']);
  await svc.set('a',{...c,active:false});assert.equal(frames.at(-1).active,false);
 });
+
+test('uploaded logos default to circular fill and fit mode is independently saved',()=>{
+ const c=normalizeContext({profiles:{gang:{leftLogo:logo128,rightLogo:logo128,leftFit:'contain',rightFit:'bad'}}});
+ assert.equal(c.profiles.gang.leftFit,'contain');assert.equal(c.profiles.gang.rightFit,'cover');
+ assert.equal(normalizeContext({}).profiles.rp.leftFit,'cover');
+});

@@ -33,7 +33,7 @@ export function normalizeContext(raw){
  for(const p of presets){
   const a=raw?.profiles?.[p],d=defaults[p];
   const accent=color(a?.accent,d.accent);
-  profiles[p]={title:text(a?.title,d.title,70)||d.title,sub:text(a?.sub,d.sub,80),accent,titleColor:color(a?.titleColor,'#f8f8fa'),subColor:color(a?.subColor,accent),statusColor:color(a?.statusColor,accent),background:color(a?.background,'#17171b'),leftEnabled:a?.leftEnabled!==false,rightEnabled:a?.rightEnabled===true,leftLogo:logo(a?.leftLogo),rightLogo:logo(a?.rightLogo),showStatus:a?.showStatus!==false};
+  profiles[p]={title:text(a?.title,d.title,70)||d.title,sub:text(a?.sub,d.sub,80),accent,titleColor:color(a?.titleColor,'#f8f8fa'),subColor:color(a?.subColor,accent),statusColor:color(a?.statusColor,accent),background:color(a?.background,'#17171b'),leftEnabled:a?.leftEnabled!==false,rightEnabled:a?.rightEnabled===true,leftLogo:logo(a?.leftLogo),rightLogo:logo(a?.rightLogo),leftFit:a?.leftFit==='contain'?'contain':'cover',rightFit:a?.rightFit==='contain'?'contain':'cover',showStatus:a?.showStatus!==false};
  }
  return {active:raw?.active===true,preset:presets.includes(raw?.preset)?raw.preset:'gang',size:num(raw?.size,100,30,100),x:num(raw?.x,50,0,100),y:num(raw?.y,100,0,100),profiles};
 }

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=context-logos-1" />
+  <link rel="stylesheet" href="/styles.css?v=context-position-1" />
 <link rel="stylesheet" href="/social.css?v=11">
 </head>
 <body>
@@ -200,8 +200,8 @@
             <label>Secondary text<input id="ctxSub" maxlength="80" type="text"></label>
             <div class="context-colors"><label>Icon<input id="ctxAccent" type="color"></label><label>Main text<input id="ctxTitleColor" type="color"></label><label>Secondary text<input id="ctxSubColor" type="color"></label><label>LIVE badge<input id="ctxStatusColor" type="color"></label><label>Background<input id="ctxBackground" type="color"></label></div>
             <div class="context-logo-grid">
-              <div class="context-logo-setting"><label><input id="ctxLeftEnabled" type="checkbox" checked> Left logo</label><div class="context-logo-row"><div class="context-logo-thumb"><img id="ctxLeftThumb" alt="Left logo" hidden><span id="ctxLeftEmpty">Preset</span></div><div><label class="ctx-upload">Upload logo<input id="ctxLeftLogo" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="btn btn-ghost btn-sm" id="ctxLeftRemove">Remove</button></div></div></div>
-              <div class="context-logo-setting"><label><input id="ctxRightEnabled" type="checkbox"> Right logo</label><div class="context-logo-row"><div class="context-logo-thumb"><img id="ctxRightThumb" alt="Right logo" hidden><span id="ctxRightEmpty">No logo</span></div><div><label class="ctx-upload">Upload logo<input id="ctxRightLogo" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="btn btn-ghost btn-sm" id="ctxRightRemove">Remove</button></div></div></div>
+              <div class="context-logo-setting"><label><input id="ctxLeftEnabled" type="checkbox" checked> Left logo</label><div class="context-logo-row"><div class="context-logo-thumb"><img id="ctxLeftThumb" alt="Left logo" hidden><span id="ctxLeftEmpty">Preset</span></div><div><label class="ctx-upload">Upload logo<input id="ctxLeftLogo" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="btn btn-ghost btn-sm" id="ctxLeftRemove">Remove</button></div></div><label>Logo fit<select id="ctxLeftFit"><option value="cover">Fill circle (crop)</option><option value="contain">Fit entire logo</option></select></label></div>
+              <div class="context-logo-setting"><label><input id="ctxRightEnabled" type="checkbox"> Right logo</label><div class="context-logo-row"><div class="context-logo-thumb"><img id="ctxRightThumb" alt="Right logo" hidden><span id="ctxRightEmpty">No logo</span></div><div><label class="ctx-upload">Upload logo<input id="ctxRightLogo" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="btn btn-ghost btn-sm" id="ctxRightRemove">Remove</button></div></div><label>Logo fit<select id="ctxRightFit"><option value="cover">Fill circle (crop)</option><option value="contain">Fit entire logo</option></select></label></div>
             </div>
             <label class="context-check"><input id="ctxShowStatus" type="checkbox" checked> Show LIVE badge</label>
             <p class="muted">PNG, JPG or WebP up to 8 MB. Logos are compressed in your browser and saved separately per preset. Turn both off for text only.</p>
@@ -212,7 +212,7 @@
             <label>Position<select id="ctxPosition"><option>Bottom center</option><option>Bottom left</option><option>Bottom right</option><option>Center</option><option>Center left</option><option>Center right</option><option>Top center</option><option>Top left</option><option>Top right</option><option>Custom</option></select></label>
             <label>Horizontal <output id="ctxXValue">50%</output><input id="ctxX" type="range" min="0" max="100" value="50"></label>
             <label>Vertical <output id="ctxYValue">100%</output><input id="ctxY" type="range" min="0" max="100" value="100"></label>
-            <p class="muted">Drag anywhere in the preview to adjust position. Changes apply live when you click Show / update. The card stays visible until hidden.</p>
+            <p class="muted">Drag anywhere in the preview or use the sliders to move the overlay all the way to any screen edge. Changes apply when you click Show / update.</p>
           </div></div>
         </div>
       </section>
@@ -825,8 +825,8 @@
     </form>
   </dialog>
 
-  <script src="/social.js?v=context-prediction-1"></script>
-  <script src="/app.js?v=context-prediction-1"></script>
+  <script src="/social.js?v=context-position-1"></script>
+  <script src="/app.js?v=context-position-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

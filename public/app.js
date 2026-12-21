@@ -2289,7 +2289,7 @@ $('communityFile').onchange=async e=>{
  function readFields(){
   if(!cfg||!loadedPreset)return;
   const p=cfg.profiles[loadedPreset];for(const [key,el] of Object.entries(fields))p[key]=$(el).value;
-  p.leftEnabled=$('ctxLeftEnabled').checked;p.rightEnabled=$('ctxRightEnabled').checked;p.showStatus=$('ctxShowStatus').checked;
+  p.leftEnabled=$('ctxLeftEnabled').checked;p.rightEnabled=$('ctxRightEnabled').checked;p.leftFit=$('ctxLeftFit').value;p.rightFit=$('ctxRightFit').value;p.showStatus=$('ctxShowStatus').checked;
   cfg.size=+$('ctxSize').value;cfg.x=+$('ctxX').value;cfg.y=+$('ctxY').value;
  }
  function preview(){
@@ -2308,6 +2308,7 @@ $('communityFile').onchange=async e=>{
   for(const side of ['Left','Right']){
    const key=side.toLowerCase(),url=p[key+'Logo']||'',img=$('ctx'+side+'Thumb'),empty=$('ctx'+side+'Empty');
    $('ctx'+side+'Enabled').checked=side==='Left'?p.leftEnabled!==false:p.rightEnabled===true;
+   $('ctx'+side+'Fit').value=p[key+'Fit']==='contain'?'contain':'cover';img.dataset.fit=$('ctx'+side+'Fit').value;
    img.hidden=!url;empty.hidden=!!url;
    if(url){if(img.getAttribute('src')!==url)img.setAttribute('src',url)}else img.removeAttribute('src');
    $('ctx'+side+'Remove').disabled=!url;
@@ -2357,12 +2358,13 @@ $('communityFile').onchange=async e=>{
  for(const k of ['Size','X','Y'])$('ctx'+k).oninput=()=>{readFields();positionLabel();preview()};
  $('ctxPosition').onchange=()=>{if(!cfg)return;const p=$('ctxPosition').value.toLowerCase();if(p==='custom')return;$('ctxX').value=p.includes('left')?0:p.includes('right')?100:50;$('ctxY').value=p.includes('top')?0:p.includes('bottom')?100:50;readFields();preview()};
  const stage=$('ctxPreview');let drag=false;
- function move(e){if(!drag||!cfg)return;const b=stage.getBoundingClientRect(),m=Math.min(b.width,b.height)*.055,card=stage.querySelector('.kb-context');if(!card)return;const w=card.offsetWidth,h=card.offsetHeight;$('ctxX').value=Math.round(Math.min(100,Math.max(0,(e.clientX-b.left-m-w/2)/Math.max(1,b.width-2*m-w)*100)));$('ctxY').value=Math.round(Math.min(100,Math.max(0,(e.clientY-b.top-m-h/2)/Math.max(1,b.height-2*m-h)*100)));readFields();positionLabel();preview()}
+ function move(e){if(!drag||!cfg)return;const layer=stage.querySelector('.kb-context-layer'),card=layer?.querySelector('.kb-context');if(!card)return;const b=layer.getBoundingClientRect(),p=window.KBContext.fromPoint(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,e.clientX-b.left,e.clientY-b.top);$('ctxX').value=p.x;$('ctxY').value=p.y;readFields();positionLabel();preview()}
  stage.onpointerdown=e=>{if(!cfg)return;drag=true;stage.setPointerCapture(e.pointerId);move(e)};stage.onpointermove=move;stage.onpointerup=stage.onpointercancel=()=>drag=false;
  const logoJobs=new Map();
  for(const side of ['Left','Right']){
   const key=side.toLowerCase();
   $('ctx'+side+'Enabled').onchange=()=>{readFields();preview()};
+  $('ctx'+side+'Fit').onchange=()=>{readFields();refreshLogos();preview()};
   $('ctx'+side+'Logo').onchange=async e=>{
    const file=e.target.files?.[0];e.target.value='';
    if(!file||!cfg||busy)return;
