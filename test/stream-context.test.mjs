@@ -15,11 +15,11 @@ test('context persists per channel, reconnects, and broadcasts only to capable l
  hub.addOverlayClient('a',a);hub.addOverlayClient('b',b);hub.addOverlayClient('a',old);hub.addOverlayClient('a',preview,true);
  await svc.connect('a',a);await svc.connect('b',b);
  const c=normalizeContext({active:true,preset:'custom',profiles:{custom:{title:'My custom text'}}});
- const result=await svc.set('a',c);assert.equal(result.sources,1);assert.match(a.frames.at(-1),/My custom text/);
+ const result=await svc.set('a','on',{...c,schema:3});assert.equal(result.sources,1);assert.match(a.frames.at(-1),/My custom text/);
  assert.match(b.frames.at(-1),/"active":false/);assert.equal(old.frames.length,1);assert.equal(preview.frames.length,1);
  const reconnect=new Response();hub.addOverlayClient('a',reconnect);await createStreamContext(db,hub).connect('a',reconnect);
  assert.match(reconnect.frames.at(-1),/My custom text/);
- await svc.set('a',{...c,active:false});assert.match(reconnect.frames.at(-1),/"active":false/);
+ await svc.set('a','off');assert.match(reconnect.frames.at(-1),/"active":false/);
 });
 
 const logo128='data:image/webp;base64,UklGRoYAAABXRUJQVlA4WAoAAAAQAAAAfwAAPwAAQUxQSBAAAAABB1DAiAgACeH/fSWi/6k/VlA4IFAAAADQBACdASqAAEAAPpFIoUylpCMiIQgAsBIJaQDW1oAACLUSrzW19OnTp06dOnTfAAD+xO//xvN5rSj//8wT9fvnzy4QaWrgxGogkAAAAAAAAA==';
@@ -35,26 +35,53 @@ test('each preset stores two independent logos and sends only enabled logos on t
  const db={getSetting:k=>mem.get(k),setSetting:async(k,v)=>mem.set(k,v)};
  const hub={context:(id,cfg)=>{frames.push(cfg);return 1},getContextClientCount:()=>1};
  const svc=createStreamContext(db,hub);
- await svc.set('a',{active:true,preset:'gang',profiles:{gang:{leftLogo:logo128,rightLogo:logo128,leftEnabled:false,rightEnabled:true},rp:{rightLogo:logo128,rightEnabled:true}}});
+ await svc.set('a','on',{schema:3,active:true,preset:'gang',profiles:{gang:{leftLogo:logo128,rightLogo:logo128,leftEnabled:false,rightEnabled:true},rp:{rightLogo:logo128,rightEnabled:true}}});
  const config=(await svc.get('a')).config;
  assert.equal(config.profiles.gang.leftLogo,logo128);assert.equal(config.profiles.rp.rightLogo,logo128);
  assert.deepEqual(Object.keys(frames[0].profiles),['gang']);
  assert.equal(frames[0].profiles.gang.leftLogo,'');assert.equal(frames[0].profiles.gang.rightLogo,logo128);
- await svc.set('a',{...config,active:false});assert.equal(frames.at(-1).profiles.gang.rightLogo,'');
+ await svc.set('a','off');assert.equal(frames.at(-1).profiles.gang.rightLogo,'');
 });
 test('manual Kick prediction preset preserves its title, logos and custom colors independently',async()=>{
  const mem=new Map(),frames=[],db={getSetting:k=>mem.get(k),setSetting:async(k,v)=>mem.set(k,v)};
  const svc=createStreamContext(db,{getContextClientCount:()=>1,context:(_id,cfg)=>{frames.push(cfg);return 1}});
- await svc.set('a',{active:true,preset:'prediction',profiles:{gang:{title:'Gang war'},prediction:{title:'Will BCB win?',sub:'PREDICTION ACTIVE',leftLogo:logo128,accent:'#facade'}}});
+ await svc.set('a','on',{schema:3,active:true,preset:'prediction',profiles:{gang:{title:'Gang war'},prediction:{title:'Will BCB win?',sub:'PREDICTION ACTIVE',leftLogo:logo128,accent:'#facade'}}});
  const c=(await svc.get('a')).config;
  assert.equal(c.preset,'prediction');assert.equal(c.profiles.gang.title,'Gang war');assert.equal(c.profiles.prediction.title,'Will BCB win?');
  assert.equal(c.profiles.prediction.leftLogo,logo128);assert.equal(c.profiles.prediction.accent,'#facade');
  assert.deepEqual(Object.keys(frames[0].profiles),['prediction']);
- await svc.set('a',{...c,active:false});assert.equal(frames.at(-1).active,false);
+ await svc.set('a','off');assert.equal(frames.at(-1).active,false);
 });
 
 test('uploaded logos default to circular fill and fit mode is independently saved',()=>{
  const c=normalizeContext({profiles:{gang:{leftLogo:logo128,rightLogo:logo128,leftFit:'contain',rightFit:'bad'}}});
  assert.equal(c.profiles.gang.leftFit,'contain');assert.equal(c.profiles.gang.rightFit,'cover');
  assert.equal(normalizeContext({}).profiles.rp.leftFit,'cover');
+});
+
+test('legacy context is OFF and only explicit ON publishes; save while ON does not replace live',async t=>{
+ const mem=new Map([['context:v1:a',JSON.stringify({active:true,preset:'custom',profiles:{custom:{title:'Legacy draft'}}})]]);
+ const db={getSetting:k=>mem.get(k),setSetting:async(k,v)=>mem.set(k,v)},hub=createAlertHub(db,()=>({}));t.after(()=>hub.stopBackgroundPoller());
+ const svc=createStreamContext(db,hub),a=new Response();hub.addOverlayClient('a',a);await svc.connect('a',a,true);
+ assert.match(a.frames.at(-1),/"active":false/);
+ const initial=await svc.get('a');assert.equal(initial.config.profiles.custom.title,'Legacy draft');
+ const draft=title=>({schema:3,active:true,preset:'custom',profiles:{custom:{title}}});
+ const count=a.frames.length;
+ assert.equal((await svc.set('a','save',draft('First draft'))).config.active,false);assert.equal(a.frames.length,count);
+ await svc.set('a','on',draft('Live title'));assert.match(a.frames.at(-1),/Live title/);
+ const after=a.frames.length;
+ assert.equal((await svc.set('a','save',draft('Second draft'))).config.active,true);assert.equal(a.frames.length,after);
+ const reconnect=new Response();hub.addOverlayClient('a',reconnect);await svc.connect('a',reconnect,true);assert.match(reconnect.frames.at(-1),/Live title/);
+ await assert.rejects(svc.set('a','test',draft('Test title')),/OFF/);
+ await svc.set('a','off');assert.match(a.frames.at(-1),/"active":false/);assert.equal((await svc.get('a')).config.profiles.custom.title,'Second draft');
+});
+test('explicit OBS test is transient and isolated to upgraded non-preview sources',async t=>{
+ const mem=new Map(),db={getSetting:k=>mem.get(k),setSetting:async(k,v)=>mem.set(k,v)},hub=createAlertHub(db,()=>({}));t.after(()=>hub.stopBackgroundPoller());
+ const svc=createStreamContext(db,hub),a=new Response(),old=new Response(),b=new Response(),preview=new Response();
+ for(const [id,res,p,cap] of [['a',a,false,true],['a',old,false,false],['b',b,false,true],['a',preview,true,true]]){hub.addOverlayClient(id,res,p);await svc.connect(id,res,cap)}
+ const counts=[old,b,preview].map(r=>r.frames.length);
+ const result=await svc.set('a','test',{schema:3,preset:'custom',profiles:{custom:{title:'Only test'}}});
+ assert.equal(result.sources,1);assert.equal(result.config.active,false);assert.equal(mem.size,0);assert.match(a.frames.at(-1),/event: context-test/);
+ assert.deepEqual([old,b,preview].map(r=>r.frames.length),counts);
+ const reconnect=new Response();hub.addOverlayClient('a',reconnect);await svc.connect('a',reconnect,true);assert.match(reconnect.frames.at(-1),/"active":false/);
 });

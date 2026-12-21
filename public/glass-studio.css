@@ -171,3 +171,5 @@ dialog.modal::backdrop{backdrop-filter:none}
  .modal-card{max-height:calc(100dvh - 24px);padding:16px}
 }
 @media(prefers-reduced-motion:reduce){.tab-panel.active,.brand-logo,.studio-spark{animation:none!important}.btn,.card,.tab{transition:none!important}}
+
+.ctx-live-readout{display:grid;gap:4px;justify-items:end;text-align:right}.ctx-live-readout strong{border:1px solid #fca5a550;color:#fca5a5;border-radius:7px;padding:5px 10px;font-size:12px}.ctx-live-readout strong[data-live=true]{color:#94fca4;border-color:#65d88565;background:#367e3e20}.ctx-playback-controls{margin-top:14px}#ctxPreviewHint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#a0abc1;padding:12px;pointer-events:none;font-size:12px}#ctxPreviewHint[hidden]{display:none}

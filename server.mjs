@@ -1858,8 +1858,9 @@ export async function createApp({
         res.setHeader('Cache-Control','no-store');
         if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await streamContext.get(s.id)});
         const body=await readJsonBody(req,410000);
-        if(String(body?.streamerId)!==String(s.id)||typeof body.config?.active!=='boolean')return sendError(res,400,'Invalid overlay settings.');
-        return sendJson(res,200,{streamerId:s.id,...await streamContext.set(s.id,body.config)});
+        if(String(body?.streamerId)!==String(s.id))return sendError(res,400,'Channel changed. Reload the dashboard.');
+        if(!['save','on','off','test'].includes(body.action))return sendError(res,409,'Refresh the dashboard and choose an explicit action.');
+        return sendJson(res,200,{streamerId:s.id,...await streamContext.set(s.id,body.action,body.config)});
       }
       if(['/api/stream-hijack','/api/stream-cinematic'].includes(pathname)&&['GET','POST'].includes(method)){
         if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
@@ -2039,7 +2040,7 @@ export async function createApp({
             if((await Promise.all(['clipPC01','clipPC02'].map(k=>db.getSetting(k)))).includes(String(streamer.user_id))){
               if(supportsHijack)try{await hijack.connect(streamer.id,res)}catch{console.warn('Stream hijack state unavailable');}
               if(supportsCinematic)try{await cinematic.connect(streamer.id,res)}catch{console.warn('Cinematic state unavailable');}
-              if(supportsContext)try{await streamContext.connect(streamer.id,res)}catch{console.warn('Context state unavailable');}
+              if(supportsContext)try{await streamContext.connect(streamer.id,res,url.searchParams.get('contextTest')==='1')}catch{console.warn('Context state unavailable');}
               const config=supportsCards?await social.overlay(streamer.id):null;
               if(config&&!res.destroyed){
                 res._kbMeta.social=true;

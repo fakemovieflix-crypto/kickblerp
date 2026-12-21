@@ -16,10 +16,10 @@ test('legacy profiles migrate global position, new presets have bounded independ
 });
 test('custom preset persistence and rejection of stale dashboard',async()=>{
  const mem=new Map(),db={getSetting:k=>mem.get(k),setSetting:(k,v)=>mem.set(k,v)},hub={context:()=>1,getContextClientCount:()=>1},svc=createStreamContext(db,hub);
- await svc.set('a',{schema:2,active:true,preset:'saved-abc',profiles:{'saved-abc':{name:'Friday',opacity:50}}});
+ await svc.set('a','save',{schema:3,active:true,preset:'saved-abc',profiles:{'saved-abc':{name:'Friday',opacity:50}}});
  assert.equal((await svc.get('a')).config.profiles['saved-abc'].opacity,50);assert.equal((await svc.get('b')).config.profiles['saved-abc'],undefined);
  await assert.rejects(svc.set('a',{active:false}),/Refresh/);
- await svc.set('a',{schema:2,active:false});assert.equal((await svc.get('a')).config.profiles['saved-abc'],undefined);
+ await svc.set('a','save',{schema:3,active:false});assert.equal((await svc.get('a')).config.profiles['saved-abc'],undefined);
 });
 test('social and alert opacity defaults, bounds and individual settings',()=>{
  const cfg={minutes:10,position:'bottom-center',mode:'all',cards:{kick:{name:'K',opacity:0},youtube:{name:'Y',opacity:70}}};

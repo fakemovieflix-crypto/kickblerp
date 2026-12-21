@@ -850,13 +850,16 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     updateTimer=setTimeout(checkOverlayUpdate,0);
   }
 
-  let contextPlayer;
+  let contextPlayer,contextLive={active:false},contextTestTimer=null;
+  function showContext(data){if(isPreview||!window.KBContext)return;contextPlayer ||= window.KBContext.player(document.body);contextPlayer.show(data)}
+  function cancelContextTest(){if(contextTestTimer!==null)clearTimeout(contextTestTimer);contextTestTimer=null}
   function onSseEvent(eventName, rawData) {
     let data = {};
     try { data = JSON.parse(rawData || '{}'); } catch { return; }
     if (eventName!=='hello' && targetBuild) idleSince=0;
     if(eventName==='appearance'){if(isPreview&&previewRewardSizes)return;applyAppearance(data);cardS.style.setProperty('--rd-bg-opacity',safeOpacity(data.sound_overlay_opacity)+'%');cardG.style.setProperty('--rd-bg-opacity',safeOpacity(data.gif_overlay_opacity)+'%');return;}
-    if(eventName==='context'){if(!isPreview&&window.KBContext){contextPlayer ||= window.KBContext.player(document.body);contextPlayer.show(data)}return;}
+    if(eventName==='context'){cancelContextTest();contextLive=data;showContext(contextLive);return;}
+    if(eventName==='context-test'){if(isPreview||contextLive.active||data.active!==true)return;cancelContextTest();showContext(data);contextTestTimer=setTimeout(()=>{contextTestTimer=null;showContext(contextLive)},5000);return;}
     if (eventName === 'cinematic') {
       const display=document.getElementById('kb-cinematic');
       if(display&&!isPreview&&typeof data.active==='boolean')display.hidden=!data.active;
@@ -926,7 +929,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
   }
 
-  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1&appearance=1' : '?appearance=1&social=1&engagement=1&hijack=1&queueack=1&fun=1&cinematic=1&context=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1&appearance=1' : '?appearance=1&social=1&engagement=1&hijack=1&queueack=1&fun=1&cinematic=1&context=1&contextTest=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
   if (NGROK_HEADERS) {
     connectFetchStream(streamUrl);
   } else {
@@ -934,6 +937,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     es.addEventListener('appearance',(e)=>onSseEvent('appearance',e.data));
     es.addEventListener('social', (e) => onSseEvent('social', e.data));
     es.addEventListener('fun', (e) => onSseEvent('fun', e.data));
+    es.addEventListener('context-test',(e)=>onSseEvent('context-test',e.data));
     es.addEventListener('context', (e) => onSseEvent('context', e.data));
     es.addEventListener('cinematic', (e) => onSseEvent('cinematic', e.data));
     es.addEventListener('hijack', (e) => onSseEvent('hijack', e.data));

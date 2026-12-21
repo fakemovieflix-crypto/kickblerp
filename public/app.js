@@ -2277,10 +2277,10 @@ $('communityFile').onchange=async e=>{
 
 (()=>{
  const fields={title:'ctxTitle',sub:'ctxSub',accent:'ctxAccent',titleColor:'ctxTitleColor',subColor:'ctxSubColor',statusColor:'ctxStatusColor',background:'ctxBackground'};
- let id='',generation=0,cfg=null,loadedPreset='',busy=false,player,uploads=0;
+ let id='',generation=0,cfg=null,loadedPreset='',busy=false,player,uploads=0,previewOn=false,liveName='';
  const enabled=()=>!!cfg&&!busy&&!uploads;
  function status(msg){$('ctxStatus').textContent=msg;toggleControls()}
- function toggleControls(){for(const el of $('tab-context').querySelectorAll('input,select'))el.disabled=!cfg||busy;for(const k of ['Show','Hide','Save','New','Duplicate','Rename','Delete','Preset'])$('ctx'+k).disabled=!enabled();if(cfg){const custom=cfg.preset.startsWith('saved-');$('ctxRename').disabled=$('ctxDelete').disabled=!enabled()||!custom;$('ctxNew').disabled=$('ctxDuplicate').disabled=!enabled()||Object.keys(cfg.profiles).length>=12;}for(const b of $('ctxQuickPresets').querySelectorAll('button'))b.disabled=!enabled();}
+ function toggleControls(){for(const el of $('tab-context').querySelectorAll('input,select'))el.disabled=!cfg||busy;for(const k of ['Show','Hide','Save','New','Duplicate','Rename','Delete','Preset','PreviewBtn','Test'])$('ctx'+k).disabled=!enabled();if(cfg){const custom=cfg.preset.startsWith('saved-');$('ctxRename').disabled=$('ctxDelete').disabled=!enabled()||!custom;$('ctxNew').disabled=$('ctxDuplicate').disabled=!enabled()||Object.keys(cfg.profiles).length>=12;}for(const b of $('ctxQuickPresets').querySelectorAll('button'))b.disabled=!enabled();$('ctxTest').disabled=!enabled()||!!cfg?.active;$('ctxHide').disabled=!cfg||busy;const badge=$('ctxLiveState');badge.textContent=cfg?.active?'ON · '+liveName:'OFF';badge.dataset.live=String(!!cfg?.active);}
  function readFields(){
   if(!cfg||!loadedPreset)return;
   const p=cfg.profiles[loadedPreset];for(const [key,el] of Object.entries(fields))p[key]=$(el).value;
@@ -2290,8 +2290,9 @@ $('communityFile').onchange=async e=>{
  function preview(){
   if(!cfg)return;
   for(const key of ['Opacity','Size','X','Y'])$('ctx'+key+'Value').textContent=$('ctx'+key).value+'%';
-  player ||= window.KBContext.player($('ctxPreview'));player.show({...cfg,active:true});
+  if(previewOn){player ||= window.KBContext.player($('ctxPreview'));player.show({...cfg,active:true});}
  }
+ function setPreview(on){previewOn=!!on;$('ctxPreviewBtn').setAttribute('aria-pressed',String(previewOn));$('ctxPreviewBtn').textContent=previewOn?'Hide local preview':'Preview (local)';$('ctxPreviewHint').hidden=previewOn;if(!previewOn)player?.show({active:false});else preview();}
  function positionLabel(){
   const names=['Top','Center','Bottom'],xs=['left','center','right'];
   const x=[0,50,100].indexOf(cfg.x),y=[0,50,100].indexOf(cfg.y);
@@ -2329,7 +2330,7 @@ $('communityFile').onchange=async e=>{
  }
  function fill(){
   const p=cfg.profiles[cfg.preset];$('ctxPreset').replaceChildren(...Object.entries(cfg.profiles).map(([k,v])=>new Option(v.name||k,k)));$('ctxPreset').value=cfg.preset;loadedPreset=cfg.preset;cfg.size=p.size;cfg.x=p.x;cfg.y=p.y;$('ctxOpacity').value=p.opacity;
-  $('ctxQuickPresets').replaceChildren(...Object.entries(cfg.profiles).map(([k,v])=>{const b=document.createElement('button');b.type='button';b.className='btn btn-sm '+(k===cfg.preset?'btn-kick':'btn-ghost');b.textContent=v.name||k;b.onclick=()=>{if(!enabled())return;readFields();cfg.preset=k;fill();save(true)};return b}));toggleControls();
+  $('ctxQuickPresets').replaceChildren(...Object.entries(cfg.profiles).map(([k,v])=>{const b=document.createElement('button');b.type='button';b.className='btn btn-sm '+(k===cfg.preset?'btn-kick':'btn-ghost');b.textContent=v.name||k;b.onclick=()=>{if(!enabled())return;readFields();cfg.preset=k;fill()};return b}));toggleControls();
   $('ctxPredictionHelp').hidden=p.kind!=='prediction';
   $('ctxTitle').placeholder=p.kind==='prediction'?'Enter the Kick prediction question':'Enter overlay text';
   for(const [key,el] of Object.entries(fields))$(el).value=cfg.profiles[cfg.preset][key];
@@ -2338,27 +2339,30 @@ $('communityFile').onchange=async e=>{
  window.contextChannel=async()=>{
   const permitted=!!state.me?.clipSlot&&!!state.me?.streamer?.id;
   $('contextNav').style.display=permitted?'':'none';
-  if(!permitted){generation++;id='';cfg=null;busy=false;status('Unavailable');if($('contextNav').classList.contains('active'))document.querySelector('.tab[data-tab="rewards"]').click();return}
+  if(!permitted){setPreview(false);generation++;id='';cfg=null;liveName='';loadedPreset='';busy=false;status('Unavailable');if($('contextNav').classList.contains('active'))document.querySelector('.tab[data-tab="rewards"]').click();return}
   const channel=String(state.me.streamer.id);if(id===channel&&(cfg||busy))return;
-  const token=++generation;id=channel;cfg=null;busy=true;status('Loading…');
-  try{const r=await api('/api/stream-context');if(token!==generation)return;if(String(r.streamerId)!==id)throw Error('Channel changed');cfg=r.config;fill();status(cfg.active?'ON · '+r.sources+' OBS source(s)':'OFF')}
+  setPreview(false);const token=++generation;id=channel;cfg=null;liveName='';loadedPreset='';busy=true;status('Loading…');
+  try{const r=await api('/api/stream-context');if(token!==generation)return;if(String(r.streamerId)!==id)throw Error('Channel changed');cfg=r.config;liveName=r.liveName||'';fill();status(cfg.active?'ON · '+r.sources+' OBS source(s)':'OFF · ready to edit')}
   catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;toggleControls()}}
  };
- async function save(active){
-  if(!enabled())return;readFields();const token=generation;busy=true;status('Saving…');
-  try{const r=await api('/api/stream-context',{method:'POST',body:JSON.stringify({streamerId:id,config:{...cfg,active,schema:2}})});if(token!==generation)return;cfg=r.config;fill();status((active?'ON':'OFF')+' · '+r.sources+' updated OBS source(s)')}
-  catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;toggleControls()}}
+ async function save(action){
+  if(action==='off'?!cfg||busy:!enabled())return;
+  readFields();const token=generation;busy=true;status(action==='test'?'Sending test…':'Saving…');
+  try{const r=await api('/api/stream-context',{method:'POST',body:JSON.stringify({streamerId:id,action,config:action==='off'?undefined:{...cfg,schema:3}})});if(token!==generation)return;liveName=r.liveName||'';
+   if(action==='save'||action==='on'){cfg=r.config;fill()}else cfg.active=r.config.active;
+   status(action==='save'?'Preset saved · OBS unchanged':action==='on'?(r.sources?'Live on '+r.sources+' OBS source(s)':'ON · waiting for OBS'):action==='off'?'Overlay hidden':r.sources?'Test sent · auto-hide in 5 seconds':'No updated OBS source connected');
+  }catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;toggleControls()}}
  }
  $('ctxPreset').onchange=()=>{if(!enabled())return;readFields();cfg.preset=$('ctxPreset').value;fill()};
- function addPreset(copy){if(!enabled()||Object.keys(cfg.profiles).length>=12)return;readFields();const name=prompt('Preset name (up to 32 characters)',copy?(cfg.profiles[cfg.preset].name+' copy').slice(0,32):'New context');if(!name?.trim())return;const key='saved-'+crypto.randomUUID().replaceAll('-','');const p=copy?cfg.profiles[cfg.preset]:{...cfg.profiles.custom,title:'Your custom message',sub:'STREAM UPDATE',kind:'custom',leftLogo:'',rightLogo:'',rightEnabled:false};cfg.profiles[key]={...p,name:name.trim().slice(0,32)};cfg.preset=key;fill();save(cfg.active)}
- $('ctxNew').onclick=()=>addPreset(false);$('ctxDuplicate').onclick=()=>addPreset(true);$('ctxRename').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-'))return;const p=cfg.profiles[cfg.preset],name=prompt('Rename preset',p.name);if(!name?.trim())return;readFields();p.name=name.trim().slice(0,32);fill();save(cfg.active)};
- $('ctxDelete').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-')||!confirm('Delete this preset?'))return;delete cfg.profiles[cfg.preset];cfg.preset='gang';fill();save(false)};$('ctxSave').onclick=()=>save(cfg.active);
+ function addPreset(copy){if(!enabled()||Object.keys(cfg.profiles).length>=12)return;readFields();const name=prompt('Preset name (up to 32 characters)',copy?(cfg.profiles[cfg.preset].name+' copy').slice(0,32):'New context');if(!name?.trim())return;const key='saved-'+crypto.randomUUID().replaceAll('-','');const p=copy?cfg.profiles[cfg.preset]:{...cfg.profiles.custom,title:'Your custom message',sub:'STREAM UPDATE',kind:'custom',leftLogo:'',rightLogo:'',rightEnabled:false};cfg.profiles[key]={...p,name:name.trim().slice(0,32)};cfg.preset=key;fill();save('save')}
+ $('ctxNew').onclick=()=>addPreset(false);$('ctxDuplicate').onclick=()=>addPreset(true);$('ctxRename').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-'))return;const p=cfg.profiles[cfg.preset],name=prompt('Rename preset',p.name);if(!name?.trim())return;readFields();p.name=name.trim().slice(0,32);fill();save('save')};
+ $('ctxDelete').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-')||!confirm('Delete this preset?'))return;delete cfg.profiles[cfg.preset];cfg.preset='gang';fill();save('save')};$('ctxSave').onclick=()=>save('save');
  for(const el of Object.values(fields))$(el).oninput=()=>{readFields();preview()};
  for(const k of ['Opacity','Size','X','Y'])$('ctx'+k).oninput=()=>{readFields();positionLabel();preview()};
  $('ctxPosition').onchange=()=>{if(!cfg)return;const p=$('ctxPosition').value.toLowerCase();if(p==='custom')return;$('ctxX').value=p.includes('left')?0:p.includes('right')?100:50;$('ctxY').value=p.includes('top')?0:p.includes('bottom')?100:50;readFields();preview()};
  const stage=$('ctxPreview');let drag=false;
- function move(e){if(!drag||!cfg||busy)return;const layer=stage.querySelector('.kb-context-layer'),card=layer?.querySelector('.kb-context');if(!card)return;const b=layer.getBoundingClientRect(),p=window.KBContext.fromPoint(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,e.clientX-b.left,e.clientY-b.top);$('ctxX').value=p.x;$('ctxY').value=p.y;readFields();positionLabel();preview()}
- stage.onpointerdown=e=>{if(!cfg||busy)return;drag=true;stage.setPointerCapture(e.pointerId);move(e)};stage.onpointermove=move;stage.onpointerup=stage.onpointercancel=()=>drag=false;
+ function move(e){if(!drag||!cfg||busy||!previewOn)return;const layer=stage.querySelector('.kb-context-layer'),card=layer?.querySelector('.kb-context');if(!card)return;const b=layer.getBoundingClientRect(),p=window.KBContext.fromPoint(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,e.clientX-b.left,e.clientY-b.top);$('ctxX').value=p.x;$('ctxY').value=p.y;readFields();positionLabel();preview()}
+ stage.onpointerdown=e=>{if(!cfg||busy||!previewOn)return;drag=true;stage.setPointerCapture(e.pointerId);move(e)};stage.onpointermove=move;stage.onpointerup=stage.onpointercancel=()=>drag=false;
  const logoJobs=new Map();
  for(const side of ['Left','Right']){
   const key=side.toLowerCase();
@@ -2374,17 +2378,19 @@ $('communityFile').onchange=async e=>{
     if(token!==generation||logoJobs.get(job)!==serial)return;
     cfg.profiles[preset][key+'Logo']=data;cfg.profiles[preset][key+'Enabled']=true;
     if(cfg.preset===preset){refreshLogos();preview()}
-    status('Logo ready · Show / update to apply');
+    status('Logo ready · Save preset or press ON');
    }catch(e){if(token===generation)status(e.message)}
    finally{uploads--;if(token===generation){toggleControls()}else if(cfg){toggleControls()}}
   };
   $('ctx'+side+'Remove').onclick=()=>{
    if(!cfg||busy)return;readFields();logoJobs.delete(cfg.preset+':'+key);
    cfg.profiles[cfg.preset][key+'Logo']='';if(side==='Right')cfg.profiles[cfg.preset].rightEnabled=false;
-   refreshLogos();preview();status('Logo removed · Show / update to apply');
+   refreshLogos();preview();status('Logo removed · Save preset or press ON');
   };
  }
  $('ctxShowStatus').onchange=()=>{readFields();preview()};
- $('ctxShow').onclick=()=>save(true);$('ctxHide').onclick=()=>save(false);
+ $('ctxShow').onclick=()=>save('on');$('ctxHide').onclick=()=>save('off');$('ctxTest').onclick=()=>save('test');
+ $('ctxPreviewBtn').onclick=()=>{if(!enabled())return;readFields();setPreview(!previewOn)};
+ document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click',()=>{if(btn.dataset.tab!=='context')setPreview(false)}));
  if(state.me)window.contextChannel();
 })();

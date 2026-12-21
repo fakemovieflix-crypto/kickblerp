@@ -7,7 +7,7 @@ test('glass theme stays in dashboard and keeps authoritative feature controls',(
  const page=read('index.html'),overlay=read('overlay.html'),css=read('glass-studio.css');
  for(const id of ['quickClaim','hijackToggle','cinematicToggle','channelSwitcher','btnUserSignOut','rewardSearch','btnNewReward','ctxShow','ctxOpacity','engagementSave','socialSave','saveRewardSizes','studioMobileMore'])assert.equal((page.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
- assert.match(page,/glass-studio\.css\?v=2/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
+ assert.match(page,/glass-studio\.css\?v=3/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
  assert.match(css,/@media\(max-width:1000px\)/);assert.match(css,/@media\(max-width:600px\)/);assert.match(css,/studio-drawer-open .dashboard-layout .sidebar\{display:flex/);
 });
 test('real reward cards display actual counts and retain all actions without exposing unsafe reward labels',()=>{
@@ -45,4 +45,24 @@ test('dashboard fills the viewport without desktop width cap and adapts wide rew
  assert.match(css,/\.sidebar\{top:0;height:100dvh/);
  assert.match(css,/@media\(min-width:1500px\).*repeat\(4,minmax\(0,1fr\)\)/);
  assert.match(css,/@media\(min-width:2200px\).*repeat\(5,minmax\(0,1fr\)\)/);
+});
+
+test('stream context editor explicitly separates local preview, save, test, on and off',()=>{
+ const src=read('app.js'),page=read('index.html');
+ for(const id of ['ctxPreviewBtn','ctxTest','ctxShow','ctxHide','ctxSave','ctxLiveState'])assert.equal((page.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+ assert.match(src,/if\(previewOn\)\{player \|\|= window\.KBContext\.player/);
+ assert.match(src,/b\.onclick=\(\)=>\{if\(!enabled\(\)\)return;readFields\(\);cfg\.preset=k;fill\(\)\}/);
+ for(const [id,action] of [['ctxSave','save'],['ctxTest','test'],['ctxShow','on'],['ctxHide','off']])assert.ok(src.includes("$('"+id+"').onclick=()=>save('"+action+"')"));
+});
+test('OBS test hides locally after five seconds and does not overwrite persistent ON',()=>{
+ const src=read('overlay.js'),snippet=src.slice(src.indexOf('  let contextPlayer,'),src.indexOf("    if (eventName === 'cinematic')"))+'\n}';
+ let next=0;const timers=new Map(),shown=[];
+ const ctx={isPreview:false,targetBuild:null,window:{KBContext:{player:()=>({show:c=>shown.push(c)})}},document:{body:{}},setTimeout:(fn,ms)=>{assert.equal(ms,5000);timers.set(++next,fn);return next},clearTimeout:id=>timers.delete(id)};
+ vm.runInNewContext(snippet,ctx);
+ const event=(type,active)=>ctx.onSseEvent(type,JSON.stringify({active}));
+ event('context',false);event('context-test',true);assert.equal(shown.at(-1).active,true);assert.equal(timers.size,1);
+ const fn=timers.values().next().value;timers.clear();fn();assert.equal(shown.at(-1).active,false);
+ event('context-test',true);event('context',true);assert.equal(timers.size,0);
+ event('context-test',true);assert.equal(timers.size,0);assert.equal(shown.at(-1).active,true);
+ event('context',false);assert.equal(shown.at(-1).active,false);
 });

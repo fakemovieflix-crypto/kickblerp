@@ -42,13 +42,44 @@ export function normalizeContext(raw){
  return {active:raw?.active===true,preset,size:p.size,x:p.x,y:p.y,profiles};
 }
 export function overlayContext(config){const p=config.profiles[config.preset];return {active:config.active,preset:config.preset,size:config.size,x:config.x,y:config.y,profiles:{[config.preset]:{...p,leftLogo:config.active&&p.leftEnabled?p.leftLogo:'',rightLogo:config.active&&p.rightEnabled?p.rightLogo:''}}}}
+// Drafts and the explicitly published snapshot are independent. Legacy active flags
+// are intentionally ignored: users must press ON after this migration.
 export function createStreamContext(db,hub){
  const pending=new Map(),key=id=>'context:v1:'+id;
  function ordered(id,fn){const p=(pending.get(id)||Promise.resolve()).catch(()=>{}).then(fn);pending.set(id,p);const done=()=>{if(pending.get(id)===p)pending.delete(id)};p.then(done,done);return p}
- async function read(id){const value=await db.getSetting(key(id));let raw;try{raw=JSON.parse(value||'null')}catch{}return normalizeContext(raw)}
+ async function read(id){
+  const value=await db.getSetting(key(id));let raw;try{raw=JSON.parse(value||'null')}catch{}
+  const draft=normalizeContext(raw?.schema===3?raw.draft:raw);draft.active=false;
+  const live=raw?.schema===3&&raw.live?.active===true?overlayContext(normalizeContext(raw.live)):null;
+  return {draft,live};
+ }
+ const reply=(id,record,sources=hub.getContextClientCount(id))=>({config:{...record.draft,active:!!record.live},liveName:record.live?.profiles?.[record.live.preset]?.name||'',sources});
+ const sendState=(id,record)=>hub.context(id,record.live||overlayContext({...record.draft,active:false}));
+ const save=(id,record)=>db.setSetting(key(id),JSON.stringify({schema:3,...record}));
  return {
-  get:id=>ordered(id,async()=>({config:await read(id),sources:hub.getContextClientCount(id)})),
-  set:(id,input)=>ordered(id,async()=>{const old=await read(id);if(input?.schema!==2&&Object.keys(old.profiles).some(k=>k.startsWith('saved-')||old.profiles[k].opacity!==100||old.profiles[k].size!==old.size||old.profiles[k].x!==old.x||old.profiles[k].y!==old.y))throw Object.assign(Error('Refresh the dashboard before changing saved presets.'),{status:409});const config=normalizeContext(input);await db.setSetting(key(id),JSON.stringify(config));return {config,sources:hub.context(id,overlayContext(config))}}),
-  connect:(id,res)=>ordered(id,async()=>{const cfg=await read(id);if(res.destroyed)return;res._kbMeta.context=true;res.write('event: context\ndata: '+JSON.stringify(overlayContext(cfg))+'\n\n')})
+  get:id=>ordered(id,async()=>reply(id,await read(id))),
+  set:(id,action,input)=>ordered(id,async()=>{
+   if(!['save','on','off','test'].includes(action))throw Object.assign(Error('Refresh the dashboard and choose an explicit action.'),{status:409});
+   const record=await read(id);
+   if(action==='off'){
+    record.live=null;await save(id,record);return reply(id,record,sendState(id,record));
+   }
+   if(!input||typeof input!=='object'||input.schema!==3)throw Object.assign(Error('Refresh the dashboard before changing saved presets.'),{status:409});
+   const draft=normalizeContext(input);draft.active=false;
+   if(action==='test'){
+    if(record.live)throw Object.assign(Error('Turn the live context OFF before testing.'),{status:409});
+    const sent=hub.contextTest(id,overlayContext({...draft,active:true}));
+    return reply(id,record,sent);
+   }
+   record.draft=draft;
+   if(action==='on')record.live=overlayContext({...draft,active:true});
+   await save(id,record);
+   return action==='on'?reply(id,record,sendState(id,record)):reply(id,record);
+  }),
+  connect:(id,res,testCapable=false)=>ordered(id,async()=>{
+   const record=await read(id);if(res.destroyed)return;
+   res._kbMeta.context=true;res._kbMeta.contextTest=testCapable===true;
+   res.write('event: context\ndata: '+JSON.stringify(record.live||overlayContext({...record.draft,active:false}))+'\n\n');
+  })
  };
 }
