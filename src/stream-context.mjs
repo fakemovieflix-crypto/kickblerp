@@ -10,6 +10,7 @@ const defaults={
 };
 const text=(v,f,n)=>typeof v==='string'?v.trim().slice(0,n):f;
 const color=(v,f)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:f;
+export const CONTEXT_MOTIONS=['auto','left','right','top','bottom','top-left','top-right','bottom-left','bottom-right','zoom','fade','original'];
 const num=(v,f,lo,hi)=>typeof v==='number'&&Number.isFinite(v)?Math.round(Math.max(lo,Math.min(hi,v))):f;
 // Restrict to small static WebP produced by the client canvas; never fetch arbitrary URLs.
 export const MAX_CONTEXT_LOGO_CHARS=16000;
@@ -36,7 +37,7 @@ export function normalizeContext(raw){
  for(const p of [...presets,...extra]){
   const a=raw?.profiles?.[p],kind=presets.includes(p)?p:presets.includes(a?.kind)?a.kind:'custom',d=defaults[kind];
   const accent=color(a?.accent,d.accent);
-  profiles[p]={name:names[p]||text(a?.name,'Saved preset',32)||'Saved preset',kind,opacity:num(a?.opacity,100,0,100),size:num(a?.size,num(raw?.size,100,30,100),30,100),x:num(a?.x,num(raw?.x,50,0,100),0,100),y:num(a?.y,num(raw?.y,100,0,100),0,100),title:text(a?.title,d.title,70)||d.title,sub:text(a?.sub,d.sub,80),accent,titleColor:color(a?.titleColor,'#f8f8fa'),subColor:color(a?.subColor,accent),statusColor:color(a?.statusColor,accent),background:color(a?.background,'#17171b'),leftEnabled:a?.leftEnabled!==false,rightEnabled:a?.rightEnabled===true,leftLogo:logo(a?.leftLogo),rightLogo:logo(a?.rightLogo),leftFit:a?.leftFit==='contain'?'contain':'cover',rightFit:a?.rightFit==='contain'?'contain':'cover',showStatus:a?.showStatus!==false};
+  profiles[p]={name:names[p]||text(a?.name,'Saved preset',32)||'Saved preset',kind,motion:CONTEXT_MOTIONS.includes(a?.motion)?a.motion:'auto',opacity:num(a?.opacity,100,0,100),size:num(a?.size,num(raw?.size,100,30,100),30,100),x:num(a?.x,num(raw?.x,50,0,100),0,100),y:num(a?.y,num(raw?.y,100,0,100),0,100),title:text(a?.title,d.title,70)||d.title,sub:text(a?.sub,d.sub,80),accent,titleColor:color(a?.titleColor,'#f8f8fa'),subColor:color(a?.subColor,accent),statusColor:color(a?.statusColor,accent),background:color(a?.background,'#17171b'),leftEnabled:a?.leftEnabled!==false,rightEnabled:a?.rightEnabled===true,leftLogo:logo(a?.leftLogo),rightLogo:logo(a?.rightLogo),leftFit:a?.leftFit==='contain'?'contain':'cover',rightFit:a?.rightFit==='contain'?'contain':'cover',showStatus:a?.showStatus!==false};
  }
  const preset=Object.hasOwn(profiles,raw?.preset)?raw.preset:'gang',p=profiles[preset];
  return {active:raw?.active===true,preset,size:p.size,x:p.x,y:p.y,profiles};

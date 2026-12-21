@@ -2443,11 +2443,11 @@ $('communityFile').onchange=async e=>{
 };
 
 (()=>{
- const fields={title:'ctxTitle',sub:'ctxSub',accent:'ctxAccent',titleColor:'ctxTitleColor',subColor:'ctxSubColor',statusColor:'ctxStatusColor',background:'ctxBackground'};
- let id='',generation=0,cfg=null,loadedPreset='',busy=false,player,uploads=0,previewOn=false,liveName='';
+ const fields={title:'ctxTitle',sub:'ctxSub',accent:'ctxAccent',titleColor:'ctxTitleColor',subColor:'ctxSubColor',statusColor:'ctxStatusColor',background:'ctxBackground',motion:'ctxMotion'};
+ let id='',generation=0,cfg=null,loadedPreset='',busy=false,player,uploads=0,previewOn=false,liveName='',previewTimer=null;
  const enabled=()=>!!cfg&&!busy&&!uploads;
  function status(msg){$('ctxStatus').textContent=msg;toggleControls()}
- function toggleControls(){for(const el of $('tab-context').querySelectorAll('input,select'))el.disabled=!cfg||busy;for(const k of ['Show','Hide','Save','New','Duplicate','Rename','Delete','Preset','PreviewBtn','Test'])$('ctx'+k).disabled=!enabled();if(cfg){const custom=cfg.preset.startsWith('saved-');$('ctxRename').disabled=$('ctxDelete').disabled=!enabled()||!custom;$('ctxNew').disabled=$('ctxDuplicate').disabled=!enabled()||Object.keys(cfg.profiles).length>=12;}for(const b of $('ctxQuickPresets').querySelectorAll('button'))b.disabled=!enabled();$('ctxTest').disabled=!enabled()||!!cfg?.active;$('ctxHide').disabled=!cfg||busy;const badge=$('ctxLiveState');badge.textContent=cfg?.active?'ON · '+liveName:'OFF';badge.dataset.live=String(!!cfg?.active);}
+ function toggleControls(){for(const el of $('tab-context').querySelectorAll('input,select'))el.disabled=!cfg||busy;for(const k of ['Show','Hide','Save','New','Duplicate','Rename','Delete','Preset','PreviewBtn','Test'])$('ctx'+k).disabled=!enabled();if(cfg){const custom=cfg.preset.startsWith('saved-');$('ctxRename').disabled=$('ctxDelete').disabled=!enabled()||!custom;$('ctxNew').disabled=$('ctxDuplicate').disabled=!enabled()||Object.keys(cfg.profiles).length>=12;}for(const b of $('ctxQuickPresets').querySelectorAll('button'))b.disabled=!enabled();for(const b of $('ctxPositionGrid').querySelectorAll('button'))b.disabled=!enabled();$('ctxReplay').disabled=!enabled()||!previewOn;$('ctxTest').disabled=!enabled()||!!cfg?.active;$('ctxHide').disabled=!cfg||busy;const badge=$('ctxLiveState');badge.textContent=cfg?.active?'ON · '+liveName:'OFF';badge.dataset.live=String(!!cfg?.active);}
  function readFields(){
   if(!cfg||!loadedPreset)return;
   const p=cfg.profiles[loadedPreset];for(const [key,el] of Object.entries(fields))p[key]=$(el).value;
@@ -2457,13 +2457,22 @@ $('communityFile').onchange=async e=>{
  function preview(){
   if(!cfg)return;
   for(const key of ['Opacity','Size','X','Y'])$('ctx'+key+'Value').textContent=$('ctx'+key).value+'%';
-  if(previewOn){player ||= window.KBContext.player($('ctxPreview'));player.show({...cfg,active:true});}
+  positionLabel();
+  if(previewOn){player ||= window.KBContext.player($('ctxPreview'));if(previewTimer===null)player.show({...cfg,active:true});}
  }
- function setPreview(on){previewOn=!!on;$('ctxPreviewBtn').setAttribute('aria-pressed',String(previewOn));$('ctxPreviewBtn').textContent=previewOn?'Hide local preview':'Preview (local)';$('ctxPreviewHint').hidden=previewOn;if(!previewOn)player?.show({active:false});else preview();}
+ function setPreview(on){clearTimeout(previewTimer);previewTimer=null;previewOn=!!on;$('ctxPreviewBtn').setAttribute('aria-pressed',String(previewOn));$('ctxPreviewBtn').textContent=previewOn?'Hide local preview':'Preview (local)';$('ctxPreviewHint').hidden=previewOn;if(!previewOn)player?.show({active:false});else preview();toggleControls();}
+ function replayPreview(){
+  if(!previewOn||!cfg)return;
+  clearTimeout(previewTimer);player?.show({active:false});previewTimer=setTimeout(()=>{previewTimer=null;preview()},490);
+  preview();
+ }
  function positionLabel(){
   const names=['Top','Center','Bottom'],xs=['left','center','right'];
   const x=[0,50,100].indexOf(cfg.x),y=[0,50,100].indexOf(cfg.y);
-  $('ctxPosition').value=x<0||y<0?'Custom':x===1&&y===1?'Center':names[y]+' '+xs[x];
+  $('ctxPosition').textContent=x<0||y<0?'Custom position':x===1&&y===1?'Center':names[y]+' '+xs[x];
+  for(const b of $('ctxPositionGrid').querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.x===cfg.x&&+b.dataset.y===cfg.y));
+  const m=window.KBContext.motion(cfg.profiles[cfg.preset].motion,cfg.x,cfg.y);
+  $('ctxMotionResolved').textContent=m==='zoom'?'Zoom in / out':m==='fade'?'Soft fade':m==='original'?'Original pill reveal':'Slide from '+m.replace('-',' ');
  }
  function refreshLogos(){
   if(!cfg)return;const p=cfg.profiles[cfg.preset];
@@ -2526,7 +2535,10 @@ $('communityFile').onchange=async e=>{
  $('ctxDelete').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-')||!confirm('Delete this preset?'))return;delete cfg.profiles[cfg.preset];cfg.preset='gang';fill();save('save')};$('ctxSave').onclick=()=>save('save');
  for(const el of Object.values(fields))$(el).oninput=()=>{readFields();preview()};
  for(const k of ['Opacity','Size','X','Y'])$('ctx'+k).oninput=()=>{readFields();positionLabel();preview()};
- $('ctxPosition').onchange=()=>{if(!cfg)return;const p=$('ctxPosition').value.toLowerCase();if(p==='custom')return;$('ctxX').value=p.includes('left')?0:p.includes('right')?100:50;$('ctxY').value=p.includes('top')?0:p.includes('bottom')?100:50;readFields();preview()};
+ for(const b of $('ctxPositionGrid').querySelectorAll('button'))b.onclick=()=>{if(!enabled())return;$('ctxX').value=b.dataset.x;$('ctxY').value=b.dataset.y;readFields();if(previewOn)replayPreview();else preview()};
+ $('ctxMotion').oninput=null;
+ $('ctxMotion').onchange=()=>{if(!cfg)return;readFields();if(previewOn)replayPreview();else preview()};
+ $('ctxReplay').onclick=()=>{if(!enabled()||!previewOn)return;readFields();replayPreview()};
  const stage=$('ctxPreview');let drag=false;
  function move(e){if(!drag||!cfg||busy||!previewOn)return;const layer=stage.querySelector('.kb-context-layer'),card=layer?.querySelector('.kb-context');if(!card)return;const b=layer.getBoundingClientRect(),p=window.KBContext.fromPoint(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,e.clientX-b.left,e.clientY-b.top);$('ctxX').value=p.x;$('ctxY').value=p.y;readFields();positionLabel();preview()}
  stage.onpointerdown=e=>{if(!cfg||busy||!previewOn)return;drag=true;stage.setPointerCapture(e.pointerId);move(e)};stage.onpointermove=move;stage.onpointerup=stage.onpointercancel=()=>drag=false;

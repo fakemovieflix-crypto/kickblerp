@@ -85,3 +85,16 @@ test('explicit OBS test is transient and isolated to upgraded non-preview source
  assert.deepEqual([old,b,preview].map(r=>r.frames.length),counts);
  const reconnect=new Response();hub.addOverlayClient('a',reconnect);await svc.connect('a',reconnect,true);assert.match(reconnect.frames.at(-1),/"active":false/);
 });
+
+test('animation selection is bounded, per preset, and publishing is separate from saving',async()=>{
+ const mem=new Map(),frames=[],db={getSetting:k=>mem.get(k),setSetting:async(k,v)=>mem.set(k,v)};
+ const svc=createStreamContext(db,{getContextClientCount:()=>1,context:(id,cfg)=>{frames.push(cfg);return 1}});
+ const c=normalizeContext({preset:'gang',profiles:{gang:{motion:'left',x:0,y:50},rp:{motion:'fade'},custom:{motion:'url(evil)'}}});
+ assert.equal(c.profiles.gang.motion,'left');assert.equal(c.profiles.rp.motion,'fade');assert.equal(c.profiles.custom.motion,'auto');assert.equal(c.profiles.prediction.motion,'auto');
+ assert.equal(normalizeContext({}).profiles.gang.motion,'auto');
+ await svc.set('a','on',{...c,schema:3});assert.equal(frames[0].profiles.gang.motion,'left');
+ c.profiles.gang.motion='right';await svc.set('a','save',{...c,schema:3});assert.equal(frames.length,1);
+ assert.equal((await svc.get('a')).config.profiles.gang.motion,'right');
+ assert.equal((await svc.get('b')).config.profiles.gang.motion,'auto');
+ const res={_kbMeta:{},write:f=>frames.push(f)};await svc.connect('a',res);assert.match(frames.at(-1),/"motion":"left"/);
+});

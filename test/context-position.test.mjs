@@ -19,3 +19,16 @@ test('drag coordinates and persisted percent values agree at each size',()=>{
  assert.deepEqual(drag(960,540,450,90,480,270),{x:50,y:50});
  assert.deepEqual(drag(960,540,450,90,0,540),{x:0,y:100});
 });
+
+test('auto animations match all nine positions and manual choices override position',()=>{
+ const expected=[['top-left','top','top-right'],['left','zoom','right'],['bottom-left','bottom','bottom-right']];
+ for(const [yi,y] of [0,50,100].entries())for(const [xi,x] of [0,50,100].entries())assert.equal(context.contextMotion('auto',x,y),expected[yi][xi]);
+ assert.equal(context.contextMotion('auto',10,48),'left');
+ assert.equal(context.contextMotion('right',0,50),'right');
+ for(const name of ['fade','zoom','original','top-right'])assert.equal(context.contextMotion(name,0,50),name);
+ assert.equal(context.contextMotion('bad-css',100,50),'right');
+ assert.match(src,/kbDirectionalEnter/);
+ assert.match(src,/kbDirectionalExit/);
+ assert.match(src,/kbZoomExit/);
+ assert.match(src,/kbFadeExit/);
+});

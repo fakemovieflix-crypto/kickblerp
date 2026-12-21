@@ -7,7 +7,7 @@ test('glass theme stays in dashboard and keeps authoritative feature controls',(
  const page=read('index.html'),overlay=read('overlay.html'),css=read('glass-studio.css');
  for(const id of ['quickClaim','hijackToggle','cinematicToggle','channelSwitcher','btnUserSignOut','rewardSearch','btnNewReward','ctxShow','ctxOpacity','engagementSave','socialSave','saveRewardSizes','studioMobileMore'])assert.equal((page.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
- assert.match(page,/glass-studio\.css\?v=3/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
+ assert.match(page,/glass-studio\.css\?v=4/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
  assert.match(css,/@media\(max-width:1000px\)/);assert.match(css,/@media\(max-width:600px\)/);assert.match(css,/studio-drawer-open .dashboard-layout .sidebar\{display:flex/);
 });
 test('real reward cards display actual counts and retain all actions without exposing unsafe reward labels',()=>{
@@ -65,4 +65,17 @@ test('OBS test hides locally after five seconds and does not overwrite persisten
  event('context-test',true);event('context',true);assert.equal(timers.size,0);
  event('context-test',true);assert.equal(timers.size,0);assert.equal(shown.at(-1).active,true);
  event('context',false);assert.equal(shown.at(-1).active,false);
+});
+
+test('organized context editor has one motion field, nine positions and a local-only replay',()=>{
+ const page=read('index.html'),src=read('app.js');
+ const context=page.slice(page.indexOf('id="tab-context"'),page.indexOf('id="tab-social"'));
+ for(const id of ['ctxMotion','ctxMotionResolved','ctxPositionGrid','ctxReplay','ctxPreset','ctxOpacity','ctxSize','ctxX','ctxY','ctxLeftLogo','ctxRightLogo'])
+  assert.equal((context.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+ assert.equal((context.match(/data-x="(?:0|50|100)" data-y="(?:0|50|100)"/g)||[]).length,9);
+ assert.match(context,/Position &amp; animation/);
+ assert.match(context,/Stream controls/);
+ const replay=src.slice(src.indexOf(' function replayPreview(){'),src.indexOf(' function positionLabel(){'));
+ assert.match(replay,/player\?\.show\(\{active:false\}\)/);assert.doesNotMatch(replay,/api\(|save\(/);
+ assert.match(src,/motion:'ctxMotion'/);
 });

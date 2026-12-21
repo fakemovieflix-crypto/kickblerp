@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=split-trim-1" />
 <link rel="stylesheet" href="/social.css?v=11">
-  <link rel="stylesheet" href="/glass-studio.css?v=3">
+  <link rel="stylesheet" href="/glass-studio.css?v=4">
 </head>
 <body>
   <div class="studio-horizon" aria-hidden="true"></div>
@@ -205,29 +205,64 @@
         </div>
       </section>
       <section id="tab-context" class="tab-panel">
-        <div class="panel-card"><div class="socialHero"><div><h3>Stream context</h3><p class="muted">Show a persistent animated message on your existing OBS source.</p></div><div class="ctx-live-readout"><strong id="ctxLiveState" aria-live="polite">OFF</strong><span id="ctxStatus" role="status">Loading…</span></div></div>
-          <div class="context-grid"><div>
-            <div class="btn-group" id="ctxQuickPresets"></div><label>Preset<select id="ctxPreset"><option value="gang">Gang War</option><option value="rp">RP Situation</option><option value="custom">Custom Text</option><option value="prediction">Kick Prediction</option></select></label><div class="btn-group"><button type="button" class="btn btn-ghost btn-sm" id="ctxNew">+ New</button><button type="button" class="btn btn-ghost btn-sm" id="ctxDuplicate">Duplicate</button><button type="button" class="btn btn-ghost btn-sm" id="ctxRename">Rename</button><button type="button" class="btn btn-ghost btn-sm" id="ctxDelete">Delete</button><button type="button" class="btn btn-ghost btn-sm" id="ctxSave">Save preset</button></div>
+        <div class="panel-card ctx-studio">
+          <div class="socialHero"><div><h3>Stream context</h3><p class="muted">Persistent animated messages for your OBS overlay.</p></div><div class="ctx-live-readout"><strong id="ctxLiveState" aria-live="polite">OFF</strong><span id="ctxStatus" role="status">Loading…</span></div></div>
+          <section class="ctx-section ctx-presets">
+            <h4>Presets</h4>
+            <div class="btn-group" id="ctxQuickPresets"></div>
+            <div class="ctx-preset-tools">
+              <label>Selected preset<select id="ctxPreset"><option value="gang">Gang War</option><option value="rp">RP Situation</option><option value="custom">Custom Text</option><option value="prediction">Kick Prediction</option></select></label>
+              <div class="btn-group"><button type="button" class="btn btn-ghost btn-sm" id="ctxNew">+ New</button><button type="button" class="btn btn-ghost btn-sm" id="ctxDuplicate">Duplicate</button><button type="button" class="btn btn-ghost btn-sm" id="ctxRename">Rename</button><button type="button" class="btn btn-ghost btn-sm" id="ctxDelete">Delete</button><button type="button" class="btn btn-kick btn-sm" id="ctxSave">Save preset</button></div>
+            </div>
             <p class="muted" id="ctxPredictionHelp" hidden>Manual mode: enter the question exactly as shown on Kick, then press ON. Press OFF after the prediction ends. Automatic native prediction events are not available in the official API.</p>
-            <label>Main text<input id="ctxTitle" maxlength="70" type="text"></label>
-            <label>Secondary text<input id="ctxSub" maxlength="80" type="text"></label>
+          </section>
+          <div class="context-grid">
+            <div class="ctx-column">
+              <section class="ctx-section"><h4>Text</h4>
+                <label>Main text<input id="ctxTitle" maxlength="70" type="text"></label>
+                <label>Secondary text<input id="ctxSub" maxlength="80" type="text"></label>
+                <label class="context-check"><input id="ctxShowStatus" type="checkbox" checked> Show LIVE badge</label>
+              </section>
+              <section class="ctx-section"><h4>Appearance</h4>
             <div class="context-colors"><label>Icon<input id="ctxAccent" type="color"></label><label>Main text<input id="ctxTitleColor" type="color"></label><label>Secondary text<input id="ctxSubColor" type="color"></label><label>LIVE badge<input id="ctxStatusColor" type="color"></label><label>Background<input id="ctxBackground" type="color"></label></div>
+
+                <label>Background opacity <output id="ctxOpacityValue">100%</output><input id="ctxOpacity" type="range" min="0" max="100" value="100"></label>
+                <label>Overlay size <output id="ctxSizeValue">100%</output><input id="ctxSize" type="range" min="30" max="100" value="100"></label>
+              </section>
+              <details class="ctx-section ctx-logos" open><summary>Logos</summary>
             <div class="context-logo-grid">
               <div class="context-logo-setting"><label><input id="ctxLeftEnabled" type="checkbox" checked> Left logo</label><div class="context-logo-row"><div class="context-logo-thumb"><img id="ctxLeftThumb" alt="Left logo" hidden><span id="ctxLeftEmpty">Preset</span></div><div><label class="ctx-upload">Upload logo<input id="ctxLeftLogo" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="btn btn-ghost btn-sm" id="ctxLeftRemove">Remove</button></div></div><label>Logo fit<select id="ctxLeftFit"><option value="cover">Fill circle (crop)</option><option value="contain">Fit entire logo</option></select></label></div>
               <div class="context-logo-setting"><label><input id="ctxRightEnabled" type="checkbox"> Right logo</label><div class="context-logo-row"><div class="context-logo-thumb"><img id="ctxRightThumb" alt="Right logo" hidden><span id="ctxRightEmpty">No logo</span></div><div><label class="ctx-upload">Upload logo<input id="ctxRightLogo" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="btn btn-ghost btn-sm" id="ctxRightRemove">Remove</button></div></div><label>Logo fit<select id="ctxRightFit"><option value="cover">Fill circle (crop)</option><option value="contain">Fit entire logo</option></select></label></div>
             </div>
-            <label class="context-check"><input id="ctxShowStatus" type="checkbox" checked> Show LIVE badge</label>
-            <p class="muted">PNG, JPG or WebP up to 8 MB. Logos are compressed in your browser and saved separately per preset. Turn both off for text only.</p>
-            <div class="btn-group ctx-playback-controls"><button type="button" id="ctxPreviewBtn" class="btn btn-ghost" aria-pressed="false" disabled>Preview (local)</button><button type="button" id="ctxTest" class="btn btn-ghost" disabled>Test on OBS · 5s</button><button type="button" id="ctxShow" class="btn btn-kick" disabled>ON · Apply to stream</button><button type="button" id="ctxHide" class="btn btn-danger" disabled>OFF · Hide overlay</button></div>
-            <p class="muted">Save preset and select presets without affecting OBS. Only ON publishes a persistent overlay. Test on OBS briefly shows the draft on stream and auto-hides after 5 seconds (available while OFF).</p>
-          </div><div>
-            <div id="ctxPreview" class="context-preview" aria-label="Local OBS preview"><div id="ctxPreviewHint">Press Preview to see your overlay locally</div></div>
-            <label>Background opacity <output id="ctxOpacityValue">100%</output><input id="ctxOpacity" type="range" min="0" max="100" value="100"></label><label>Size <output id="ctxSizeValue">100%</output><input id="ctxSize" type="range" min="30" max="100" value="100"></label>
-            <label>Position<select id="ctxPosition"><option>Bottom center</option><option>Bottom left</option><option>Bottom right</option><option>Center</option><option>Center left</option><option>Center right</option><option>Top center</option><option>Top left</option><option>Top right</option><option>Custom</option></select></label>
-            <label>Horizontal <output id="ctxXValue">50%</output><input id="ctxX" type="range" min="0" max="100" value="50"></label>
-            <label>Vertical <output id="ctxYValue">100%</output><input id="ctxY" type="range" min="0" max="100" value="100"></label>
-            <p class="muted">Drag anywhere in the preview or use the sliders to move the overlay all the way to any screen edge. Press Preview before dragging. Changes go live only when you press ON.</p>
-          </div></div>
+
+                <p class="muted">PNG, JPG or WebP up to 8 MB. Images are compressed in your browser. Turn both logos off for text only.</p>
+              </details>
+            </div>
+            <div class="ctx-column ctx-right-column">
+              <section class="ctx-section ctx-preview-section">
+                <div class="ctx-section-head"><h4>OBS preview</h4><span class="muted">LOCAL ONLY</span></div>
+                <div id="ctxPreview" class="context-preview" aria-label="Local OBS preview"><div id="ctxPreviewHint">Press Preview to see your overlay locally</div></div>
+                <div class="ctx-preview-foot"><span id="ctxPosition">Bottom center</span><strong id="ctxMotionResolved">Slide from bottom</strong></div>
+                <div class="btn-group"><button type="button" id="ctxPreviewBtn" class="btn btn-ghost" aria-pressed="false" disabled>Preview (local)</button><button type="button" id="ctxReplay" class="btn btn-ghost" disabled>↻ Replay animation</button></div>
+              </section>
+              <section class="ctx-section"><h4>Position &amp; animation</h4>
+                <div class="ctx-position-grid" id="ctxPositionGrid" role="group" aria-label="OBS position">
+                  <button type="button" data-x="0" data-y="0">Top left</button><button type="button" data-x="50" data-y="0">Top center</button><button type="button" data-x="100" data-y="0">Top right</button>
+                  <button type="button" data-x="0" data-y="50">Center left</button><button type="button" data-x="50" data-y="50">Center</button><button type="button" data-x="100" data-y="50">Center right</button>
+                  <button type="button" data-x="0" data-y="100">Bottom left</button><button type="button" data-x="50" data-y="100">Bottom center</button><button type="button" data-x="100" data-y="100">Bottom right</button>
+                </div>
+                <div class="ctx-offsets"><label>Horizontal <output id="ctxXValue">50%</output><input id="ctxX" type="range" min="0" max="100" value="50"></label><label>Vertical <output id="ctxYValue">100%</output><input id="ctxY" type="range" min="0" max="100" value="100"></label></div>
+                <label>Entry &amp; exit animation<select id="ctxMotion">
+                  <option value="auto">Auto · match position</option><optgroup label="Directional"><option value="left">Slide from left</option><option value="right">Slide from right</option><option value="top">Slide from top</option><option value="bottom">Slide from bottom</option><option value="top-left">Diagonal · top left</option><option value="top-right">Diagonal · top right</option><option value="bottom-left">Diagonal · bottom left</option><option value="bottom-right">Diagonal · bottom right</option></optgroup><optgroup label="Other styles"><option value="zoom">Zoom in / out</option><option value="fade">Soft fade</option><option value="original">Original pill reveal</option></optgroup>
+                </select></label>
+                <p class="muted">Auto matches the screen edge. Drag the card in Preview or use the position sliders for finer adjustment.</p>
+              </section>
+              <section class="ctx-section ctx-live-section"><h4>Stream controls</h4>
+                <div class="btn-group ctx-playback-controls"><button type="button" id="ctxTest" class="btn btn-ghost" disabled>Test on OBS · 5s</button><button type="button" id="ctxShow" class="btn btn-kick" disabled>ON · Apply to stream</button><button type="button" id="ctxHide" class="btn btn-danger" disabled>OFF · Hide overlay</button></div>
+                <p class="muted">Save preset does not affect OBS. Only ON publishes a persistent overlay. Test displays the draft for 5 seconds while OFF.</p>
+              </section>
+            </div>
+          </div>
         </div>
       </section>
       <section id="tab-social" class="tab-panel">
@@ -868,8 +903,8 @@
     <button type="button" data-mobile-tab="community"><span aria-hidden="true">♫</span>Sounds</button>
     <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
   </nav>
-  <script src="/social.js?v=overlay-opacity-2"></script>
-  <script src="/app.js?v=split-trim-1"></script>
+  <script src="/social.js?v=context-motion-1"></script>
+  <script src="/app.js?v=context-motion-1"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>
