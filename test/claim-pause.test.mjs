@@ -211,3 +211,51 @@ test('dashboard saves announcement text without sending it and preserves unsaved
  const board=server.slice(server.indexOf('// Public Viewer Soundboard API'),server.indexOf('// Public Viewer Soundboard API')+2500);
  assert.doesNotMatch(board,/claim_messages/);
 });
+
+function noticeFixture(){
+ const f=fixture();f.list.find(r=>r.id==='unlinked').is_paused=true;
+ const trace=[];let creates=0;
+ const db={getStreamerById:async()=>({...f.s}),listRewards:async()=>f.list.slice(0,4).map(r=>({kick_reward_id:r.id,is_enabled:1})),
+  swapClaimPause:async(id,before,after)=>{if(f.s.claim_pause!==before)return false;f.s.claim_pause=after;return true},
+  saveClaimNotice:async(id,value)=>{f.s.claim_notice_id=value}};
+ f.api.createNotice=async r=>{assert.equal(r.is_enabled,false);assert.equal(r.should_redemptions_skip_request_queue,false);creates++;const item={...r,id:'notice',is_paused:false};f.list.push(item);trace.push(['create',false]);return {id:item.id}};
+ const update=f.api.update;
+ f.api.update=async(id,patch)=>{trace.push([id,{...patch}]);if(id==='notice'&&patch.is_enabled===true){assert.equal(f.list.find(r=>r.id===id).is_paused,true);assert.equal(patch.is_paused,true)}await update(id,patch)};
+ return {...f,trace,db,service:()=>createClaimPause(db,async()=>f.api),creates:()=>creates,notice:()=>f.list.find(r=>r.id==='notice')};
+}
+test('pause creates one hidden notice, verifies pause before enabling, resumes by hiding before restoring',async()=>{
+ const f=noticeFixture();
+ await f.service().change(f.s.id,true);
+ assert.equal(f.creates(),1);assert.equal(f.notice().title,'REWARDS ARE CURRENTLY PAUSED');
+ assert.equal(f.notice().is_enabled,true);assert.equal(f.notice().is_paused,true);
+ await f.service().change(f.s.id,true);assert.equal(f.creates(),1);
+ f.trace.length=0;
+ await f.service().change(f.s.id,false);
+ assert.equal(f.notice().is_enabled,false);assert.equal(f.trace[0][0],'notice');
+ assert.equal(claimStatus(f.s),'open');
+ await f.service().change(f.s.id,true);assert.equal(f.creates(),1);assert.equal(f.notice().is_enabled,true);
+});
+test('outside claimable reward means no misleading notice; reward cap or pause rejection leaves real rewards safely paused',async()=>{
+ const f=noticeFixture();f.list.find(r=>r.id==='unlinked').is_paused=false;
+ const result=await f.service().change(f.s.id,true);
+ assert.match(result.warning,/other rewards/);assert.equal(f.creates(),0);assert.equal(claimStatus(f.s),'paused');
+ f.list.find(r=>r.id==='unlinked').is_paused=true;
+ const orig=f.api.createNotice;f.api.createNotice=async()=>{throw Object.assign(Error('limit'),{status:400})};
+ assert.match((await f.service().change(f.s.id,true)).warning,/notice/);assert.equal(f.s.claim_notice_id,'');
+ f.api.createNotice=orig;const update=f.api.update;
+ f.api.update=async(id,p)=>id==='notice'?undefined:update(id,p);
+ assert.match((await f.service().change(f.s.id,true)).warning,/notice/);assert.equal(f.notice().is_enabled,false);
+});
+test('uncertain creation is recovered by exact marker and never duplicated',async()=>{
+ const f=noticeFixture(),orig=f.api.createNotice;
+ f.api.createNotice=async r=>{await orig(r);throw Error('response lost')};
+ await f.service().change(f.s.id,true);assert.equal(f.s.claim_notice_id,'pending');assert.equal(f.notice().is_enabled,false);
+ await f.service().change(f.s.id,true);assert.equal(f.creates(),1);assert.equal(f.s.claim_notice_id,'notice');
+ assert.equal(f.notice().is_paused,true);assert.equal(f.notice().is_enabled,true);
+});
+test('failed notice hide blocks restoration until retry confirms notice hidden',async()=>{
+ const f=noticeFixture();await f.service().change(f.s.id,true);
+ const update=f.api.update;f.api.update=async(id,p)=>id==='notice'?undefined:update(id,p);
+ await f.service().change(f.s.id,false);assert.equal(claimStatus(f.s),'partial');assert.equal(f.list[0].is_enabled,false);
+ f.api.update=update;await f.service().change(f.s.id,false);assert.equal(claimStatus(f.s),'open');assert.equal(f.notice().is_enabled,false);
+});

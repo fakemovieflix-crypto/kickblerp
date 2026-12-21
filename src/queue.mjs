@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {isClaimNotice,NOTICE_TITLE} from './claim-notice.mjs';
 import {rewardSize,overlayOpacity} from './reward-size.mjs';
 import {
   acceptKickRedemption,
@@ -273,6 +274,23 @@ export function createAlertHub(db, getKickConfig, overlayVersion) {
     const status = String(eventData?.status || '').toLowerCase();
 
     const rewardObj = eventData?.reward || {};
+    // A notice is not a real reward. If Kick unexpectedly accepts a pending claim,
+    // reject via its official refund API; never play an alert or accept the claim.
+    if(isClaimNotice(streamer,rewardObj)){
+      let kickRejected=false;
+      if(kickRedemptionId&&streamer.access_token&&!streamer.is_demo&&['','pending','unfulfilled'].includes(status)){
+        try{
+          const cfg=await getKickConfig();
+          const token=await getValidStreamerToken(db,streamer,cfg);
+          await rejectKickRedemption(token,kickRedemptionId);
+          kickRejected=true;
+          await db.recordRedemption({streamer_id:streamer.id,kick_redemption_id:kickRedemptionId,reward_title:NOTICE_TITLE,
+            redeemer_username:eventData?.redeemer?.username||'Viewer',cost:rewardObj.cost||0,status:'rejected',source});
+        }catch{}
+      }
+      return {skipped:true,reason:'Pause notice',kickRejected};
+    }
+
     let reward = null;
     if (rewardObj.id) {
       reward = await db.findRewardByKickId(streamer.id, rewardObj.id);

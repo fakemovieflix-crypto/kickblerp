@@ -1353,7 +1353,7 @@ dialog.modal::backdrop {
 #rewardModal.trim-expanded .modal-card{min-height:100dvh;max-height:100dvh;border-radius:0;padding:clamp(16px,3vw,40px)}
 #rewardModal.trim-expanded .trim-box{padding:clamp(14px,2vw,28px);gap:15px}
 #rewardModal.trim-expanded #trimCanvas{height:clamp(155px,34vh,330px)}
-#trimCanvas{height:180px;touch-action:none;cursor:ew-resize}
+#trimCanvas{height:180px;touch-action:none;cursor:crosshair}
 .trim-toolbar,.trim-view-controls{display:flex;gap:15px;align-items:center;justify-content:space-between}
 .trim-toolbar strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trim-view-controls label{flex:1;min-width:0}
@@ -1382,3 +1382,5 @@ dialog.modal::backdrop {
 .context-logo-thumb img{width:100%;height:100%;object-fit:cover;object-position:center;border-radius:50%;padding:0}
 .context-logo-thumb img[data-fit="contain"]{width:70%;height:70%;object-fit:contain;border-radius:0}
 .context-grid .context-logo-setting>label:last-child{display:block;margin:10px 0 0}
+
+.trim-edit-tools{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.trim-edit-tools label{width:135px;flex:none}.trim-edit-tools .btn-group{flex-wrap:wrap;align-items:center;gap:6px}.trim-edit-tools input{width:100%}#trimParts{display:flex;flex-wrap:wrap;gap:6px;max-height:112px;overflow:auto}.trim-part{background:#111c2a;border:1px solid #52617685;color:#c7d2e2;padding:7px 11px;border-radius:7px;cursor:pointer;font:inherit;font-size:12px}.trim-part.selected{border-color:#53fc18;color:#9dfb79;background:#53fc1816}.trim-part.removed{color:#f1a2a7;border-color:#a74755;background:#fa526215;text-decoration:line-through;cursor:default}.trim-part:disabled:not(.removed){opacity:.5;cursor:default}

@@ -205,6 +205,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   };
   await addColumnIfMissing('streamers', 'claim_pause', "TEXT NOT NULL DEFAULT ''");
   await addColumnIfMissing('streamers', 'claim_messages', "TEXT NOT NULL DEFAULT ''");
+  await addColumnIfMissing('streamers', 'claim_notice_id', "TEXT NOT NULL DEFAULT ''");
   await addColumnIfMissing('streamers', 'happy_hour', "TEXT NOT NULL DEFAULT ''");
   await addColumnIfMissing('streamers', 'user_id', "TEXT DEFAULT ''");
   await run('CREATE INDEX IF NOT EXISTS idx_streamers_user ON streamers(user_id);');
@@ -491,6 +492,9 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     },
     async happyHours() {
       return all("SELECT id, happy_hour FROM streamers WHERE happy_hour != ''");
+    },
+    async saveClaimNotice(id, noticeId) {
+      await run('UPDATE streamers SET claim_notice_id = ? WHERE id = ?', [noticeId, id]);
     },
     async saveClaimMessages(id, messages) {
       await run('UPDATE streamers SET claim_messages = ? WHERE id = ?', [JSON.stringify(messages), id]);

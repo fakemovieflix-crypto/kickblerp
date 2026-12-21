@@ -279,6 +279,7 @@ export async function createKickReward(accessToken, reward) {
     background_color: reward.background_color || '#53FC18',
     is_enabled: reward.is_enabled !== undefined ? Boolean(reward.is_enabled) : true,
     is_user_input_required: Boolean(reward.is_user_input_required),
+    ...(reward.should_redemptions_skip_request_queue===false ? {should_redemptions_skip_request_queue:false} : {}),
   };
   const resp = await kickFetch('/channels/rewards', accessToken, {
     method: 'POST',

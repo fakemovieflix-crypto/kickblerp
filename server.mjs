@@ -16,6 +16,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from './src/db.mjs';
 import { parseMultipart } from './src/multipart.mjs';
+import {isClaimNotice} from './src/claim-notice.mjs';
 import { createClaimPause, claimStatus, inspectClaims, kickClaimError, claimMessages, validateClaimMessages } from './src/claim-pause.mjs';
 import { createHappyHour, hourStatus } from './src/happy-hour.mjs';
 import { createAlertHub } from './src/queue.mjs';
@@ -331,6 +332,7 @@ export async function createApp({
     const token = await getValidStreamerToken(db, s, await getKickConfig(null));
     return {
       list: () => getKickRewards(token),
+      createNotice: reward => createKickReward(token,reward),
       update: (id, patch) => updateKickReward(token, id, patch),
       announce: async message => {
         if (!hasChatWrite(s)) {
@@ -1406,7 +1408,7 @@ export async function createApp({
         try {
           const token = await getValidStreamerToken(db,s,await getKickConfig(req));
           const [list,chatWrite] = await Promise.all([getKickRewards(token),checkChatPermission(token).catch(()=>null)]);
-          return sendJson(res,200,{id:s.id,chatWrite,...inspectClaims(await db.listRewards(s.id),list)});
+          return sendJson(res,200,{id:s.id,chatWrite,...inspectClaims(await db.listRewards(s.id),list,s)});
         } catch (error) { return sendError(res,502,kickClaimError(error.status)); }
       }
       if (pathname === '/api/streamer/claim-messages' && method === 'POST') {
@@ -1798,6 +1800,7 @@ export async function createApp({
         let pushed = 0;
 
         for (const rr of remoteRewards) {
+          if(isClaimNotice(streamer,rr))continue;
           const existing =
             (await db.findRewardByKickId(streamer.id, rr.id)) ||
             (await db.findRewardByTitle(streamer.id, rr.title));

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=overlay-opacity-2" />
+  <link rel="stylesheet" href="/styles.css?v=split-trim-1" />
 <link rel="stylesheet" href="/social.css?v=11">
   <link rel="stylesheet" href="/glass-studio.css?v=3">
 </head>
@@ -614,9 +614,20 @@
             <span id="trimSummary" class="cost-pill">0.0s</span>
           </div>
           <div class="trim-toolbar"><strong id="trimFileLabel"></strong><button type="button" class="btn btn-ghost btn-sm" id="trimExpand">Compact editor</button></div>
-          <canvas id="trimCanvas" width="960" height="240" aria-label="Audio waveform: drag start and end handles"></canvas>
+          <canvas id="trimCanvas" width="960" height="240" aria-label="Audio waveform: click to set playhead and select a part, drag the IN and OUT handles"></canvas>
           <div class="trim-view-controls"><label>Zoom <output id="trimZoomLabel">1×</output><input id="trimZoom" type="range" min="1" max="32" step="1" value="1"></label><label>Timeline position<input id="trimPan" type="range" min="0" max="1000" step="1" value="0" disabled></label></div>
-          <p class="muted trim-help">Drag either waveform handle, zoom in for detail, or enter exact timestamps (milliseconds). Preview before saving.</p>
+          <p class="muted trim-help">Click the waveform or stop preview at the desired playhead. Drag the IN and OUT handles to trim the entire clip. Select a part below to edit it.</p>
+          <div class="trim-edit-tools">
+            <label>Playhead (sec)<input id="trimCursor" type="number" min="0" step="0.001" value="0" /></label>
+            <div class="btn-group">
+              <button type="button" id="trimLeft" class="btn btn-ghost btn-sm" title="Remove the selected part before the playhead">Trim left</button>
+              <button type="button" id="trimSplit" class="btn btn-kick btn-sm" title="Split the selected part at the playhead">Split</button>
+              <button type="button" id="trimRight" class="btn btn-ghost btn-sm" title="Remove the selected part after the playhead">Trim right</button>
+              <button type="button" id="trimDeletePart" class="btn btn-danger btn-sm">Delete part</button>
+              <button type="button" id="trimUndo" class="btn btn-ghost btn-sm">Undo</button>
+            </div>
+          </div>
+          <div id="trimParts" aria-label="Audio parts"></div>
           <div class="trim-sliders">
             <label>
               <span>Start (sec)</span>
@@ -634,7 +645,7 @@
             </label>
           </div>
           <div class="btn-group">
-            <button type="button" id="btnTrimPreview" class="btn btn-ghost btn-sm">▶ Preview Selection</button>
+            <button type="button" id="btnTrimPreview" class="btn btn-ghost btn-sm">▶ Preview edited audio</button>
             <button type="button" id="btnTrimReset" class="btn btn-ghost btn-sm">Reset Full Clip</button>
             <button type="button" class="btn btn-ghost btn-sm" id="trimZoomSelection">Zoom to selection</button>
           </div>
@@ -858,7 +869,7 @@
     <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
   </nav>
   <script src="/social.js?v=overlay-opacity-2"></script>
-  <script src="/app.js?v=claim-messages-1"></script>
+  <script src="/app.js?v=split-trim-1"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>
