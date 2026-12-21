@@ -210,13 +210,13 @@
  @keyframes kbCtxChange{from{opacity:0;transform:translateY(1.3em)}to{opacity:1;transform:none}}
  @media(prefers-reduced-motion:reduce){.kb-context,.kb-context *,.kb-context *::before{animation:none!important}}
  `;
- const icons={gang:'<path d="M5 4l2 8 18 17M5 4l8 2 6 6M18 22l7-7M27 4l-2 8-18 17M27 4l-8 2-6 6M14 22l-7-7"/>',rp:'<path d="M16 4l13 24H3zM16 13v7M16 24h.01"/>',custom:'<path d="M5 5h22v17H14l-7 5v-5H5zM10 11h12M10 16h9"/>'};
+ const icons={gang:'<path d="M5 4l2 8 18 17M5 4l8 2 6 6M18 22l7-7M27 4l-2 8-18 17M27 4l-8 2-6 6M14 22l-7-7"/>',rp:'<path d="M16 4l13 24H3zM16 13v7M16 24h.01"/>',custom:'<path d="M5 5h22v17H14l-7 5v-5H5zM10 11h12M10 16h9"/>',prediction:'<path d="M5 26V6h22M9 22l6-8 5 4 7-9M21 9h6v6"/>'};
  const color=(s,f)=>/^#[0-9a-f]{6}$/i.test(s||'')?s:f;
  const number=(v,f,min,max)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):f;
  function player(host){
   if(!css.isConnected)document.head.append(css);
   const layer=document.createElement('div');layer.className='kb-context-layer';layer.hidden=true;host.appendChild(layer);
-  layer.innerHTML='<div class="kb-context"><div class="kb-context-icon kb-context-left"><svg viewBox="0 0 32 32"></svg><img alt="" hidden></div><div class="kb-context-copy"><div class="kb-context-title"></div><div class="kb-context-sub"></div></div><div class="kb-context-status"><i></i>LIVE</div><div class="kb-context-icon kb-context-right" hidden><img alt="" hidden></div><div class="kb-context-shine"></div></div>';
+  layer.innerHTML='<div class="kb-context"><div class="kb-context-icon kb-context-left"><svg viewBox="0 0 32 32"></svg><img alt="" hidden></div><div class="kb-context-copy"><div class="kb-context-title"></div><div class="kb-context-sub"></div></div><div class="kb-context-status"><i></i><span>LIVE</span></div><div class="kb-context-icon kb-context-right" hidden><img alt="" hidden></div><div class="kb-context-shine"></div></div>';
   const card=layer.firstElementChild,icon=card.querySelector('svg'),copy=card.querySelector('.kb-context-copy'),title=card.querySelector('.kb-context-title'),sub=card.querySelector('.kb-context-sub');
   const left=card.querySelector('.kb-context-left'),right=card.querySelector('.kb-context-right'),badge=card.querySelector('.kb-context-status');
   const leftImg=left.querySelector('img'),rightImg=right.querySelector('img');
@@ -245,6 +245,7 @@
    if(!leftOn)updateLogo(leftImg,'');
    updateLogo(rightImg,rightOn?p.rightLogo:'');
    badge.hidden=p.showStatus===false||(!leftOn&&!rightOn);
+   badge.querySelector('span').textContent=cfg.preset==='prediction'?'OPEN':'LIVE';
    card.classList.toggle('kb-ctx-text-only',!leftOn&&!rightOn);
    const signature=JSON.stringify([cfg.preset,p.title,p.sub]);if(signature!==prev){title.textContent=p.title;sub.textContent=p.sub;icon.innerHTML=icons[cfg.preset]||icons.custom;copy.classList.remove('kb-ctx-change');void copy.offsetWidth;copy.classList.add('kb-ctx-change');prev=signature;}
    if(first){card.classList.remove('kb-ctx-enter');void card.offsetWidth;card.classList.add('kb-ctx-enter')}

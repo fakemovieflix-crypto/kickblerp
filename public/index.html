@@ -194,7 +194,8 @@
       <section id="tab-context" class="tab-panel">
         <div class="panel-card"><div class="socialHero"><div><h3>Stream context</h3><p class="muted">Show a persistent animated message on your existing OBS source.</p></div><span id="ctxStatus" role="status">Loading…</span></div>
           <div class="context-grid"><div>
-            <label>Preset<select id="ctxPreset"><option value="gang">Gang War</option><option value="rp">RP Situation</option><option value="custom">Custom Text</option></select></label>
+            <label>Preset<select id="ctxPreset"><option value="gang">Gang War</option><option value="rp">RP Situation</option><option value="custom">Custom Text</option><option value="prediction">Kick Prediction</option></select></label>
+            <p class="muted" id="ctxPredictionHelp" hidden>Manual mode: enter the question exactly as shown on Kick, then Show / update on OBS. Hide overlay after the prediction ends. Automatic native prediction events are not available in the official API.</p>
             <label>Main text<input id="ctxTitle" maxlength="70" type="text"></label>
             <label>Secondary text<input id="ctxSub" maxlength="80" type="text"></label>
             <div class="context-colors"><label>Icon<input id="ctxAccent" type="color"></label><label>Main text<input id="ctxTitleColor" type="color"></label><label>Secondary text<input id="ctxSubColor" type="color"></label><label>LIVE badge<input id="ctxStatusColor" type="color"></label><label>Background<input id="ctxBackground" type="color"></label></div>
@@ -824,8 +825,8 @@
     </form>
   </dialog>
 
-  <script src="/social.js?v=context-logos-1"></script>
-  <script src="/app.js?v=context-logos-1"></script>
+  <script src="/social.js?v=context-prediction-1"></script>
+  <script src="/app.js?v=context-prediction-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

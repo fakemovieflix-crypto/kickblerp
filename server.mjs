@@ -1851,7 +1851,7 @@ export async function createApp({
         if(!s||String(s.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
         res.setHeader('Cache-Control','no-store');
         if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await streamContext.get(s.id)});
-        const body=await readJsonBody(req,105000);
+        const body=await readJsonBody(req,137000);
         if(String(body?.streamerId)!==String(s.id)||typeof body.config?.active!=='boolean')return sendError(res,400,'Invalid overlay settings.');
         return sendJson(res,200,{streamerId:s.id,...await streamContext.set(s.id,body.config)});
       }

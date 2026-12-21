@@ -42,3 +42,13 @@ test('each preset stores two independent logos and sends only enabled logos on t
  assert.equal(frames[0].profiles.gang.leftLogo,'');assert.equal(frames[0].profiles.gang.rightLogo,logo128);
  await svc.set('a',{...config,active:false});assert.equal(frames.at(-1).profiles.gang.rightLogo,'');
 });
+test('manual Kick prediction preset preserves its title, logos and custom colors independently',async()=>{
+ const mem=new Map(),frames=[],db={getSetting:k=>mem.get(k),setSetting:async(k,v)=>mem.set(k,v)};
+ const svc=createStreamContext(db,{getContextClientCount:()=>1,context:(_id,cfg)=>{frames.push(cfg);return 1}});
+ await svc.set('a',{active:true,preset:'prediction',profiles:{gang:{title:'Gang war'},prediction:{title:'Will BCB win?',sub:'PREDICTION ACTIVE',leftLogo:logo128,accent:'#facade'}}});
+ const c=(await svc.get('a')).config;
+ assert.equal(c.preset,'prediction');assert.equal(c.profiles.gang.title,'Gang war');assert.equal(c.profiles.prediction.title,'Will BCB win?');
+ assert.equal(c.profiles.prediction.leftLogo,logo128);assert.equal(c.profiles.prediction.accent,'#facade');
+ assert.deepEqual(Object.keys(frames[0].profiles),['prediction']);
+ await svc.set('a',{...c,active:false});assert.equal(frames.at(-1).active,false);
+});

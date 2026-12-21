@@ -2333,6 +2333,8 @@ $('communityFile').onchange=async e=>{
  }
  function fill(){
   $('ctxPreset').value=cfg.preset;loadedPreset=cfg.preset;
+  $('ctxPredictionHelp').hidden=cfg.preset!=='prediction';
+  $('ctxTitle').placeholder=cfg.preset==='prediction'?'Enter the Kick prediction question':'Enter overlay text';
   for(const [key,el] of Object.entries(fields))$(el).value=cfg.profiles[cfg.preset][key];
   $('ctxSize').value=cfg.size;$('ctxX').value=cfg.x;$('ctxY').value=cfg.y;refreshLogos();positionLabel();preview();
  }

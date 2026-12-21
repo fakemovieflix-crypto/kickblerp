@@ -1,9 +1,10 @@
 // Bounded, per-channel settings; compressed inline logos, no polling, timers or additional SSE connections.
-const presets=['gang','rp','custom'];
+const presets=['gang','rp','custom','prediction'];
 const defaults={
  gang:{title:'BCB GANG vs THE LOST MC',sub:'GANG WAR',accent:'#ff5968'},
  rp:{title:'HOSTAGE NEGOTIATION',sub:'RP SITUATION',accent:'#ffc269'},
- custom:{title:'Your custom message',sub:'STREAM UPDATE',accent:'#53fc18'}
+ custom:{title:'Your custom message',sub:'STREAM UPDATE',accent:'#53fc18'},
+ prediction:{title:'Your prediction question',sub:'PREDICTION ACTIVE',accent:'#ad8aff'}
 };
 const text=(v,f,n)=>typeof v==='string'?v.trim().slice(0,n):f;
 const color=(v,f)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:f;
