@@ -7,7 +7,7 @@ test('glass theme stays in dashboard and keeps authoritative feature controls',(
  const page=read('index.html'),overlay=read('overlay.html'),css=read('glass-studio.css');
  for(const id of ['quickClaim','hijackToggle','cinematicToggle','channelSwitcher','btnUserSignOut','rewardSearch','btnNewReward','ctxShow','ctxOpacity','engagementSave','socialSave','saveRewardSizes','studioMobileMore'])assert.equal((page.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
- assert.match(page,/glass-studio\.css\?v=5/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
+ assert.match(page,/glass-studio\.css\?v=6/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
  assert.match(css,/@media\(max-width:1000px\)/);assert.match(css,/@media\(max-width:600px\)/);assert.match(css,/studio-drawer-open .dashboard-layout .sidebar\{display:flex/);
 });
 test('real reward cards display actual counts and retain all actions without exposing unsafe reward labels',()=>{
@@ -97,4 +97,30 @@ test('stream context HEX entry synchronizes with native color picker and rejects
  hex.onblur();assert.equal(hex.value,'#F5C542');assert.equal(hex.attrs['aria-invalid'],undefined);
  picker.value='#aa00ff';picker.oninput();assert.equal(hex.value,'#AA00FF');assert.equal(reads,2);
  hex.value='abcdef';hex.oninput();assert.equal(picker.value,'#abcdef');assert.equal(hex.value,'#ABCDEF');
+});
+
+test('context palette actions use exact requested colors, preserve unrelated fields, and never send live updates',()=>{
+ const src=read('app.js'),page=read('index.html');
+ const expected={violet:['#A78BFA','#FFFFFF','#C4B5FD','#8B5CF6','#110D20',80],neon:['#53FC18','#FFFFFF','#A3FF82','#53FC18','#0B140E',75],gold:['#FFD700','#FFF8E7','#D4AF37','#F5C542','#17130D',85],crimson:['#FF4757','#FFFFFF','#FF9CA8','#DC2626','#1C0C12',80]};
+ const keys=['ctxAccent','ctxTitleColor','ctxSubColor','ctxStatusColor','ctxBackground'];
+ const elements={},buttons=Object.keys(expected).map(key=>({dataset:{palette:key},attrs:{},setAttribute(k,v){this.attrs[k]=v}}));
+ const el=id=>elements[id]??={value:'',textContent:'',querySelectorAll:()=>buttons};
+ let reads=0,previews=0,enabled=true;
+ const paletteCode=src.slice(src.indexOf(' const colorFields='),src.indexOf(" let id='',generation=0"));
+ const functions=src.slice(src.indexOf(' function syncColorPalette(){'),src.indexOf(" for(const b of $('ctxPalettes').querySelectorAll('button'))b.onclick="));
+ const vmCtx=vm.createContext({$:el,enabled:()=>enabled,readFields:()=>reads++,preview:()=>previews++,syncContextHex:id=>{el(id+'Hex').value=el(id).value.toUpperCase()}});
+ vm.runInContext(paletteCode+functions,vmCtx);
+ el('ctxTitle').value='Keep this text';el('ctxSize').value='48';
+ for(const [key,values] of Object.entries(expected)){
+  assert.match(page,new RegExp('data-palette="'+key+'"'));
+  vm.runInContext("applyColorPalette('"+key+"');syncColorPalette()",vmCtx);
+  assert.deepEqual(keys.map(id=>el(id).value.toUpperCase()).concat(+el('ctxOpacity').value),values);
+  for(const id of keys)assert.equal(el(id+'Hex').value,el(id).value.toUpperCase());
+  assert.equal(buttons.find(b=>b.dataset.palette===key).attrs['aria-pressed'],'true');
+ }
+ assert.equal(el('ctxTitle').value,'Keep this text');assert.equal(el('ctxSize').value,'48');
+ assert.equal(reads,4);assert.equal(previews,4);
+ el('ctxOpacity').value='99';vm.runInContext('syncColorPalette()',vmCtx);assert.equal(el('ctxPaletteName').textContent,'Custom');
+ enabled=false;vm.runInContext("applyColorPalette('gold')",vmCtx);assert.equal(reads,4);
+ assert.doesNotMatch(functions,/api\(|save\(/);
 });

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=split-trim-1" />
 <link rel="stylesheet" href="/social.css?v=11">
-  <link rel="stylesheet" href="/glass-studio.css?v=5">
+  <link rel="stylesheet" href="/glass-studio.css?v=6">
 </head>
 <body>
   <div class="studio-horizon" aria-hidden="true"></div>
@@ -224,7 +224,14 @@
                 <label class="context-check"><input id="ctxShowStatus" type="checkbox" checked> Show LIVE badge</label>
               </section>
               <section class="ctx-section"><h4>Appearance</h4>
-            <div class="context-colors">
+                <div class="ctx-palette-head"><span>Color presets</span><span id="ctxPaletteName">Custom</span></div>
+                <div id="ctxPalettes" class="ctx-palettes" role="group" aria-label="Color presets">
+                  <button type="button" data-palette="violet" aria-pressed="false" disabled><span class="ctx-palette-dot" aria-hidden="true"></span>Premium Violet</button>
+                  <button type="button" data-palette="neon" aria-pressed="false" disabled><span class="ctx-palette-dot" aria-hidden="true"></span>Kick Neon</button>
+                  <button type="button" data-palette="gold" aria-pressed="false" disabled><span class="ctx-palette-dot" aria-hidden="true"></span>Luxury Gold</button>
+                  <button type="button" data-palette="crimson" aria-pressed="false" disabled><span class="ctx-palette-dot" aria-hidden="true"></span>Crimson</button>
+                </div>
+                <div class="context-colors">
                   <div class="ctx-color-field"><label for="ctxAccentHex">Icon</label><div class="ctx-color-pair"><input id="ctxAccent" type="color" aria-label="Icon color picker"><input id="ctxAccentHex" type="text" aria-label="Icon HEX color" placeholder="#F5C542" autocomplete="off" spellcheck="false" maxlength="7"></div></div>
                   <div class="ctx-color-field"><label for="ctxTitleColorHex">Main text</label><div class="ctx-color-pair"><input id="ctxTitleColor" type="color" aria-label="Main text color picker"><input id="ctxTitleColorHex" type="text" aria-label="Main text HEX color" placeholder="#F5C542" autocomplete="off" spellcheck="false" maxlength="7"></div></div>
                   <div class="ctx-color-field"><label for="ctxSubColorHex">Secondary text</label><div class="ctx-color-pair"><input id="ctxSubColor" type="color" aria-label="Secondary text color picker"><input id="ctxSubColorHex" type="text" aria-label="Secondary text HEX color" placeholder="#F5C542" autocomplete="off" spellcheck="false" maxlength="7"></div></div>
@@ -910,7 +917,7 @@
     <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
   </nav>
   <script src="/social.js?v=context-motion-1"></script>
-  <script src="/app.js?v=context-hex-1"></script>
+  <script src="/app.js?v=context-palettes-1"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

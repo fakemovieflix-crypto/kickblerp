@@ -2445,10 +2445,16 @@ $('communityFile').onchange=async e=>{
 (()=>{
  const fields={title:'ctxTitle',sub:'ctxSub',accent:'ctxAccent',titleColor:'ctxTitleColor',subColor:'ctxSubColor',statusColor:'ctxStatusColor',background:'ctxBackground',motion:'ctxMotion'};
  const colorFields=['ctxAccent','ctxTitleColor','ctxSubColor','ctxStatusColor','ctxBackground'];
+ const colorPalettes={
+  violet:{name:'Premium Violet',colors:['#A78BFA','#FFFFFF','#C4B5FD','#8B5CF6','#110D20'],opacity:80},
+  neon:{name:'Kick Neon',colors:['#53FC18','#FFFFFF','#A3FF82','#53FC18','#0B140E'],opacity:75},
+  gold:{name:'Luxury Gold',colors:['#FFD700','#FFF8E7','#D4AF37','#F5C542','#17130D'],opacity:85},
+  crimson:{name:'Crimson',colors:['#FF4757','#FFFFFF','#FF9CA8','#DC2626','#1C0C12'],opacity:80}
+ };
  let id='',generation=0,cfg=null,loadedPreset='',busy=false,player,uploads=0,previewOn=false,liveName='',previewTimer=null;
  const enabled=()=>!!cfg&&!busy&&!uploads;
  function status(msg){$('ctxStatus').textContent=msg;toggleControls()}
- function toggleControls(){for(const el of $('tab-context').querySelectorAll('input,select'))el.disabled=!cfg||busy;for(const k of ['Show','Hide','Save','New','Duplicate','Rename','Delete','Preset','PreviewBtn','Test'])$('ctx'+k).disabled=!enabled();if(cfg){const custom=cfg.preset.startsWith('saved-');$('ctxRename').disabled=$('ctxDelete').disabled=!enabled()||!custom;$('ctxNew').disabled=$('ctxDuplicate').disabled=!enabled()||Object.keys(cfg.profiles).length>=12;}for(const b of $('ctxQuickPresets').querySelectorAll('button'))b.disabled=!enabled();for(const b of $('ctxPositionGrid').querySelectorAll('button'))b.disabled=!enabled();$('ctxReplay').disabled=!enabled()||!previewOn;$('ctxTest').disabled=!enabled()||!!cfg?.active;$('ctxHide').disabled=!cfg||busy;const badge=$('ctxLiveState');badge.textContent=cfg?.active?'ON · '+liveName:'OFF';badge.dataset.live=String(!!cfg?.active);}
+ function toggleControls(){for(const el of $('tab-context').querySelectorAll('input,select'))el.disabled=!cfg||busy;for(const k of ['Show','Hide','Save','New','Duplicate','Rename','Delete','Preset','PreviewBtn','Test'])$('ctx'+k).disabled=!enabled();if(cfg){const custom=cfg.preset.startsWith('saved-');$('ctxRename').disabled=$('ctxDelete').disabled=!enabled()||!custom;$('ctxNew').disabled=$('ctxDuplicate').disabled=!enabled()||Object.keys(cfg.profiles).length>=12;}for(const b of $('ctxQuickPresets').querySelectorAll('button'))b.disabled=!enabled();for(const b of $('ctxPositionGrid').querySelectorAll('button'))b.disabled=!enabled();for(const b of $('ctxPalettes').querySelectorAll('button'))b.disabled=!enabled();$('ctxReplay').disabled=!enabled()||!previewOn;$('ctxTest').disabled=!enabled()||!!cfg?.active;$('ctxHide').disabled=!cfg||busy;const badge=$('ctxLiveState');badge.textContent=cfg?.active?'ON · '+liveName:'OFF';badge.dataset.live=String(!!cfg?.active);}
  function readFields(){
   if(!cfg||!loadedPreset)return;
   const p=cfg.profiles[loadedPreset];for(const [key,el] of Object.entries(fields))p[key]=$(el).value;
@@ -2458,6 +2464,7 @@ $('communityFile').onchange=async e=>{
  function preview(){
   if(!cfg)return;
   for(const key of ['Opacity','Size','X','Y'])$('ctx'+key+'Value').textContent=$('ctx'+key).value+'%';
+  syncColorPalette();
   positionLabel();
   if(previewOn){player ||= window.KBContext.player($('ctxPreview'));if(previewTimer===null)player.show({...cfg,active:true});}
  }
@@ -2551,6 +2558,22 @@ $('communityFile').onchange=async e=>{
   hex.onblur=()=>syncContextHex(id);
  }
  for(const id of colorFields)bindContextHex(id);
+ function syncColorPalette(){
+  const match=Object.keys(colorPalettes).find(key=>{
+   const p=colorPalettes[key];
+   return p.opacity===+$('ctxOpacity').value&&p.colors.every((color,i)=>color.toLowerCase()===$(colorFields[i]).value.toLowerCase());
+  });
+  $('ctxPaletteName').textContent=match?colorPalettes[match].name:'Custom';
+  for(const b of $('ctxPalettes').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.palette===match));
+ }
+ function applyColorPalette(key){
+  if(!enabled()||!Object.hasOwn(colorPalettes,key))return;
+  const p=colorPalettes[key];
+  colorFields.forEach((id,i)=>{$(id).value=p.colors[i].toLowerCase();syncContextHex(id)});
+  $('ctxOpacity').value=String(p.opacity);
+  readFields();preview();
+ }
+ for(const b of $('ctxPalettes').querySelectorAll('button'))b.onclick=()=>applyColorPalette(b.dataset.palette);
  for(const k of ['Opacity','Size','X','Y'])$('ctx'+k).oninput=()=>{readFields();positionLabel();preview()};
  for(const b of $('ctxPositionGrid').querySelectorAll('button'))b.onclick=()=>{if(!enabled())return;$('ctxX').value=b.dataset.x;$('ctxY').value=b.dataset.y;readFields();if(previewOn)replayPreview();else preview()};
  $('ctxMotion').oninput=null;

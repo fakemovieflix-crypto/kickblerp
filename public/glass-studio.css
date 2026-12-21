@@ -213,3 +213,15 @@ dialog.modal::backdrop{backdrop-filter:none}
 #tab-context .ctx-color-pair input[type=color]{flex:0 0 38px;width:38px;height:36px;min-width:0;margin:0;padding:3px;cursor:pointer}
 #tab-context .ctx-color-pair input[type=text]{flex:1;min-width:0;width:100%;height:36px;margin:0;padding:6px 8px;font:12px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.02em}
 #tab-context .ctx-color-pair input[aria-invalid=true]{border-color:#fb7185}
+
+/* One-click color themes, separate from the saved context profiles. */
+#tab-context .ctx-palette-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:7px}
+#ctxPaletteName{color:#d1baff;font-weight:650}
+#tab-context .ctx-palettes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,134px),1fr));gap:7px;margin-bottom:15px}
+#tab-context .ctx-palettes button{display:flex;align-items:center;gap:7px;min-height:36px;border:1px solid #59667f66;border-radius:8px;padding:6px 9px;color:#eaf0fc;background:#111b2b;font-family:inherit;font-size:12px;font-weight:600;text-align:left;cursor:pointer}
+#tab-context .ctx-palettes button[aria-pressed=true]{border-color:#b292ff;background:#7952be38}
+#tab-context .ctx-palettes button:disabled{opacity:.5;cursor:default}
+.ctx-palette-dot{width:13px;height:13px;flex:0 0 13px;border-radius:50%;background:#a78bfa;box-shadow:inset 0 1px 2px #ffffff60}
+[data-palette=neon] .ctx-palette-dot{background:#53fc18}
+[data-palette=gold] .ctx-palette-dot{background:#ffd700}
+[data-palette=crimson] .ctx-palette-dot{background:#ff4757}
