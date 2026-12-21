@@ -293,16 +293,30 @@ export async function createApp({
   const hijack=createHijack(db,hub),cinematic=createHijack(db,hub,'cinematic');
   const streamFun=createStreamFun(hub);
   const botChatGuard=createBotChatGuard();
-  const sendTrackedBot=async (s,message,reply)=>{
+  const sendTrackedBot=async (s,message,reply,liveOnly=false)=>{
     const token=await getValidStreamerToken(db,s,await getKickConfig(null));
     if(!hasChatWrite(s)&&await checkChatPermission(token).catch(()=>false)!==true)throw Error('Reconnect Kick with chat permission');
+    if (liveOnly) {
+      // Verify the exact broadcaster immediately before a scheduled message.
+      // Fail closed on offline, unknown status, or API failure.
+      const url = new URL('https://api.kick.com/public/v1/channels');
+      url.searchParams.set('broadcaster_user_id', String(s.user_id));
+      const response = await fetch(url, {
+        headers: { Authorization: 'Bearer '+token, Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000), redirect: 'error'
+      });
+      if (!response.ok) throw Error('Kick live status unavailable');
+      const payload = await response.json();
+      const channel = Array.isArray(payload?.data) && payload.data.find(c => String(c?.broadcaster_user_id) === String(s.user_id));
+      if (channel?.stream?.is_live !== true) throw Error('Channel offline or live status unknown');
+    }
     return botChatGuard.send(s,message,()=>sendBotMessage(token,message,reply));
   };
   const botTimers = createBotTimers(db,async(s,message)=>{
     const mentions=[...new Set((message.match(/@[a-z0-9_-]{1,40}/gi)||[]).map(x=>x.slice(1).toLowerCase()))];
     if(mentions.length>5)throw Error('Too many mentions');
     for(const name of mentions)if(await db.isBotChatOptedOut(null,name))throw Error('Viewer opted out');
-    return sendTrackedBot(s,timedChatText(message));
+    return sendTrackedBot(s,timedChatText(message),undefined,true);
   });
   const socialTimer=setInterval(()=>social.tick(),1000);
   socialTimer.unref();
