@@ -10,8 +10,8 @@
 }
 body{background:radial-gradient(ellipse at 23% 48%,#32166255,transparent 56%),radial-gradient(ellipse at 92% 4%,#455b8050,transparent 42%),#080b14;background-attachment:fixed}
 .studio-horizon{background:linear-gradient(145deg,transparent 39%,#b5daff06 48%,#b7d4ff09 49%,transparent 67%);z-index:0}
-.dashboard-layout{grid-template-columns:232px minmax(0,1fr);margin:16px auto;max-width:1600px;width:calc(100% - 32px);min-height:calc(100dvh - 32px);border:1px solid #8294b864;border-radius:20px;background:radial-gradient(ellipse at 14% 20%,#4d168f45,transparent 38%),radial-gradient(ellipse at 100% 0%,#667e9f2e,transparent 44%),linear-gradient(135deg,#11192b,#0d1422 65%,#14192a);box-shadow:0 12px 55px #0006,0 0 45px #8b39ed15,inset 0 1px #d2e3ff25}
-.sidebar{top:16px;height:calc(100dvh - 32px);padding:20px 13px 15px;gap:12px;border-radius:19px 0 0 19px;background:linear-gradient(165deg,#101a2bf9,#101422fc);border-right:1px solid #a26cfb4a;box-shadow:9px 0 30px #9b35ff14,inset -1px 0 #caa9ff10;backdrop-filter:none;-webkit-backdrop-filter:none;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#5a467b transparent}
+.dashboard-layout{grid-template-columns:232px minmax(0,1fr);margin:0;max-width:none;width:100%;min-height:100dvh;border:1px solid #8294b864;border-radius:20px;background:radial-gradient(ellipse at 14% 20%,#4d168f45,transparent 38%),radial-gradient(ellipse at 100% 0%,#667e9f2e,transparent 44%),linear-gradient(135deg,#11192b,#0d1422 65%,#14192a);box-shadow:0 12px 55px #0006,0 0 45px #8b39ed15,inset 0 1px #d2e3ff25}
+.sidebar{top:0;height:100dvh;padding:20px 13px 15px;gap:12px;border-radius:19px 0 0 19px;background:linear-gradient(165deg,#101a2bf9,#101422fc);border-right:1px solid #a26cfb4a;box-shadow:9px 0 30px #9b35ff14,inset -1px 0 #caa9ff10;backdrop-filter:none;-webkit-backdrop-filter:none;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#5a467b transparent}
 .sidebar-brand{order:0;padding:0 4px 6px;gap:10px;border:0}
 .sidebar-brand .brand-logo{width:38px;height:38px;border-radius:10px;animation:none;box-shadow:0 4px 15px #9a69f530}
 .sidebar-brand .brand-title{font-size:20px;font-weight:800;letter-spacing:-.045em;line-height:1.2}
@@ -112,10 +112,12 @@ dialog.modal::backdrop{backdrop-filter:none}
 #rewardModal.trim-expanded .modal-card{border-radius:0}
 .studio-mobile-nav,.glass-drawer-toggle,.studio-drawer-backdrop{display:none}
 .studio-drawer-backdrop[hidden],.studio-mobile-nav [hidden]{display:none!important}
+@media(min-width:1500px){.cards-grid.rewards-grid-4:not(.list-mode){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:2200px){.cards-grid.rewards-grid-4:not(.list-mode){grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:1250px){.cards-grid.rewards-grid-4:not(.list-mode){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1000px){
  .dashboard-layout{grid-template-columns:72px minmax(0,1fr)}
- .sidebar{padding:12px 8px;position:sticky;top:16px;height:calc(100dvh - 32px);border-bottom:0;border-right:1px solid #a26cfb4a;align-items:stretch}
+ .sidebar{padding:12px 8px;position:sticky;top:0;height:100dvh;border-bottom:0;border-right:1px solid #a26cfb4a;align-items:stretch}
  .sidebar-brand{justify-content:center;padding:0}.sidebar-brand .brand-logo{width:37px;height:37px}
  .sidebar .sidebar-brand>div:last-child,.sidebar .studio-nav-search,.sidebar .studio-nav-label,.sidebar .sidebar-nav .tab>span:last-child,.sidebar .nav-link-showcase>span:last-child,.sidebar .claim-shortcut,.sidebar .hijack-control,.sidebar .sidebar-bottom{display:none}
  .sidebar-nav .tab,.sidebar-nav .nav-link-showcase{justify-content:center;padding:9px 5px;min-height:42px}

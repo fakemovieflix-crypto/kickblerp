@@ -7,7 +7,7 @@ test('glass theme stays in dashboard and keeps authoritative feature controls',(
  const page=read('index.html'),overlay=read('overlay.html'),css=read('glass-studio.css');
  for(const id of ['quickClaim','hijackToggle','cinematicToggle','channelSwitcher','btnUserSignOut','rewardSearch','btnNewReward','ctxShow','ctxOpacity','engagementSave','socialSave','saveRewardSizes','studioMobileMore'])assert.equal((page.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
- assert.match(page,/glass-studio\.css\?v=1/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
+ assert.match(page,/glass-studio\.css\?v=2/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
  assert.match(css,/@media\(max-width:1000px\)/);assert.match(css,/@media\(max-width:600px\)/);assert.match(css,/studio-drawer-open .dashboard-layout .sidebar\{display:flex/);
 });
 test('real reward cards display actual counts and retain all actions without exposing unsafe reward labels',()=>{
@@ -37,4 +37,12 @@ test('mobile navigation delegates to real allowed tabs, drawer access survives h
  map.studioMobileMore.onclick();assert.equal(workspace.inert,true);map.studioDrawerBackdrop.onclick();assert.equal(workspace.inert,false);
  tabs[2].style.display='';sync();assert.equal(btns[2].hidden,false);btns[2].click();assert.equal(tabs[2].selected,true);
  assert.match(read('glass-studio.js'),/new MutationObserver/);assert.doesNotMatch(read('glass-studio.js'),/setInterval|fetch\(/);
+});
+
+test('dashboard fills the viewport without desktop width cap and adapts wide reward grids',()=>{
+ const css=read('glass-studio.css');
+ assert.match(css,/\.dashboard-layout\{[^}]*margin:0;max-width:none;width:100%;min-height:100dvh/);
+ assert.match(css,/\.sidebar\{top:0;height:100dvh/);
+ assert.match(css,/@media\(min-width:1500px\).*repeat\(4,minmax\(0,1fr\)\)/);
+ assert.match(css,/@media\(min-width:2200px\).*repeat\(5,minmax\(0,1fr\)\)/);
 });
