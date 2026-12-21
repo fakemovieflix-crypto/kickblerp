@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const read=p=>fs.readFileSync(new URL('../public/'+p,import.meta.url),'utf8');
+test('glass theme stays in dashboard and keeps authoritative feature controls',()=>{
+ const page=read('index.html'),overlay=read('overlay.html'),css=read('glass-studio.css');
+ for(const id of ['quickClaim','hijackToggle','cinematicToggle','channelSwitcher','btnUserSignOut','rewardSearch','btnNewReward','ctxShow','ctxOpacity','engagementSave','socialSave','saveRewardSizes','studioMobileMore'])assert.equal((page.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+ const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
+ assert.match(page,/glass-studio\.css\?v=1/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
+ assert.match(css,/@media\(max-width:1000px\)/);assert.match(css,/@media\(max-width:600px\)/);assert.match(css,/studio-drawer-open .dashboard-layout .sidebar\{display:flex/);
+});
+test('real reward cards display actual counts and retain all actions without exposing unsafe reward labels',()=>{
+ const src=read('app.js'),render=src.slice(src.indexOf('function renderRewards()'),src.indexOf('function syncMysteryToggleUi()'));
+ const elements={};const el=id=>elements[id]??={textContent:'',value:'',innerHTML:'',classList:{toggle(){}},querySelectorAll:()=>[]};
+ const rewards=[{id:'one',title:'Sound <script>',sound_id:'s',is_enabled:true,cost:250},{id:'two',title:'GIF',image_url:'/media/a.gif',is_enabled:true,cost:500}];
+ const ctx={state:{rewards,me:{streamer:{id:'a'}},rewardView:'grid'},claimReport:null,$:el,escapeHtml:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),effectSummary:()=> '100%'};
+ vm.runInNewContext(render+'\nrenderRewards()',ctx);
+ assert.equal(el('studioTotalRewards').textContent,'2');assert.equal(el('studioSoundRewards').textContent,'1');assert.equal(el('studioMediaRewards').textContent,'1');
+ const html=el('rewardsGrid').innerHTML;
+ assert.match(html,/reward-wave/);assert.match(html,/src="\/media\/a.gif"/);assert.match(html,/Sound &lt;script&gt;/);
+ for(const key of ['test','play','edit','toggle','del'])assert.match(html,new RegExp('data-'+key+'-reward="one"'));
+ el('rewardSearch').value='nothing';vm.runInNewContext(render+'\nrenderRewards()',ctx);
+ assert.equal(el('studioTotalRewards').textContent,'2');assert.match(el('rewardsGrid').innerHTML,/No matching rewards/);
+});
+test('mobile navigation delegates to real allowed tabs, drawer access survives hidden tabs',()=>{
+ class Fake{
+  constructor(data={},classes=[]){this.dataset=data;this.hidden=false;this.style={};this.set=new Set(classes);this.attrs={};this.events={};this.textContent=data.tab||'';this.value='';this.classList={contains:x=>this.set.has(x),toggle:(x,v)=>{if(v??!this.set.has(x))this.set.add(x);else this.set.delete(x)}}}
+  querySelector(){return null} querySelectorAll(){return []} setAttribute(k,v){this.attrs[k]=v} removeAttribute(k){delete this.attrs[k]} addEventListener(k,f){this.events[k]=f} matches(s){return s==='.tab'&&!!this.dataset.tab} focus(){} scrollIntoView(){} click(){this.selected=true;this.events.click?.()} get isConnected(){return true}
+ }
+ const ids=['rewards','overlay','context','engagement','community'];const tabs=ids.map((id,i)=>new Fake({tab:id},i===0?['active']:[])),btns=ids.map(id=>new Fake({mobileTab:id}));tabs[2].style.display='none';
+ const nav=new Fake(),sidebar=new Fake(),mobile=new Fake(),body=new Fake(),workspace=new Fake(),map={studioSidebar:sidebar,studioRailToggle:new Fake(),studioMobileMore:new Fake(),studioDrawerBackdrop:new Fake(),studioNavSearch:new Fake(),studioMobileNav:mobile,studioBreadcrumb:new Fake(),pageHeading:new Fake()};
+ sidebar.querySelector=()=>nav;nav.querySelectorAll=s=>s==='.tab'?tabs:[];mobile.querySelectorAll=()=>btns;
+ let sync;const document={body,getElementById:id=>map[id],querySelector:s=>s==='.workspace'?workspace:null,addEventListener(){}},window={matchMedia:()=>({matches:true,addEventListener(){}})};
+ vm.runInNewContext(read('glass-studio.js'),{window,document,MutationObserver:class{constructor(f){sync=f}observe(){}}});
+ assert.equal(btns[2].hidden,true);assert.equal(btns[0].attrs['aria-current'],'page');btns[2].click();assert.equal(tabs[2].selected,undefined);
+ map.studioMobileMore.onclick();assert.equal(workspace.inert,true);map.studioDrawerBackdrop.onclick();assert.equal(workspace.inert,false);
+ tabs[2].style.display='';sync();assert.equal(btns[2].hidden,false);btns[2].click();assert.equal(tabs[2].selected,true);
+ assert.match(read('glass-studio.js'),/new MutationObserver/);assert.doesNotMatch(read('glass-studio.js'),/setInterval|fetch\(/);
+});

@@ -185,6 +185,7 @@ function previewReward(r){
 
 
 const TAB_META = {
+  fun:{title:'Stream Fun',sub:'Control timed stream effects and cinematic moments.'},
   context:{title:"Stream context",sub:"Persistent animated custom messages on your existing OBS browser source."},
   engagement:{title:'Kick alerts',sub:'Custom animations for new follows and subscriptions.'},
   bot:{title:'Bot',sub:'Manage recurring Kick chat messages for your channel.'},
@@ -537,6 +538,9 @@ function renderRewards() {
   const filter = $('rewardFilter')?.value || 'all';
 
   let list = state.rewards || [];
+  const mediaCount=list.filter(r=>r.image_url||r.sound_image_url).length;
+  const soundCount=list.filter(r=>r.sound_id||r.is_mystery).length;
+  for(const [id,value] of [['studioTotalRewards',list.length],['studioSoundRewards',soundCount],['studioMediaRewards',mediaCount]])if($(id))$(id).textContent=Number(value).toLocaleString();
   if (q) {
     list = list.filter((r) =>
       String(r.title || '').toLowerCase().includes(q) ||
@@ -561,21 +565,23 @@ function renderRewards() {
   grid.innerHTML = list.map((r) => {
     const claimPaused = claimReport?.id === state.me?.streamer?.id &&
       claimReport?.pausedIds?.includes(String(r.kick_reward_id));
-    const color = r.background_color || '#ff2e4c';
+    const color = /^#[0-9a-f]{6}$/i.test(r.background_color||'') ? r.background_color : '#9866e8';
     const mediaUrl = r.image_url || r.sound_image_url || '';
     const isVideo = /\.(mp4|webm)(?:$|\?)/i.test(mediaUrl);
+    const kind = r.is_mystery ? 'MYSTERY' : isVideo ? 'VIDEO' : mediaUrl ? 'MEDIA' : 'SOUND';
+    const bars = [12,21,34,19,42,28,48,36,22,44,55,38,20,31,48,56,31,43,21,37,46,26,14,30,20,11];
     return `
-    <div class="card reward-card">
-      <div class="card-accent" style="background: ${escapeHtml(color)};"></div>
+    <div class="card reward-card" style="--reward-color:${escapeHtml(color)}">
+      <div class="reward-art ${mediaUrl?'reward-art-media':''}">
+        <span class="reward-kind">${kind}</span>
+        ${mediaUrl
+          ? (isVideo
+            ? `<video src="${escapeHtml(mediaUrl)}" muted loop playsinline preload="metadata"></video>`
+            : `<img src="${escapeHtml(mediaUrl)}" alt="" loading="lazy" />`)
+          : (r.is_mystery ? '<span class="reward-art-mystery" aria-hidden="true">◇</span>' : '<span class="reward-wave" aria-hidden="true">'+bars.map(h=>'<i style="--h:'+h+'px"></i>').join('')+'</span>')}
+      </div>
       <div class="card-top">
         <div class="reward-head-left">
-          <div class="reward-badge-icon" style="background: linear-gradient(145deg, ${escapeHtml(color)}, rgba(9, 14, 24, 0.92));">
-            ${mediaUrl
-              ? (isVideo
-                ? `<video src="${escapeHtml(mediaUrl)}" muted loop playsinline preload="metadata"></video>`
-                : `<img src="${escapeHtml(mediaUrl)}" alt="" loading="lazy" />`)
-              : (r.is_mystery ? '🎲' : '🔊')}
-          </div>
           <div style="min-width:0;">
             <h4 class="card-title">${escapeHtml(r.title)}</h4>
             <div class="card-sub">${r.is_mystery ? `🎲 Mystery Box (${escapeHtml(r.mystery_category || 'All')})` : (r.sound_title ? `🔊 ${escapeHtml(r.sound_title)}` : (isVideo ? '🎬 MP4 Video Alert' : (mediaUrl ? '🖼️ Visual Alert' : '🔇 No audio linked')))}</div>
@@ -2152,18 +2158,6 @@ $('channelSwitcher').addEventListener('change', async () => {
 
   await loadBootstrap();
   await Promise.all([loadSounds(), loadRewards()]);
-
-  const particlesEl = $('studioParticles');
-  if (particlesEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (let i = 0; i < 10; i += 1) {
-      const sp = document.createElement('span');
-      sp.className = 'studio-spark' + (i % 2 === 0 ? ' emerald' : '');
-      sp.style.left = ((i * 11 + (i % 4) * 5) % 96) + '%';
-      sp.style.animationDuration = (12 + (i % 5) * 2.5) + 's';
-      sp.style.animationDelay = (-i * 1.4) + 's';
-      particlesEl.appendChild(sp);
-    }
-  }
 
   setInterval(() => {
     if (!document.hidden) loadBootstrap();

@@ -10,18 +10,19 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=overlay-opacity-2" />
 <link rel="stylesheet" href="/social.css?v=11">
+  <link rel="stylesheet" href="/glass-studio.css?v=1">
 </head>
 <body>
-  <div id="studioParticles" class="studio-particles" aria-hidden="true"></div>
   <div class="studio-horizon" aria-hidden="true"></div>
   <div class="dashboard-layout">
     <!-- LEFT SIDEBAR -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="studioSidebar" aria-label="Studio navigation">
+      <button class="glass-drawer-toggle" id="studioRailToggle" type="button" aria-controls="studioSidebar" aria-expanded="false" aria-label="Expand studio menu">☰</button>
       <div class="sidebar-brand">
         <div id="brandLogoWrap" class="brand-logo"><img id="brandLogoImg" src="/logo-red.svg" alt="KickBlerp Logo" /></div>
         <div>
           <div class="brand-title">KickBlerp</div>
-          <span class="badge-free">100% Free · Unlimited</span>
+          <span class="studio-brand-sub">Streamer Studio</span>
         </div>
       </div>
 
@@ -37,26 +38,29 @@
       </div>
       <div id="hijackControl" class="hijack-control" hidden><button id="hijackToggle" type="button" class="btn" aria-pressed="false" disabled>HIJACK STREAM</button><small id="hijackStatus" role="status">OFF</small></div>
       <div id="cinematicControl" class="hijack-control" hidden><button id="cinematicToggle" type="button" class="btn" aria-pressed="false" disabled>CINEMATIC MODE</button><small id="cinematicStatus" role="status">OFF</small></div>
-      <nav class="sidebar-nav tabs" role="tablist">
+      <div class="studio-nav-search"><span aria-hidden="true">⌕</span><input type="search" id="studioNavSearch" placeholder="Search tools…" aria-label="Search studio tools"><kbd>Ctrl K</kbd></div>
+      <nav class="sidebar-nav tabs" role="tablist" aria-label="Studio sections">
+        <span class="studio-nav-label" aria-hidden="true">WORKSPACE</span>
         <button class="tab active" data-tab="rewards">
-          <span class="nav-ico">🎁</span><span>Channel Point Rewards</span>
+          <span class="nav-ico" aria-hidden="true">◇</span><span>Channel Point Rewards</span>
         </button>
         <button class="tab" data-tab="community">
-          <span class="nav-ico">🎧</span><span>Community Sounds</span>
+          <span class="nav-ico" aria-hidden="true">♫</span><span>Community Sounds</span>
         </button>
         <button class="tab" data-tab="overlay">
-          <span class="nav-ico">🖥️</span><span>OBS Browser Source</span>
+          <span class="nav-ico" aria-hidden="true">▣</span><span>OBS Browser Source</span>
         </button>
-        <button class="tab" id="botNav" data-tab="bot" style="display:none"><span class="nav-ico">💬</span><span>Bot</span></button>
-        <button class="tab" id="funNav" data-tab="fun" style="display:none"><span class="nav-ico">✧</span><span>Stream Fun</span></button>
-        <button class="tab" id="engagementNav" data-tab="engagement" style="display:none"><span class="nav-ico">★</span><span>Kick alerts</span></button>
-        <button class="tab" id="contextNav" data-tab="context" style="display:none"><span class="nav-ico">◉</span><span>Stream context</span></button>
+        <span class="studio-nav-label tools-label" aria-hidden="true">TOOLS</span>
+        <button class="tab" id="botNav" data-tab="bot" style="display:none"><span class="nav-ico" aria-hidden="true">▤</span><span>Bot</span></button>
+        <button class="tab" id="funNav" data-tab="fun" style="display:none"><span class="nav-ico" aria-hidden="true">ϟ</span><span>Stream Fun</span></button>
+        <button class="tab" id="engagementNav" data-tab="engagement" style="display:none"><span class="nav-ico" aria-hidden="true">♧</span><span>Kick alerts</span></button>
+        <button class="tab" id="contextNav" data-tab="context" style="display:none"><span class="nav-ico" aria-hidden="true">◎</span><span>Stream context</span></button>
         <button class="tab" id="socialNav" data-tab="social" style="display:none"><span class="nav-ico">✦</span><span>Social overlays</span></button>
         <button class="tab hidden" data-tab="guide">
-          <span class="nav-ico">📖</span><span>Kick &amp; Hosting Guide</span>
+          <span class="nav-ico" aria-hidden="true">▥</span><span>Kick &amp; Hosting Guide</span>
         </button>
         <a class="nav-link-showcase" href="/showcase">
-          <span class="nav-ico">✨</span><span>Showcase</span>
+          <span class="nav-ico" aria-hidden="true">▧</span><span>Showcase</span>
         </a>
       </nav>
 
@@ -92,11 +96,13 @@
       </div>
     </aside>
 
+    <button type="button" id="studioDrawerBackdrop" class="studio-drawer-backdrop" aria-label="Close studio menu" hidden></button>
     <!-- MAIN WORKSPACE -->
     <div class="workspace">
       <header class="topbar">
         <div>
-          <h1 id="pageHeading" class="page-heading">Kick Channel Point Rewards</h1>
+          <div class="studio-breadcrumb">Studio / <span id="studioBreadcrumb">Rewards</span></div>
+          <h1 id="pageHeading" class="page-heading" tabindex="-1">Kick Channel Point Rewards</h1>
           <div id="pageSub" class="brand-sub">Map unlimited sounds, MP4 video clips &amp; GIF alerts to Kick Channel Points. Works with Kick Webhooks, Polling, and optional Chat Commands.</div>
         </div>
         <div class="topbar-actions">
@@ -130,6 +136,12 @@
               <a id="linkGoogleAccount" href="/api/auth/google/link" class="btn btn-ghost hidden">Link Google</a>
             </div>
           </section>
+          <div class="studio-metrics" aria-label="Reward summary">
+            <div class="studio-metric"><span>Total rewards</span><strong id="studioTotalRewards">—</strong></div>
+            <div class="studio-metric"><span>Sound rewards</span><strong id="studioSoundRewards">—</strong></div>
+            <div class="studio-metric"><span>GIF / media rewards</span><strong id="studioMediaRewards">—</strong></div>
+          </div>
+          <div class="studio-reward-heading"><h2>Your rewards</h2></div>
           <div class="toolbar-row">
             <div class="toolbar-search">
               <input id="rewardSearch" type="search" placeholder="Search rewards..." />
@@ -825,13 +837,22 @@
     </form>
   </dialog>
 
+  <nav id="studioMobileNav" class="studio-mobile-nav" aria-label="Mobile studio navigation">
+    <button type="button" data-mobile-tab="rewards"><span aria-hidden="true">◇</span>Rewards</button>
+    <button type="button" data-mobile-tab="overlay"><span aria-hidden="true">▣</span>OBS</button>
+    <button type="button" data-mobile-tab="context" hidden><span aria-hidden="true">◎</span>Context</button>
+    <button type="button" data-mobile-tab="engagement" hidden><span aria-hidden="true">♧</span>Alerts</button>
+    <button type="button" data-mobile-tab="community"><span aria-hidden="true">♫</span>Sounds</button>
+    <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
+  </nav>
   <script src="/social.js?v=overlay-opacity-2"></script>
-  <script src="/app.js?v=overlay-opacity-2"></script>
+  <script src="/app.js?v=glass-studio-1"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>
   <script src="/engagement-dashboard.js?v=4"></script>
   <script src="/hijack-dashboard.js?v=2"></script>
   <script src="/reward-sizes.js?v=2"></script>
+  <script src="/glass-studio.js?v=1"></script>
 </body>
 </html>
