@@ -186,6 +186,10 @@
  .kb-context *{box-sizing:border-box}
  .kb-context-icon{width:6.5em;height:6.5em;border-radius:50%;background:#ffffff13;display:grid;place-items:center;flex:none;color:var(--accent);position:relative}
  .kb-context-icon::before{content:"";position:absolute;inset:0;border:1px solid var(--accent);border-radius:50%;animation:kbCtxRing 2.5s ease-in-out infinite}
+ .kb-context-icon[hidden],.kb-context-status[hidden]{display:none!important}
+ .kb-context-icon img{display:block;width:78%;height:78%;object-fit:contain;animation:kbCtxPulse 2.5s ease-in-out infinite}
+ .kb-context-icon img[hidden],.kb-context-icon svg[hidden]{display:none!important}
+ .kb-context.kb-ctx-text-only .kb-context-copy{text-align:center}
  .kb-context-icon svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:kbCtxPulse 2.5s ease-in-out infinite}
  .kb-context-copy{flex:1;min-width:0;overflow:hidden;display:grid;gap:.45em;animation:kbCtxText 5s ease-in-out infinite}
  .kb-context-title{color:var(--title);font-size:2.05em;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.035em}
@@ -212,8 +216,12 @@
  function player(host){
   if(!css.isConnected)document.head.append(css);
   const layer=document.createElement('div');layer.className='kb-context-layer';layer.hidden=true;host.appendChild(layer);
-  layer.innerHTML='<div class="kb-context"><div class="kb-context-icon"><svg viewBox="0 0 32 32"></svg></div><div class="kb-context-copy"><div class="kb-context-title"></div><div class="kb-context-sub"></div></div><div class="kb-context-status"><i></i>LIVE</div><div class="kb-context-shine"></div></div>';
+  layer.innerHTML='<div class="kb-context"><div class="kb-context-icon kb-context-left"><svg viewBox="0 0 32 32"></svg><img alt="" hidden></div><div class="kb-context-copy"><div class="kb-context-title"></div><div class="kb-context-sub"></div></div><div class="kb-context-status"><i></i>LIVE</div><div class="kb-context-icon kb-context-right" hidden><img alt="" hidden></div><div class="kb-context-shine"></div></div>';
   const card=layer.firstElementChild,icon=card.querySelector('svg'),copy=card.querySelector('.kb-context-copy'),title=card.querySelector('.kb-context-title'),sub=card.querySelector('.kb-context-sub');
+  const left=card.querySelector('.kb-context-left'),right=card.querySelector('.kb-context-right'),badge=card.querySelector('.kb-context-status');
+  const leftImg=left.querySelector('img'),rightImg=right.querySelector('img');
+  const validLogo=v=>typeof v==='string'&&v.length<=16000&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+  function updateLogo(img,value){if(validLogo(value)){if(img.getAttribute('src')!==value)img.setAttribute('src',value);img.hidden=false;return true}img.hidden=true;if(img.hasAttribute('src'))img.removeAttribute('src');return false}
   let timer=0,prev='',cfg;
   function layout(){
    if(layer.hidden||!cfg)return;
@@ -231,6 +239,13 @@
    card.style.setProperty('--size',number(cfg.size,100,30,100)/100);
    for(const [k,v,f] of [['accent',p.accent,'#53fc18'],['title',p.titleColor,'#f8f8fa'],['sub',p.subColor,'#53fc18'],['status',p.statusColor,'#53fc18'],['bg',p.background,'#17171b']])card.style.setProperty('--'+k,color(v,f));
    const c=color(p.statusColor,'#53fc18');let rgb=c.slice(1).match(/../g).map(x=>parseInt(x,16));card.style.setProperty('--ink',.299*rgb[0]+.587*rgb[1]+.114*rgb[2]>145?'#111318':'#ffffff');
+   const leftOn=p.leftEnabled!==false,rightOn=p.rightEnabled===true&&validLogo(p.rightLogo);
+   left.hidden=!leftOn;right.hidden=!rightOn;
+   icon.hidden=leftOn&&updateLogo(leftImg,leftOn?p.leftLogo:'');
+   if(!leftOn)updateLogo(leftImg,'');
+   updateLogo(rightImg,rightOn?p.rightLogo:'');
+   badge.hidden=p.showStatus===false||(!leftOn&&!rightOn);
+   card.classList.toggle('kb-ctx-text-only',!leftOn&&!rightOn);
    const signature=JSON.stringify([cfg.preset,p.title,p.sub]);if(signature!==prev){title.textContent=p.title;sub.textContent=p.sub;icon.innerHTML=icons[cfg.preset]||icons.custom;copy.classList.remove('kb-ctx-change');void copy.offsetWidth;copy.classList.add('kb-ctx-change');prev=signature;}
    if(first){card.classList.remove('kb-ctx-enter');void card.offsetWidth;card.classList.add('kb-ctx-enter')}
    layout();

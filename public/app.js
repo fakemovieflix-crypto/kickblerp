@@ -2283,12 +2283,13 @@ $('communityFile').onchange=async e=>{
 
 (()=>{
  const fields={title:'ctxTitle',sub:'ctxSub',accent:'ctxAccent',titleColor:'ctxTitleColor',subColor:'ctxSubColor',statusColor:'ctxStatusColor',background:'ctxBackground'};
- let id='',generation=0,cfg=null,loadedPreset='',busy=false,player;
- const enabled=()=>!!cfg&&!busy;
+ let id='',generation=0,cfg=null,loadedPreset='',busy=false,player,uploads=0;
+ const enabled=()=>!!cfg&&!busy&&!uploads;
  function status(msg){$('ctxStatus').textContent=msg;$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}
  function readFields(){
   if(!cfg||!loadedPreset)return;
   const p=cfg.profiles[loadedPreset];for(const [key,el] of Object.entries(fields))p[key]=$(el).value;
+  p.leftEnabled=$('ctxLeftEnabled').checked;p.rightEnabled=$('ctxRightEnabled').checked;p.showStatus=$('ctxShowStatus').checked;
   cfg.size=+$('ctxSize').value;cfg.x=+$('ctxX').value;cfg.y=+$('ctxY').value;
  }
  function preview(){
@@ -2301,10 +2302,39 @@ $('communityFile').onchange=async e=>{
   const x=[0,50,100].indexOf(cfg.x),y=[0,50,100].indexOf(cfg.y);
   $('ctxPosition').value=x<0||y<0?'Custom':x===1&&y===1?'Center':names[y]+' '+xs[x];
  }
+ function refreshLogos(){
+  if(!cfg)return;const p=cfg.profiles[cfg.preset];
+  $('ctxShowStatus').checked=p.showStatus!==false;
+  for(const side of ['Left','Right']){
+   const key=side.toLowerCase(),url=p[key+'Logo']||'',img=$('ctx'+side+'Thumb'),empty=$('ctx'+side+'Empty');
+   $('ctx'+side+'Enabled').checked=side==='Left'?p.leftEnabled!==false:p.rightEnabled===true;
+   img.hidden=!url;empty.hidden=!!url;
+   if(url){if(img.getAttribute('src')!==url)img.setAttribute('src',url)}else img.removeAttribute('src');
+   $('ctx'+side+'Remove').disabled=!url;
+  }
+ }
+ async function logoData(file){
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024)throw Error('Choose a PNG, JPG or WebP up to 8 MB.');
+  const image=await createImageBitmap(file);
+  try{
+   const canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+   if(!context)throw Error('Image editing is unavailable in this browser.');
+   for(const size of [192,160,128,96]){
+    const scale=Math.min(1,size/Math.max(image.width,image.height));
+    canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+    context.imageSmoothingQuality='high';context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
+    for(const quality of [.86,.72,.58,.42]){
+     const data=canvas.toDataURL('image/webp',quality);
+     if(data.startsWith('data:image/webp;base64,')&&data.length<=16000)return data;
+    }
+   }
+   throw Error('Logo is too detailed. Try a smaller image.');
+  }finally{image.close()}
+ }
  function fill(){
   $('ctxPreset').value=cfg.preset;loadedPreset=cfg.preset;
   for(const [key,el] of Object.entries(fields))$(el).value=cfg.profiles[cfg.preset][key];
-  $('ctxSize').value=cfg.size;$('ctxX').value=cfg.x;$('ctxY').value=cfg.y;positionLabel();preview();
+  $('ctxSize').value=cfg.size;$('ctxX').value=cfg.x;$('ctxY').value=cfg.y;refreshLogos();positionLabel();preview();
  }
  window.contextChannel=async()=>{
   const permitted=!!state.me?.clipSlot&&!!state.me?.streamer?.id;
@@ -2327,6 +2357,31 @@ $('communityFile').onchange=async e=>{
  const stage=$('ctxPreview');let drag=false;
  function move(e){if(!drag||!cfg)return;const b=stage.getBoundingClientRect(),m=Math.min(b.width,b.height)*.055,card=stage.querySelector('.kb-context');if(!card)return;const w=card.offsetWidth,h=card.offsetHeight;$('ctxX').value=Math.round(Math.min(100,Math.max(0,(e.clientX-b.left-m-w/2)/Math.max(1,b.width-2*m-w)*100)));$('ctxY').value=Math.round(Math.min(100,Math.max(0,(e.clientY-b.top-m-h/2)/Math.max(1,b.height-2*m-h)*100)));readFields();positionLabel();preview()}
  stage.onpointerdown=e=>{if(!cfg)return;drag=true;stage.setPointerCapture(e.pointerId);move(e)};stage.onpointermove=move;stage.onpointerup=stage.onpointercancel=()=>drag=false;
+ const logoJobs=new Map();
+ for(const side of ['Left','Right']){
+  const key=side.toLowerCase();
+  $('ctx'+side+'Enabled').onchange=()=>{readFields();preview()};
+  $('ctx'+side+'Logo').onchange=async e=>{
+   const file=e.target.files?.[0];e.target.value='';
+   if(!file||!cfg||busy)return;
+   readFields();const token=generation,preset=cfg.preset,job=preset+':'+key,serial=Symbol();
+   logoJobs.set(job,serial);uploads++;status('Preparing logo…');
+   try{
+    const data=await logoData(file);
+    if(token!==generation||logoJobs.get(job)!==serial)return;
+    cfg.profiles[preset][key+'Logo']=data;cfg.profiles[preset][key+'Enabled']=true;
+    if(cfg.preset===preset){refreshLogos();preview()}
+    status('Logo ready · Show / update to apply');
+   }catch(e){if(token===generation)status(e.message)}
+   finally{uploads--;if(token===generation){$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}else if(cfg){$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}}
+  };
+  $('ctx'+side+'Remove').onclick=()=>{
+   if(!cfg||busy)return;readFields();logoJobs.delete(cfg.preset+':'+key);
+   cfg.profiles[cfg.preset][key+'Logo']='';if(side==='Right')cfg.profiles[cfg.preset].rightEnabled=false;
+   refreshLogos();preview();status('Logo removed · Show / update to apply');
+  };
+ }
+ $('ctxShowStatus').onchange=()=>{readFields();preview()};
  $('ctxShow').onclick=()=>save(true);$('ctxHide').onclick=()=>save(false);
  if(state.me)window.contextChannel();
 })();

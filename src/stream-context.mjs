@@ -1,4 +1,4 @@
-// Bounded, per-channel settings; no polling, timers, media or additional SSE connections.
+// Bounded, per-channel settings; compressed inline logos, no polling, timers or additional SSE connections.
 const presets=['gang','rp','custom'];
 const defaults={
  gang:{title:'BCB GANG vs THE LOST MC',sub:'GANG WAR',accent:'#ff5968'},
@@ -8,22 +8,42 @@ const defaults={
 const text=(v,f,n)=>typeof v==='string'?v.trim().slice(0,n):f;
 const color=(v,f)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:f;
 const num=(v,f,lo,hi)=>typeof v==='number'&&Number.isFinite(v)?Math.round(Math.max(lo,Math.min(hi,v))):f;
+// Restrict to small static WebP produced by the client canvas; never fetch arbitrary URLs.
+export const MAX_CONTEXT_LOGO_CHARS=16000;
+function logo(v){
+ if(typeof v!=='string'||v.length>MAX_CONTEXT_LOGO_CHARS||!/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(v))return '';
+ const b=Buffer.from(v.slice(23),'base64');
+ if(b.length<25||b.toString('ascii',0,4)!=='RIFF'||b.toString('ascii',8,12)!=='WEBP'||b.readUInt32LE(4)!==b.length-8)return '';
+ let w=0,h=0;
+ for(let pos=12;pos+8<=b.length;){
+  const type=b.toString('ascii',pos,pos+4),len=b.readUInt32LE(pos+4),off=pos+8;
+  if(off+len>b.length)return '';
+  if(type==='ANIM'||type==='ANMF')return '';
+  if(type==='VP8X'&&len>=10){if(b[off]&2)return '';w=b.readUIntLE(off+4,3)+1;h=b.readUIntLE(off+7,3)+1}
+  else if(type==='VP8L'&&len>=5&&b[off]===0x2f){const bits=b.readUInt32LE(off+1);w=(bits&0x3fff)+1;h=((bits>>>14)&0x3fff)+1}
+  else if(type==='VP8 '&&len>=10&&b[off+3]===0x9d&&b[off+4]===1&&b[off+5]===0x2a){w=b.readUInt16LE(off+6)&0x3fff;h=b.readUInt16LE(off+8)&0x3fff}
+  if(w>192||h>192)return '';
+  pos=off+len+(len&1);
+ }
+ return w>0&&h>0?v:'';
+}
 export function normalizeContext(raw){
  const profiles={};
  for(const p of presets){
   const a=raw?.profiles?.[p],d=defaults[p];
   const accent=color(a?.accent,d.accent);
-  profiles[p]={title:text(a?.title,d.title,70)||d.title,sub:text(a?.sub,d.sub,80),accent,titleColor:color(a?.titleColor,'#f8f8fa'),subColor:color(a?.subColor,accent),statusColor:color(a?.statusColor,accent),background:color(a?.background,'#17171b')};
+  profiles[p]={title:text(a?.title,d.title,70)||d.title,sub:text(a?.sub,d.sub,80),accent,titleColor:color(a?.titleColor,'#f8f8fa'),subColor:color(a?.subColor,accent),statusColor:color(a?.statusColor,accent),background:color(a?.background,'#17171b'),leftEnabled:a?.leftEnabled!==false,rightEnabled:a?.rightEnabled===true,leftLogo:logo(a?.leftLogo),rightLogo:logo(a?.rightLogo),showStatus:a?.showStatus!==false};
  }
  return {active:raw?.active===true,preset:presets.includes(raw?.preset)?raw.preset:'gang',size:num(raw?.size,100,30,100),x:num(raw?.x,50,0,100),y:num(raw?.y,100,0,100),profiles};
 }
+export function overlayContext(config){const p=config.profiles[config.preset];return {...config,profiles:{[config.preset]:{...p,leftLogo:config.active&&p.leftEnabled?p.leftLogo:'',rightLogo:config.active&&p.rightEnabled?p.rightLogo:''}}}}
 export function createStreamContext(db,hub){
  const pending=new Map(),key=id=>'context:v1:'+id;
  function ordered(id,fn){const p=(pending.get(id)||Promise.resolve()).catch(()=>{}).then(fn);pending.set(id,p);const done=()=>{if(pending.get(id)===p)pending.delete(id)};p.then(done,done);return p}
  async function read(id){const value=await db.getSetting(key(id));let raw;try{raw=JSON.parse(value||'null')}catch{}return normalizeContext(raw)}
  return {
   get:id=>ordered(id,async()=>({config:await read(id),sources:hub.getContextClientCount(id)})),
-  set:(id,input)=>ordered(id,async()=>{const config=normalizeContext(input);await db.setSetting(key(id),JSON.stringify(config));return {config,sources:hub.context(id,config)}}),
-  connect:(id,res)=>ordered(id,async()=>{const cfg=await read(id);if(res.destroyed)return;res._kbMeta.context=true;res.write('event: context\ndata: '+JSON.stringify(cfg)+'\n\n')})
+  set:(id,input)=>ordered(id,async()=>{const config=normalizeContext(input);await db.setSetting(key(id),JSON.stringify(config));return {config,sources:hub.context(id,overlayContext(config))}}),
+  connect:(id,res)=>ordered(id,async()=>{const cfg=await read(id);if(res.destroyed)return;res._kbMeta.context=true;res.write('event: context\ndata: '+JSON.stringify(overlayContext(cfg))+'\n\n')})
  };
 }

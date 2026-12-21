@@ -21,3 +21,24 @@ test('context persists per channel, reconnects, and broadcasts only to capable l
  assert.match(reconnect.frames.at(-1),/My custom text/);
  await svc.set('a',{...c,active:false});assert.match(reconnect.frames.at(-1),/"active":false/);
 });
+
+const logo128='data:image/webp;base64,UklGRoYAAABXRUJQVlA4WAoAAAAQAAAAfwAAPwAAQUxQSBAAAAABB1DAiAgACeH/fSWi/6k/VlA4IFAAAADQBACdASqAAEAAPpFIoUylpCMiIQgAsBIJaQDW1oAACLUSrzW19OnTp06dOnTfAAD+xO//xvN5rSj//8wT9fvnzy4QaWrgxGogkAAAAAAAAA==';
+const oversized='data:image/webp;base64,UklGRpwAAABXRUJQVlA4WAoAAAAQAAAAwAAAXwAAQUxQSBAAAAABB1DAiAgAKNL//xLR/9QrVlA4IGYAAABwBwCdASrBAGAAPpFIoUylpCMiIGgAsBIJaW7hdUlwAADuh1VJsmIdVSbJiHVUmyYh1VJsmIdVSbJiHVUmyYh1VJsggAD++7n//jebzWlH//8wT9fvnzy6m2O746CQM+EAAAAAAAA=';
+test('logo validation allows bounded static WebP, rejects URLs, large dimensions and excessive data',()=>{
+ const c=normalizeContext({profiles:{gang:{leftLogo:logo128,rightLogo:oversized,leftEnabled:false,rightEnabled:true},rp:{leftLogo:'https://evil.test/a.png',rightLogo:'data:image/webp;base64,'+'A'.repeat(16000)}}});
+ assert.equal(c.profiles.gang.leftLogo,logo128);assert.equal(c.profiles.gang.leftEnabled,false);assert.equal(c.profiles.gang.rightEnabled,true);assert.equal(c.profiles.gang.rightLogo,'');
+ assert.equal(c.profiles.rp.leftLogo,'');assert.equal(c.profiles.rp.rightLogo,'');
+ assert.equal(normalizeContext({}).profiles.custom.leftEnabled,true);assert.equal(normalizeContext({}).profiles.custom.rightEnabled,false);
+});
+test('each preset stores two independent logos and sends only enabled logos on the active preset',async()=>{
+ const mem=new Map(),frames=[];
+ const db={getSetting:k=>mem.get(k),setSetting:async(k,v)=>mem.set(k,v)};
+ const hub={context:(id,cfg)=>{frames.push(cfg);return 1},getContextClientCount:()=>1};
+ const svc=createStreamContext(db,hub);
+ await svc.set('a',{active:true,preset:'gang',profiles:{gang:{leftLogo:logo128,rightLogo:logo128,leftEnabled:false,rightEnabled:true},rp:{rightLogo:logo128,rightEnabled:true}}});
+ const config=(await svc.get('a')).config;
+ assert.equal(config.profiles.gang.leftLogo,logo128);assert.equal(config.profiles.rp.rightLogo,logo128);
+ assert.deepEqual(Object.keys(frames[0].profiles),['gang']);
+ assert.equal(frames[0].profiles.gang.leftLogo,'');assert.equal(frames[0].profiles.gang.rightLogo,logo128);
+ await svc.set('a',{...config,active:false});assert.equal(frames.at(-1).profiles.gang.rightLogo,'');
+});

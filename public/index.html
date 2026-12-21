@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=context-trim-1" />
+  <link rel="stylesheet" href="/styles.css?v=context-logos-1" />
 <link rel="stylesheet" href="/social.css?v=11">
 </head>
 <body>
@@ -198,6 +198,12 @@
             <label>Main text<input id="ctxTitle" maxlength="70" type="text"></label>
             <label>Secondary text<input id="ctxSub" maxlength="80" type="text"></label>
             <div class="context-colors"><label>Icon<input id="ctxAccent" type="color"></label><label>Main text<input id="ctxTitleColor" type="color"></label><label>Secondary text<input id="ctxSubColor" type="color"></label><label>LIVE badge<input id="ctxStatusColor" type="color"></label><label>Background<input id="ctxBackground" type="color"></label></div>
+            <div class="context-logo-grid">
+              <div class="context-logo-setting"><label><input id="ctxLeftEnabled" type="checkbox" checked> Left logo</label><div class="context-logo-row"><div class="context-logo-thumb"><img id="ctxLeftThumb" alt="Left logo" hidden><span id="ctxLeftEmpty">Preset</span></div><div><label class="ctx-upload">Upload logo<input id="ctxLeftLogo" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="btn btn-ghost btn-sm" id="ctxLeftRemove">Remove</button></div></div></div>
+              <div class="context-logo-setting"><label><input id="ctxRightEnabled" type="checkbox"> Right logo</label><div class="context-logo-row"><div class="context-logo-thumb"><img id="ctxRightThumb" alt="Right logo" hidden><span id="ctxRightEmpty">No logo</span></div><div><label class="ctx-upload">Upload logo<input id="ctxRightLogo" type="file" accept="image/png,image/jpeg,image/webp"></label><button type="button" class="btn btn-ghost btn-sm" id="ctxRightRemove">Remove</button></div></div></div>
+            </div>
+            <label class="context-check"><input id="ctxShowStatus" type="checkbox" checked> Show LIVE badge</label>
+            <p class="muted">PNG, JPG or WebP up to 8 MB. Logos are compressed in your browser and saved separately per preset. Turn both off for text only.</p>
             <div class="btn-group"><button type="button" id="ctxShow" class="btn btn-kick" disabled>Show / update on OBS</button><button type="button" id="ctxHide" class="btn btn-ghost" disabled>Hide overlay</button></div>
           </div><div>
             <div id="ctxPreview" class="context-preview" aria-label="Local OBS preview"></div>
@@ -818,8 +824,8 @@
     </form>
   </dialog>
 
-  <script src="/social.js?v=context-trim-1"></script>
-  <script src="/app.js?v=context-trim-1"></script>
+  <script src="/social.js?v=context-logos-1"></script>
+  <script src="/app.js?v=context-logos-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

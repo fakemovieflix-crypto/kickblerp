@@ -1367,3 +1367,14 @@ dialog.modal::backdrop {
 .context-preview{position:relative;aspect-ratio:16/9;border:1px solid var(--border-subtle);border-radius:10px;overflow:hidden;touch-action:none;cursor:crosshair;background:repeating-conic-gradient(#121d2d 0 25%,#172435 0 50%) 0 0/28px 28px}
 .context-grid output{color:#90fc70;float:right}
 @media(max-width:700px){.context-grid,.trim-sliders{grid-template-columns:1fr}.trim-input-pair{grid-template-columns:1fr 90px}.trim-view-controls{gap:8px}}
+.context-logo-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.context-logo-setting{padding:10px;border:1px solid var(--border-subtle);border-radius:10px}
+.context-grid .context-logo-setting>label,.context-grid .context-check{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.context-grid :is(.context-logo-setting,.context-check) input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#53fc18;flex:none}
+.context-logo-row{display:flex;gap:10px;align-items:center}
+.context-logo-thumb{width:54px;height:54px;border:1px solid #ffffff25;border-radius:10px;display:grid;place-items:center;background:#101927;flex:none;color:#9aabbf;font-size:10px;text-align:center}
+.context-logo-thumb img{width:100%;height:100%;object-fit:contain;padding:4px}
+.context-logo-thumb [hidden]{display:none!important}
+.context-grid .ctx-upload{display:block;position:relative;margin:0 0 6px;cursor:pointer;font-size:12px;color:#a2fc8d;font-weight:700}
+.context-grid .ctx-upload input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+@media(max-width:600px){.context-logo-grid{grid-template-columns:1fr}}
