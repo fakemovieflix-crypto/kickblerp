@@ -21,7 +21,8 @@ export function normalizeSocial(input){
   const accent=v.accent??'',surface=v.surface??'brand';
   if(typeof accent!=='string'||(accent&&!/^#[0-9a-f]{6}$/i.test(accent)))fail('Choose a valid accent color.');
   if(!['brand','midnight','charcoal','plum'].includes(surface))fail('Choose a card background.');
-  cards[id]={name,photo,enabled:v.enabled!==false,accent,surface};
+  const opacity=v.opacity??100;if(!Number.isInteger(opacity)||opacity<0||opacity>100)fail('Choose background opacity from 0 to 100%.');
+  cards[id]={name,photo,enabled:v.enabled!==false,accent,surface,opacity};
  }
  const auto=input.auto===true;
  if(auto&&!ids.some(id=>cards[id].enabled&&cards[id].name&&(!ids.includes(input.mode)||id===input.mode)))fail('Enable a platform and add its name for automatic playback.');
@@ -83,7 +84,8 @@ export function socialService(db,hub,now=Date.now){
    if(!body.config?.cards?.instagram&&(await get(id)).cards.instagram.name)
     fail('Refresh the dashboard before saving to keep your Instagram profile.');
    const config=normalizeSocial(body.config);
-   if(body.config.size===undefined)config.size=(await get(id)).size;
+   const previous=await get(id);if(body.config.size===undefined)config.size=previous.size;
+   for(const k of ids)if(body.config.cards?.[k]?.opacity===undefined)config.cards[k].opacity=previous.cards[k].opacity;
    await db.setSetting(key(id),JSON.stringify(config));
    sync(id,forOverlay(config));
    hub.social(id,{config:{...forOverlay(config),auto:false}});

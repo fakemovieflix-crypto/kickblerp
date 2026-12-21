@@ -3,7 +3,7 @@
  const preview=player($('socialPreview'));
  let current='',session=0,ready=false,processing=0,lock=false,dirty=false,hintTimer;
  const pictures={},names={},redraw={},controls={};
- let previewTimers=[],timerState=null,timerOffset=0,timerFetching=false;
+ let previewId='',previewTimers=[],timerState=null,timerOffset=0,timerFetching=false;
  function updateTimer(t){
    if(!t)return;
    timerState=t;timerOffset=t.serverNow-Date.now();renderTimer();
@@ -44,8 +44,8 @@
  }
  function changed(){dirty=true;selection();status('Unsaved changes. Save before playing on OBS.')}
  function card(id){
-   const {enabled,accent,surface}=controls[id];
-   return {enabled:enabled.checked,accent:accent.value===platforms[id][1]?'':accent.value,surface:surface.value,name:names[id].value.trim(),photo:pictures[id]||''}}
+   const {enabled,accent,surface,opacity}=controls[id];
+   return {enabled:enabled.checked,accent:accent.value===platforms[id][1]?'':accent.value,surface:surface.value,opacity:Number(opacity.value),name:names[id].value.trim(),photo:pictures[id]||''}}
  async function imageData(file){
    if(!['image/png','image/webp','image/jpeg'].includes(file.type)||file.size>8*1024*1024)throw Error('Use a PNG, JPG or WebP up to 8 MB.');
    const img=await createImageBitmap(file);
@@ -78,7 +78,7 @@
    if(!$('socialHint').hidden)watch(selected()[0]||'kick');
  });
  function watch(id){
-   const c=card(id);c.name=c.name||state.me?.streamer?.username||'Your name';
+   previewId=id;const c=card(id);c.name=c.name||state.me?.streamer?.username||'Your name';
    clearTimeout(hintTimer);$('socialHint').hidden=true;
    preview.show(id,c,'bottom-center',Number($('socialSize').value));
    hintTimer=setTimeout(()=>$('socialHint').hidden=false,window.KBSocial.duration+50);
@@ -109,7 +109,8 @@
    row.insertAdjacentHTML('afterbegin','<label class="socialCheck"><input type="checkbox" checked> Enable '+title+'</label>');
    row.insertAdjacentHTML('beforeend','<div class="socialAppearance"><label>Background<select><option value="brand">Platform default</option><option value="midnight">Midnight blue</option><option value="charcoal">Charcoal</option><option value="plum">Plum</option></select></label><label>Accent<input type="color" value="'+color+'"></label><button type="button">Reset colors</button></div>');
    const enabled=row.querySelector('input[type=checkbox]'),accent=row.querySelector('input[type=color]'),surface=row.querySelector('select');
-   controls[id]={enabled,accent,surface,row,play};
+   row.insertAdjacentHTML('beforeend','<label>Background opacity <output>100%</output><input type="range" min="0" max="100" value="100"></label>');
+   const opacity=row.querySelector('input[type=range]'),opacityOut=row.querySelector('output');opacity.oninput=()=>{opacityOut.textContent=opacity.value+'%';if(previewId===id&&$('socialHint').hidden)preview.opacity(Number(opacity.value));else watchList([id])};controls[id]={enabled,accent,surface,opacity,opacityOut,row,play};
    row.querySelector('.socialAppearance button').onclick=()=>{accent.value=color;surface.value='brand';changed()};
    const file=document.createElement('input');file.type='file';file.accept='image/png,image/jpeg,image/webp';file.style.display='none';row.append(file);
    redraw[id]=()=>{
@@ -148,7 +149,7 @@
        const item=c.cards[id],ui=controls[id];
        names[id].value=item.name;pictures[id]=item.photo;
        ui.enabled.checked=item.enabled!==false&&(!ids.includes(c.mode)||id===c.mode);
-       ui.accent.value=item.accent||platforms[id][1];ui.surface.value=item.surface||'brand';
+       ui.accent.value=item.accent||platforms[id][1];ui.surface.value=item.surface||'brand';ui.opacity.value=item.opacity??100;ui.opacityOut.textContent=ui.opacity.value+'%';
        redraw[id]();
      }
      $('socialPC').textContent=(state.me.streamer.username||'')+' · PC '+state.me.clipSlot;
@@ -162,7 +163,7 @@
    if(current!==String(state.me?.streamer?.id)||!state.me?.clipSlot){
     session++;current='';ready=false;timerState=null;renderTimer();stopPreviewList();setSize(100);
     $('socialPC').textContent='';$('socialAuto').checked=false;$('socialMinutes').value=10;$('socialPosition').value='bottom-center';$('socialMode').value='all';
-    for(const id of ids){controls[id].enabled.checked=true;controls[id].accent.value=platforms[id][1];controls[id].surface.value='brand'}
+    for(const id of ids){controls[id].enabled.checked=true;controls[id].accent.value=platforms[id][1];controls[id].surface.value='brand';controls[id].opacity.value=100;controls[id].opacityOut.textContent='100%'}
     for(const id of ids){names[id].value='';pictures[id]='';redraw[id]()}
     refresh();open();
    }

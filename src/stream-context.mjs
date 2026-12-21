@@ -1,5 +1,7 @@
 // Bounded, per-channel settings; compressed inline logos, no polling, timers or additional SSE connections.
 const presets=['gang','rp','custom','prediction'];
+const names={gang:'Gang War',rp:'RP Situation',custom:'Custom Text',prediction:'Kick Prediction'};
+export const MAX_CUSTOM_CONTEXT_PRESETS=8;
 const defaults={
  gang:{title:'BCB GANG vs THE LOST MC',sub:'GANG WAR',accent:'#ff5968'},
  rp:{title:'HOSTAGE NEGOTIATION',sub:'RP SITUATION',accent:'#ffc269'},
@@ -30,21 +32,23 @@ function logo(v){
 }
 export function normalizeContext(raw){
  const profiles={};
- for(const p of presets){
-  const a=raw?.profiles?.[p],d=defaults[p];
+ const extra=Object.keys(raw?.profiles||{}).filter(k=>/^saved-[a-z0-9]{1,32}$/.test(k)).slice(0,MAX_CUSTOM_CONTEXT_PRESETS);
+ for(const p of [...presets,...extra]){
+  const a=raw?.profiles?.[p],kind=presets.includes(p)?p:presets.includes(a?.kind)?a.kind:'custom',d=defaults[kind];
   const accent=color(a?.accent,d.accent);
-  profiles[p]={title:text(a?.title,d.title,70)||d.title,sub:text(a?.sub,d.sub,80),accent,titleColor:color(a?.titleColor,'#f8f8fa'),subColor:color(a?.subColor,accent),statusColor:color(a?.statusColor,accent),background:color(a?.background,'#17171b'),leftEnabled:a?.leftEnabled!==false,rightEnabled:a?.rightEnabled===true,leftLogo:logo(a?.leftLogo),rightLogo:logo(a?.rightLogo),leftFit:a?.leftFit==='contain'?'contain':'cover',rightFit:a?.rightFit==='contain'?'contain':'cover',showStatus:a?.showStatus!==false};
+  profiles[p]={name:names[p]||text(a?.name,'Saved preset',32)||'Saved preset',kind,opacity:num(a?.opacity,100,0,100),size:num(a?.size,num(raw?.size,100,30,100),30,100),x:num(a?.x,num(raw?.x,50,0,100),0,100),y:num(a?.y,num(raw?.y,100,0,100),0,100),title:text(a?.title,d.title,70)||d.title,sub:text(a?.sub,d.sub,80),accent,titleColor:color(a?.titleColor,'#f8f8fa'),subColor:color(a?.subColor,accent),statusColor:color(a?.statusColor,accent),background:color(a?.background,'#17171b'),leftEnabled:a?.leftEnabled!==false,rightEnabled:a?.rightEnabled===true,leftLogo:logo(a?.leftLogo),rightLogo:logo(a?.rightLogo),leftFit:a?.leftFit==='contain'?'contain':'cover',rightFit:a?.rightFit==='contain'?'contain':'cover',showStatus:a?.showStatus!==false};
  }
- return {active:raw?.active===true,preset:presets.includes(raw?.preset)?raw.preset:'gang',size:num(raw?.size,100,30,100),x:num(raw?.x,50,0,100),y:num(raw?.y,100,0,100),profiles};
+ const preset=Object.hasOwn(profiles,raw?.preset)?raw.preset:'gang',p=profiles[preset];
+ return {active:raw?.active===true,preset,size:p.size,x:p.x,y:p.y,profiles};
 }
-export function overlayContext(config){const p=config.profiles[config.preset];return {...config,profiles:{[config.preset]:{...p,leftLogo:config.active&&p.leftEnabled?p.leftLogo:'',rightLogo:config.active&&p.rightEnabled?p.rightLogo:''}}}}
+export function overlayContext(config){const p=config.profiles[config.preset];return {active:config.active,preset:config.preset,size:config.size,x:config.x,y:config.y,profiles:{[config.preset]:{...p,leftLogo:config.active&&p.leftEnabled?p.leftLogo:'',rightLogo:config.active&&p.rightEnabled?p.rightLogo:''}}}}
 export function createStreamContext(db,hub){
  const pending=new Map(),key=id=>'context:v1:'+id;
  function ordered(id,fn){const p=(pending.get(id)||Promise.resolve()).catch(()=>{}).then(fn);pending.set(id,p);const done=()=>{if(pending.get(id)===p)pending.delete(id)};p.then(done,done);return p}
  async function read(id){const value=await db.getSetting(key(id));let raw;try{raw=JSON.parse(value||'null')}catch{}return normalizeContext(raw)}
  return {
   get:id=>ordered(id,async()=>({config:await read(id),sources:hub.getContextClientCount(id)})),
-  set:(id,input)=>ordered(id,async()=>{const config=normalizeContext(input);await db.setSetting(key(id),JSON.stringify(config));return {config,sources:hub.context(id,overlayContext(config))}}),
+  set:(id,input)=>ordered(id,async()=>{const old=await read(id);if(input?.schema!==2&&Object.keys(old.profiles).some(k=>k.startsWith('saved-')||old.profiles[k].opacity!==100||old.profiles[k].size!==old.size||old.profiles[k].x!==old.x||old.profiles[k].y!==old.y))throw Object.assign(Error('Refresh the dashboard before changing saved presets.'),{status:409});const config=normalizeContext(input);await db.setSetting(key(id),JSON.stringify(config));return {config,sources:hub.context(id,overlayContext(config))}}),
   connect:(id,res)=>ordered(id,async()=>{const cfg=await read(id);if(res.destroyed)return;res._kbMeta.context=true;res.write('event: context\ndata: '+JSON.stringify(overlayContext(cfg))+'\n\n')})
  };
 }

@@ -2,7 +2,7 @@
  const types={follow:['New follower','#53fc18'],subscribe:['New subscriber','#ffd254'],renew:['Resubscription','#23d7f2'],gift:['Gifted subscriptions','#ed78ff'],kicks:['Kicks gifts (including Whale)','#ff943d']};
  const eventNames={'channel.followed':'follow','channel.subscription.new':'subscribe','channel.subscription.renewal':'renew','channel.subscription.gifts':'gift','kicks.gifted':'kicks'};
  const preview=window.KBSocial.player($('engagementPreview')),rows={};
- let current='',token=0,ready=false,dirty=false,busy=false,connected=false,sources=0,hintTimer;
+ let current='',token=0,ready=false,dirty=false,busy=false,connected=false,sources=0,hintTimer,previewType='';
  const status=(s,error=false)=>{$('engagementMessage').textContent=s;$('engagementMessage').style.color=error?'#ffb8b8':''};
  function controls(){
   $('engagementSave').disabled=!ready||busy||!dirty;
@@ -11,13 +11,13 @@
   for(const r of Object.values(rows)){r.preview.disabled=busy;r.test.disabled=!ready||busy||dirty;}
  }
  function changed(){dirty=true;controls();status('Unsaved changes. Save before testing on OBS.')}
- function config(){return {size:Number($('engagementSize').value),position:$('engagementPosition').value,showPhoto:$('engagementPhoto').checked,alerts:Object.fromEntries(Object.entries(rows).map(([k,r])=>[k,{enabled:r.enabled.checked,accent:r.color.value,logoColor:r.logo.value,soundId:r.sound.value}]))}}
- function sample(k){return {name:'Test Viewer',accent:rows[k].color.value,logoColor:rows[k].logo.value,count:k==='gift'?5:k==='kicks'?500:1,...(k==='kicks'?{giftName:'Whale'}:{})}}
- function show(k){clearTimeout(hintTimer);$('engagementHint').hidden=true;preview.show('kick',sample(k),$('engagementPosition').value,Number($('engagementSize').value),k);hintTimer=setTimeout(()=>$('engagementHint').hidden=false,window.KBSocial.duration+50)}
+ function config(){return {size:Number($('engagementSize').value),position:$('engagementPosition').value,showPhoto:$('engagementPhoto').checked,alerts:Object.fromEntries(Object.entries(rows).map(([k,r])=>[k,{enabled:r.enabled.checked,accent:r.color.value,logoColor:r.logo.value,soundId:r.sound.value,opacity:Number(r.opacity.value)}]))}}
+ function sample(k){return {name:'Test Viewer',accent:rows[k].color.value,logoColor:rows[k].logo.value,opacity:Number(rows[k].opacity.value),count:k==='gift'?5:k==='kicks'?500:1,...(k==='kicks'?{giftName:'Whale'}:{})}}
+ function show(k){previewType=k;clearTimeout(hintTimer);$('engagementHint').hidden=true;preview.show('kick',sample(k),$('engagementPosition').value,Number($('engagementSize').value),k);hintTimer=setTimeout(()=>$('engagementHint').hidden=false,window.KBSocial.duration+50)}
  function apply(data){
   sources=data.sources;connected=data.connected;
   const c=data.config;for(const [k,r] of Object.entries(rows)){
-   const a=c.alerts[k];r.enabled.checked=a.enabled;r.color.value=a.accent;r.logo.value=a.logoColor||'#53fc18';
+   const a=c.alerts[k];r.enabled.checked=a.enabled;r.color.value=a.accent;r.logo.value=a.logoColor||'#53fc18';r.opacity.value=a.opacity??100;r.opacityOut.textContent=r.opacity.value+'%';
    r.sound.replaceChildren(new Option('No sound',''));for(const sound of data.sounds)r.sound.add(new Option(sound.title,sound.id));r.sound.value=a.soundId;
   }
   $('engagementSize').value=c.size;$('engagementSizeValue').textContent=c.size+'%';$('engagementPosition').value=c.position;$('engagementPhoto').checked=c.showPhoto;
@@ -26,7 +26,8 @@
  for(const [k,[label,color]] of Object.entries(types)){
   const row=document.createElement('article');row.className='bot-timer-row';
   row.innerHTML='<label class="socialCheck"><input type="checkbox"> '+label+'</label><div class="socialPair"><label>Accent<input type="color" data-color="accent" value="'+color+'"></label><label>Kick logo color<input type="color" data-color="logo" value="#53fc18"></label></div><label>Alert sound<select><option value="">No sound</option></select></label><div class="socialActions"><button type="button">Preview</button><button type="button">Test on OBS</button></div>';
-  const [p,t]=row.querySelectorAll('button');rows[k]={enabled:row.querySelector('input[type=checkbox]'),color:row.querySelector('[data-color=accent]'),logo:row.querySelector('[data-color=logo]'),sound:row.querySelector('select'),preview:p,test:t};
+  row.insertAdjacentHTML('beforeend','<label>Background opacity <output>100%</output><input type="range" min="0" max="100" value="100"></label>');const opacity=row.querySelector('input[type=range]'),opacityOut=row.querySelector('output');opacity.oninput=()=>{opacityOut.textContent=opacity.value+'%';if(previewType===k&&$('engagementHint').hidden)preview.opacity(Number(opacity.value));else show(k)};
+  const [p,t]=row.querySelectorAll('button');rows[k]={opacity,opacityOut,enabled:row.querySelector('input[type=checkbox]'),color:row.querySelector('[data-color=accent]'),logo:row.querySelector('[data-color=logo]'),sound:row.querySelector('select'),preview:p,test:t};
   p.onclick=()=>show(k);t.onclick=()=>send('test',k);$('engagementRows').append(row);
  }
  $('tab-engagement').addEventListener('input',e=>{if(e.target.id==='engagementSize'){$('engagementSizeValue').textContent=e.target.value+'%';preview.resize(Number(e.target.value))}changed()});

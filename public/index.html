@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=context-position-1" />
+  <link rel="stylesheet" href="/styles.css?v=overlay-opacity-2" />
 <link rel="stylesheet" href="/social.css?v=11">
 </head>
 <body>
@@ -194,7 +194,7 @@
       <section id="tab-context" class="tab-panel">
         <div class="panel-card"><div class="socialHero"><div><h3>Stream context</h3><p class="muted">Show a persistent animated message on your existing OBS source.</p></div><span id="ctxStatus" role="status">Loading…</span></div>
           <div class="context-grid"><div>
-            <label>Preset<select id="ctxPreset"><option value="gang">Gang War</option><option value="rp">RP Situation</option><option value="custom">Custom Text</option><option value="prediction">Kick Prediction</option></select></label>
+            <div class="btn-group" id="ctxQuickPresets"></div><label>Preset<select id="ctxPreset"><option value="gang">Gang War</option><option value="rp">RP Situation</option><option value="custom">Custom Text</option><option value="prediction">Kick Prediction</option></select></label><div class="btn-group"><button type="button" class="btn btn-ghost btn-sm" id="ctxNew">+ New</button><button type="button" class="btn btn-ghost btn-sm" id="ctxDuplicate">Duplicate</button><button type="button" class="btn btn-ghost btn-sm" id="ctxRename">Rename</button><button type="button" class="btn btn-ghost btn-sm" id="ctxDelete">Delete</button><button type="button" class="btn btn-ghost btn-sm" id="ctxSave">Save preset</button></div>
             <p class="muted" id="ctxPredictionHelp" hidden>Manual mode: enter the question exactly as shown on Kick, then Show / update on OBS. Hide overlay after the prediction ends. Automatic native prediction events are not available in the official API.</p>
             <label>Main text<input id="ctxTitle" maxlength="70" type="text"></label>
             <label>Secondary text<input id="ctxSub" maxlength="80" type="text"></label>
@@ -208,7 +208,7 @@
             <div class="btn-group"><button type="button" id="ctxShow" class="btn btn-kick" disabled>Show / update on OBS</button><button type="button" id="ctxHide" class="btn btn-ghost" disabled>Hide overlay</button></div>
           </div><div>
             <div id="ctxPreview" class="context-preview" aria-label="Local OBS preview"></div>
-            <label>Size <output id="ctxSizeValue">100%</output><input id="ctxSize" type="range" min="30" max="100" value="100"></label>
+            <label>Background opacity <output id="ctxOpacityValue">100%</output><input id="ctxOpacity" type="range" min="0" max="100" value="100"></label><label>Size <output id="ctxSizeValue">100%</output><input id="ctxSize" type="range" min="30" max="100" value="100"></label>
             <label>Position<select id="ctxPosition"><option>Bottom center</option><option>Bottom left</option><option>Bottom right</option><option>Center</option><option>Center left</option><option>Center right</option><option>Top center</option><option>Top left</option><option>Top right</option><option>Custom</option></select></label>
             <label>Horizontal <output id="ctxXValue">50%</output><input id="ctxX" type="range" min="0" max="100" value="50"></label>
             <label>Vertical <output id="ctxYValue">100%</output><input id="ctxY" type="range" min="0" max="100" value="100"></label>
@@ -480,11 +480,11 @@
 
           <div class="panel-card">
             <section id="rewardSizeStudio" class="settings-form" style="border-bottom:1px solid #81889850;padding-bottom:16px;margin-bottom:18px">
-              <h3>Reward Overlay Size</h3>
+              <h3>Overlay Size &amp; Background Opacity</h3>
               <label><span>Sound Reward Size (<output id="soundSizeLabel">100%</output>)</span><input id="soundOverlaySize" type="range" min="30" max="100" step="1" value="100" disabled></label>
               <label><span>GIF / Media Reward Size (<output id="gifSizeLabel">100%</output>)</span><input id="gifOverlaySize" type="range" min="30" max="100" step="1" value="100" disabled></label>
-              <p class="muted">Scales the whole reward, including the GIF, without cropping. Fullscreen rewards stay fullscreen.</p>
-              <div class="btn-group"><button id="previewSoundSize" type="button" class="btn btn-ghost btn-sm" disabled>Preview Sound</button><button id="previewGifSize" type="button" class="btn btn-ghost btn-sm" disabled>Preview GIF</button><button id="saveRewardSizes" type="button" class="btn btn-kick btn-sm" disabled>Save sizes</button></div>
+              <label><span>Sound reward background opacity (<output id="soundOpacityLabel">100%</output>)</span><input id="soundOverlayOpacity" type="range" min="0" max="100" step="1" value="100" disabled></label><label><span>GIF / media reward background opacity (<output id="gifOpacityLabel">100%</output>)</span><input id="gifOverlayOpacity" type="range" min="0" max="100" step="1" value="100" disabled></label><label><span>Hijack background opacity (<output id="hijackOpacityLabel">100%</output>)</span><input id="hijackOverlayOpacity" type="range" min="0" max="100" step="1" value="100" disabled></label><label><span>Cinematic bars background opacity (<output id="cinematicOpacityLabel">100%</output>)</span><input id="cinematicOverlayOpacity" type="range" min="0" max="100" step="1" value="100" disabled></label><label><span>Stream Director effects background opacity (<output id="funOpacityLabel">100%</output>)</span><input id="funOverlayOpacity" type="range" min="0" max="100" step="1" value="100" disabled></label><p class="muted">Opacity affects backgrounds only, not text, logos, media or audio. Fullscreen media has no card background.</p>
+              <div class="btn-group"><button id="previewSoundSize" type="button" class="btn btn-ghost btn-sm" disabled>Preview Sound</button><button id="previewGifSize" type="button" class="btn btn-ghost btn-sm" disabled>Preview GIF</button><button id="saveRewardSizes" type="button" class="btn btn-kick btn-sm" disabled>Save appearance</button></div>
               <small class="muted" id="rewardSizeStatus" role="status"></small>
             </section>
             <div class="preview-header">
@@ -825,13 +825,13 @@
     </form>
   </dialog>
 
-  <script src="/social.js?v=context-position-1"></script>
-  <script src="/app.js?v=context-position-1"></script>
-  <script src="/social-dashboard.js?v=7"></script>
+  <script src="/social.js?v=overlay-opacity-2"></script>
+  <script src="/app.js?v=overlay-opacity-2"></script>
+  <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>
-  <script src="/engagement-dashboard.js?v=3"></script>
+  <script src="/engagement-dashboard.js?v=4"></script>
   <script src="/hijack-dashboard.js?v=2"></script>
-  <script src="/reward-sizes.js?v=1"></script>
+  <script src="/reward-sizes.js?v=2"></script>
 </body>
 </html>

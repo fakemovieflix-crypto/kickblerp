@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {rewardSize} from './reward-size.mjs';
+import {rewardSize,overlayOpacity} from './reward-size.mjs';
 import {
   acceptKickRedemption,
   ensureRewardEvent,
@@ -187,6 +187,7 @@ export function createAlertHub(db, getKickConfig, overlayVersion) {
       audioUrl: resolvedSound?.audio_url || '',
       imageUrl,
       overlaySize: rewardSize(imageUrl ? streamer.gif_overlay_size : streamer.sound_overlay_size),
+      overlayOpacity: overlayOpacity(imageUrl ? streamer.gif_overlay_opacity : streamer.sound_overlay_opacity),
       volume: Math.min(4.5, Math.max(0, Number(streamer.master_volume ?? 0.85) * Number(reward?.fx_volume ?? resolvedSound?.volume ?? 1))),
       bassDb: Number(reward?.bass_db ?? 0),
       pitchSt: Number(reward?.pitch_st ?? 0),
@@ -448,6 +449,7 @@ export function createAlertHub(db, getKickConfig, overlayVersion) {
   }
 
   return {
+    appearance(streamerId,data){const frame='event: appearance\ndata: '+JSON.stringify(data)+'\n\n';for(const res of overlayClients.get(streamerId)||[]){if(!res._kbMeta?.appearance||res.destroyed)continue;try{res.write(frame)}catch{}}},
     fun(streamerId,data){
       let sent=0;
       const frame='event: fun\ndata: '+JSON.stringify(data)+'\n\n';

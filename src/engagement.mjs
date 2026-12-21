@@ -27,7 +27,8 @@ export function normalizeEngagement(input={}){
   if(typeof accent!=='string'||!/^#[0-9a-f]{6}$/i.test(accent))throw fail('Choose an alert color.');
   if(typeof logoColor!=='string'||!/^#[0-9a-f]{6}$/i.test(logoColor))throw fail('Choose a Kick logo color.');
   if(typeof soundId!=='string'||soundId.length>100)throw fail('Choose a sound from your library.');
-  alerts[id]={enabled:v.enabled===true,accent,logoColor,soundId};
+  const opacity=v.opacity??100;if(!Number.isInteger(opacity)||opacity<0||opacity>100)throw fail('Choose background opacity from 0 to 100%.');
+  alerts[id]={enabled:v.enabled===true,accent,logoColor,soundId,opacity};
  }
  return {size,position:input.position??'bottom-center',showPhoto:input.showPhoto!==false,alerts};
 }
@@ -35,7 +36,7 @@ export function engagementService(db,hub,now=Date.now){
  const seen=new Map(),key=id=>'engagement:v1:'+id;
  async function get(id){const raw=await db.getSetting(key(id));return normalizeEngagement(raw?JSON.parse(raw):{});}
  async function save(s,input){
-  const config=normalizeEngagement(input);
+  const config=normalizeEngagement(input);const old=await get(s.id);for(const k of keys)if(input.alerts?.[k]?.opacity===undefined)config.alerts[k].opacity=old.alerts[k].opacity;
   for(const v of Object.values(config.alerts))if(v.soundId&&!await db.canUseSound(v.soundId,s.id,s.user_id))throw fail('A sound is not available to this channel.');
   await db.setSetting(key(s.id),JSON.stringify(config));return config;
  }
@@ -45,7 +46,7 @@ export function engagementService(db,hub,now=Date.now){
   if(pref.soundId&&await db.canUseSound(pref.soundId,s.id,s.user_id)){
    const sound=await db.getSoundById(pref.soundId);audioUrl=sound?.audio_url||'';
   }
-  return hub.social(s.id,{engagement:{type,card:{...card,photo:config.showPhoto?card.photo:'',accent:pref.accent,logoColor:pref.logoColor},position:config.position,size:config.size,audioUrl,volume:Math.max(0,Math.min(1,Number(s.master_volume??1)))}});
+  return hub.social(s.id,{engagement:{type,card:{...card,photo:config.showPhoto?card.photo:'',accent:pref.accent,logoColor:pref.logoColor,opacity:pref.opacity},position:config.position,size:config.size,audioUrl,volume:Math.max(0,Math.min(1,Number(s.master_volume??1)))}});
  }
  async function handle(s,event,payload,messageId){
   const type=keys.find(k=>engagementTypes[k]===event);

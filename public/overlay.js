@@ -12,6 +12,9 @@
   const validBuild = v => typeof v === 'string' && /^[a-f0-9]{20}$/.test(v);
   const safeSize=v=>Number.isInteger(v)&&v>=30&&v<=100?v:100;
   let previewRewardSizes=null;
+  const safeOpacity=v=>Number.isInteger(v)&&v>=0&&v<=100?v:100;
+  let appearance={};
+  function applyAppearance(data){appearance={...appearance,...data};for(const k of ['sound','gif','hijack','cinematic','fun']){const value=safeOpacity(appearance[k+'_overlay_opacity']);document.body?.style.setProperty('--'+k+'-bg-opacity',value+'%')} }
 
   function resolveMediaUrl(urlPath) {
     if (!urlPath) return '';
@@ -466,6 +469,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     const other = isGif ? cardS : cardG;
     const size = previewRewardSizes?.[isGif?'gif':'sound'] ?? safeSize(alert.overlaySize);
     card.style.setProperty('--rd-scale',String(size/100));
+    card.style.setProperty('--rd-bg-opacity',safeOpacity(appearance[(isGif?'gif':'sound')+'_overlay_opacity']??alert.overlayOpacity)+'%');
 
     other.classList.remove('rd-in', 'rd-out', 'rd-show');
 
@@ -674,13 +678,15 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
       alertStyle: d.alertStyle || 'neon-card',
       queueMode: d.queueMode || 'queue',
       overlaySize: safeSize(d.overlaySize),
+      overlayOpacity: safeOpacity(d.overlayOpacity),
     };
   }
   window.showRedemption = (d) => handleAlert(normalizeExternalRedemption(d));
   window.addEventListener('message', (e) => {
     if(isPreview&&e.origin===window.location.origin&&e.source===window.parent&&e.data?.kbRewardSizes){
       const data=e.data.kbRewardSizes;
-      previewRewardSizes={sound:safeSize(data.sound),gif:safeSize(data.gif)};
+      previewRewardSizes={sound:safeSize(data.sound),gif:safeSize(data.gif)};applyAppearance(data);
+      cardS.style.setProperty('--rd-bg-opacity',safeOpacity(data.sound_overlay_opacity)+'%');cardG.style.setProperty('--rd-bg-opacity',safeOpacity(data.gif_overlay_opacity)+'%');
       cardS.style.setProperty('--rd-scale',String(previewRewardSizes.sound/100));
       cardG.style.setProperty('--rd-scale',String(previewRewardSizes.gif/100));
       if(['sound','gif'].includes(data.sample)&&!isPlaying){
@@ -849,6 +855,7 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     let data = {};
     try { data = JSON.parse(rawData || '{}'); } catch { return; }
     if (eventName!=='hello' && targetBuild) idleSince=0;
+    if(eventName==='appearance'){if(isPreview&&previewRewardSizes)return;applyAppearance(data);cardS.style.setProperty('--rd-bg-opacity',safeOpacity(data.sound_overlay_opacity)+'%');cardG.style.setProperty('--rd-bg-opacity',safeOpacity(data.gif_overlay_opacity)+'%');return;}
     if(eventName==='context'){if(!isPreview&&window.KBContext){contextPlayer ||= window.KBContext.player(document.body);contextPlayer.show(data)}return;}
     if (eventName === 'cinematic') {
       const display=document.getElementById('kb-cinematic');
@@ -919,11 +926,12 @@ function pitchRate(st) { return 2 ** (Math.max(-12, Math.min(12, Number(st)||0))
     }
   }
 
-  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1' : '?social=1&engagement=1&hijack=1&queueack=1&fun=1&cinematic=1&context=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
+  const streamUrl = `${BASE_URL}/api/overlay/${encodeURIComponent(overlayKey)}/events${isPreview ? '?preview=1&appearance=1' : '?appearance=1&social=1&engagement=1&hijack=1&queueack=1&fun=1&cinematic=1&context=1'}${validBuild(overlayBuild)?'&build='+overlayBuild:''}`;
   if (NGROK_HEADERS) {
     connectFetchStream(streamUrl);
   } else {
     const es = new EventSource(streamUrl);
+    es.addEventListener('appearance',(e)=>onSseEvent('appearance',e.data));
     es.addEventListener('social', (e) => onSseEvent('social', e.data));
     es.addEventListener('fun', (e) => onSseEvent('fun', e.data));
     es.addEventListener('context', (e) => onSseEvent('context', e.data));

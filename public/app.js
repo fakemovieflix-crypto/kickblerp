@@ -2285,16 +2285,17 @@ $('communityFile').onchange=async e=>{
  const fields={title:'ctxTitle',sub:'ctxSub',accent:'ctxAccent',titleColor:'ctxTitleColor',subColor:'ctxSubColor',statusColor:'ctxStatusColor',background:'ctxBackground'};
  let id='',generation=0,cfg=null,loadedPreset='',busy=false,player,uploads=0;
  const enabled=()=>!!cfg&&!busy&&!uploads;
- function status(msg){$('ctxStatus').textContent=msg;$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}
+ function status(msg){$('ctxStatus').textContent=msg;toggleControls()}
+ function toggleControls(){for(const el of $('tab-context').querySelectorAll('input,select'))el.disabled=!cfg||busy;for(const k of ['Show','Hide','Save','New','Duplicate','Rename','Delete','Preset'])$('ctx'+k).disabled=!enabled();if(cfg){const custom=cfg.preset.startsWith('saved-');$('ctxRename').disabled=$('ctxDelete').disabled=!enabled()||!custom;$('ctxNew').disabled=$('ctxDuplicate').disabled=!enabled()||Object.keys(cfg.profiles).length>=12;}for(const b of $('ctxQuickPresets').querySelectorAll('button'))b.disabled=!enabled();}
  function readFields(){
   if(!cfg||!loadedPreset)return;
   const p=cfg.profiles[loadedPreset];for(const [key,el] of Object.entries(fields))p[key]=$(el).value;
   p.leftEnabled=$('ctxLeftEnabled').checked;p.rightEnabled=$('ctxRightEnabled').checked;p.leftFit=$('ctxLeftFit').value;p.rightFit=$('ctxRightFit').value;p.showStatus=$('ctxShowStatus').checked;
-  cfg.size=+$('ctxSize').value;cfg.x=+$('ctxX').value;cfg.y=+$('ctxY').value;
+  p.opacity=+$('ctxOpacity').value;p.size=cfg.size=+$('ctxSize').value;p.x=cfg.x=+$('ctxX').value;p.y=cfg.y=+$('ctxY').value;
  }
  function preview(){
   if(!cfg)return;
-  for(const key of ['Size','X','Y'])$('ctx'+key+'Value').textContent=$('ctx'+key).value+'%';
+  for(const key of ['Opacity','Size','X','Y'])$('ctx'+key+'Value').textContent=$('ctx'+key).value+'%';
   player ||= window.KBContext.player($('ctxPreview'));player.show({...cfg,active:true});
  }
  function positionLabel(){
@@ -2333,9 +2334,10 @@ $('communityFile').onchange=async e=>{
   }finally{image.close()}
  }
  function fill(){
-  $('ctxPreset').value=cfg.preset;loadedPreset=cfg.preset;
-  $('ctxPredictionHelp').hidden=cfg.preset!=='prediction';
-  $('ctxTitle').placeholder=cfg.preset==='prediction'?'Enter the Kick prediction question':'Enter overlay text';
+  const p=cfg.profiles[cfg.preset];$('ctxPreset').replaceChildren(...Object.entries(cfg.profiles).map(([k,v])=>new Option(v.name||k,k)));$('ctxPreset').value=cfg.preset;loadedPreset=cfg.preset;cfg.size=p.size;cfg.x=p.x;cfg.y=p.y;$('ctxOpacity').value=p.opacity;
+  $('ctxQuickPresets').replaceChildren(...Object.entries(cfg.profiles).map(([k,v])=>{const b=document.createElement('button');b.type='button';b.className='btn btn-sm '+(k===cfg.preset?'btn-kick':'btn-ghost');b.textContent=v.name||k;b.onclick=()=>{if(!enabled())return;readFields();cfg.preset=k;fill();save(true)};return b}));toggleControls();
+  $('ctxPredictionHelp').hidden=p.kind!=='prediction';
+  $('ctxTitle').placeholder=p.kind==='prediction'?'Enter the Kick prediction question':'Enter overlay text';
   for(const [key,el] of Object.entries(fields))$(el).value=cfg.profiles[cfg.preset][key];
   $('ctxSize').value=cfg.size;$('ctxX').value=cfg.x;$('ctxY').value=cfg.y;refreshLogos();positionLabel();preview();
  }
@@ -2346,20 +2348,23 @@ $('communityFile').onchange=async e=>{
   const channel=String(state.me.streamer.id);if(id===channel&&(cfg||busy))return;
   const token=++generation;id=channel;cfg=null;busy=true;status('Loading…');
   try{const r=await api('/api/stream-context');if(token!==generation)return;if(String(r.streamerId)!==id)throw Error('Channel changed');cfg=r.config;fill();status(cfg.active?'ON · '+r.sources+' OBS source(s)':'OFF')}
-  catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}}
+  catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;toggleControls()}}
  };
  async function save(active){
   if(!enabled())return;readFields();const token=generation;busy=true;status('Saving…');
-  try{const r=await api('/api/stream-context',{method:'POST',body:JSON.stringify({streamerId:id,config:{...cfg,active}})});if(token!==generation)return;cfg=r.config;fill();status((active?'ON':'OFF')+' · '+r.sources+' updated OBS source(s)')}
-  catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}}
+  try{const r=await api('/api/stream-context',{method:'POST',body:JSON.stringify({streamerId:id,config:{...cfg,active,schema:2}})});if(token!==generation)return;cfg=r.config;fill();status((active?'ON':'OFF')+' · '+r.sources+' updated OBS source(s)')}
+  catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;toggleControls()}}
  }
- $('ctxPreset').onchange=()=>{if(!cfg)return;readFields();cfg.preset=$('ctxPreset').value;fill()};
+ $('ctxPreset').onchange=()=>{if(!enabled())return;readFields();cfg.preset=$('ctxPreset').value;fill()};
+ function addPreset(copy){if(!enabled()||Object.keys(cfg.profiles).length>=12)return;readFields();const name=prompt('Preset name (up to 32 characters)',copy?(cfg.profiles[cfg.preset].name+' copy').slice(0,32):'New context');if(!name?.trim())return;const key='saved-'+crypto.randomUUID().replaceAll('-','');const p=copy?cfg.profiles[cfg.preset]:{...cfg.profiles.custom,title:'Your custom message',sub:'STREAM UPDATE',kind:'custom',leftLogo:'',rightLogo:'',rightEnabled:false};cfg.profiles[key]={...p,name:name.trim().slice(0,32)};cfg.preset=key;fill();save(cfg.active)}
+ $('ctxNew').onclick=()=>addPreset(false);$('ctxDuplicate').onclick=()=>addPreset(true);$('ctxRename').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-'))return;const p=cfg.profiles[cfg.preset],name=prompt('Rename preset',p.name);if(!name?.trim())return;readFields();p.name=name.trim().slice(0,32);fill();save(cfg.active)};
+ $('ctxDelete').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-')||!confirm('Delete this preset?'))return;delete cfg.profiles[cfg.preset];cfg.preset='gang';fill();save(false)};$('ctxSave').onclick=()=>save(cfg.active);
  for(const el of Object.values(fields))$(el).oninput=()=>{readFields();preview()};
- for(const k of ['Size','X','Y'])$('ctx'+k).oninput=()=>{readFields();positionLabel();preview()};
+ for(const k of ['Opacity','Size','X','Y'])$('ctx'+k).oninput=()=>{readFields();positionLabel();preview()};
  $('ctxPosition').onchange=()=>{if(!cfg)return;const p=$('ctxPosition').value.toLowerCase();if(p==='custom')return;$('ctxX').value=p.includes('left')?0:p.includes('right')?100:50;$('ctxY').value=p.includes('top')?0:p.includes('bottom')?100:50;readFields();preview()};
  const stage=$('ctxPreview');let drag=false;
- function move(e){if(!drag||!cfg)return;const layer=stage.querySelector('.kb-context-layer'),card=layer?.querySelector('.kb-context');if(!card)return;const b=layer.getBoundingClientRect(),p=window.KBContext.fromPoint(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,e.clientX-b.left,e.clientY-b.top);$('ctxX').value=p.x;$('ctxY').value=p.y;readFields();positionLabel();preview()}
- stage.onpointerdown=e=>{if(!cfg)return;drag=true;stage.setPointerCapture(e.pointerId);move(e)};stage.onpointermove=move;stage.onpointerup=stage.onpointercancel=()=>drag=false;
+ function move(e){if(!drag||!cfg||busy)return;const layer=stage.querySelector('.kb-context-layer'),card=layer?.querySelector('.kb-context');if(!card)return;const b=layer.getBoundingClientRect(),p=window.KBContext.fromPoint(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,e.clientX-b.left,e.clientY-b.top);$('ctxX').value=p.x;$('ctxY').value=p.y;readFields();positionLabel();preview()}
+ stage.onpointerdown=e=>{if(!cfg||busy)return;drag=true;stage.setPointerCapture(e.pointerId);move(e)};stage.onpointermove=move;stage.onpointerup=stage.onpointercancel=()=>drag=false;
  const logoJobs=new Map();
  for(const side of ['Left','Right']){
   const key=side.toLowerCase();
@@ -2377,7 +2382,7 @@ $('communityFile').onchange=async e=>{
     if(cfg.preset===preset){refreshLogos();preview()}
     status('Logo ready · Show / update to apply');
    }catch(e){if(token===generation)status(e.message)}
-   finally{uploads--;if(token===generation){$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}else if(cfg){$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}}
+   finally{uploads--;if(token===generation){toggleControls()}else if(cfg){toggleControls()}}
   };
   $('ctx'+side+'Remove').onclick=()=>{
    if(!cfg||busy)return;readFields();logoJobs.delete(cfg.preset+':'+key);

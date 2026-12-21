@@ -20,7 +20,7 @@ import { createClaimPause, claimStatus, inspectClaims, kickClaimError } from './
 import { createHappyHour, hourStatus } from './src/happy-hour.mjs';
 import { createAlertHub } from './src/queue.mjs';
 import { buildOverlayVersion } from './src/overlay-version.mjs';
-import {rewardSize,validRewardSize} from './src/reward-size.mjs';
+import {rewardSize,validRewardSize,validOpacity,opacityFields,overlayAppearance} from './src/reward-size.mjs';
 import { createR2Client } from './src/r2.mjs';
 import { keyedDigest, randomToken, tokenVault } from './src/auth-crypto.mjs';
 import { createAccountRoutes, createGoogleAuth, createMailer } from './src/account-routes.mjs';
@@ -920,6 +920,7 @@ export async function createApp({
       default_overlay_position: cleanDefaultOverlayPos(streamer.default_overlay_position),
       sound_overlay_size: rewardSize(streamer.sound_overlay_size),
       gif_overlay_size: rewardSize(streamer.gif_overlay_size),
+      ...overlayAppearance(streamer),
       auto_accept_redemptions: Boolean(streamer.auto_accept_redemptions),
       chat_commands_enabled: Boolean(streamer.chat_commands_enabled),
       combo_enabled: streamer.combo_enabled !== 0,
@@ -1441,6 +1442,10 @@ export async function createApp({
             if (body[k]!==undefined&&!validRewardSize(body[k])) return sendError(res,400,'Overlay size must be a whole number from 30 to 100%.');
           }
         }
+        if(opacityFields.some(k=>body[k]!==undefined)){
+          if(String(body.streamerId)!==String(streamer.id))return sendError(res,409,'Refresh the selected channel.');
+          for(const k of opacityFields)if(body[k]!==undefined&&!validOpacity(body[k]))return sendError(res,400,'Background opacity must be a whole number from 0 to 100%.');
+        }
         if (body.default_overlay_position !== undefined) {
           body.default_overlay_position = cleanDefaultOverlayPos(body.default_overlay_position);
         }
@@ -1452,6 +1457,7 @@ export async function createApp({
           if (body[key] !== undefined && (!Number.isInteger(body[key]) || body[key] < 0 || body[key] > max)) return sendError(res,400,'Invalid reward anti-spam setting.');
         }
         const updated = await db.updateStreamerSettings(streamer.id, body);
+        if(opacityFields.some(k=>body[k]!==undefined))hub.appearance(streamer.id,overlayAppearance(updated));
         return sendJson(res, 200, { streamer: await sanitizeStreamer(updated, req, reqUser) });
       }
 
@@ -1851,7 +1857,7 @@ export async function createApp({
         if(!s||String(s.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
         res.setHeader('Cache-Control','no-store');
         if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await streamContext.get(s.id)});
-        const body=await readJsonBody(req,137000);
+        const body=await readJsonBody(req,410000);
         if(String(body?.streamerId)!==String(s.id)||typeof body.config?.active!=='boolean')return sendError(res,400,'Invalid overlay settings.');
         return sendJson(res,200,{streamerId:s.id,...await streamContext.set(s.id,body.config)});
       }
@@ -2016,6 +2022,8 @@ export async function createApp({
         const supportsContext=!isPreviewClient && url.searchParams.get('context')==='1';
         hub.addOverlayClient(streamer.id, res, isPreviewClient, false, url.searchParams.get('queueack')==='1', url.searchParams.get('build') || '');
         res._kbMeta.fun=!isPreviewClient&&url.searchParams.get('fun')==='1';
+        res._kbMeta.appearance=url.searchParams.get('appearance')==='1';
+        if(res._kbMeta.appearance)res.write('event: appearance\ndata: '+JSON.stringify(overlayAppearance(streamer))+'\n\n');
         if(!isPreviewClient){
           // Log only connection changes; never log the secret overlay key or tokens.
           const logVersion = () => {

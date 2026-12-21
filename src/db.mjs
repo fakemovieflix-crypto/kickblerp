@@ -97,6 +97,11 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       default_overlay_position TEXT DEFAULT 'top-center',
       sound_overlay_size INTEGER DEFAULT 100,
       gif_overlay_size INTEGER DEFAULT 100,
+      sound_overlay_opacity INTEGER DEFAULT 100,
+      gif_overlay_opacity INTEGER DEFAULT 100,
+      hijack_overlay_opacity INTEGER DEFAULT 100,
+      cinematic_overlay_opacity INTEGER DEFAULT 100,
+      fun_overlay_opacity INTEGER DEFAULT 100,
       auto_accept_redemptions INTEGER DEFAULT 1,
       chat_commands_enabled INTEGER DEFAULT 1,
       bot_roast_enabled INTEGER NOT NULL DEFAULT 0,
@@ -213,6 +218,11 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
   await addColumnIfMissing('streamers', 'default_overlay_position', "TEXT DEFAULT 'top-center'");
   await addColumnIfMissing('streamers', 'sound_overlay_size', 'INTEGER DEFAULT 100');
   await addColumnIfMissing('streamers', 'gif_overlay_size', 'INTEGER DEFAULT 100');
+  await addColumnIfMissing('streamers', 'sound_overlay_opacity', 'INTEGER DEFAULT 100');
+  await addColumnIfMissing('streamers', 'gif_overlay_opacity', 'INTEGER DEFAULT 100');
+  await addColumnIfMissing('streamers', 'hijack_overlay_opacity', 'INTEGER DEFAULT 100');
+  await addColumnIfMissing('streamers', 'cinematic_overlay_opacity', 'INTEGER DEFAULT 100');
+  await addColumnIfMissing('streamers', 'fun_overlay_opacity', 'INTEGER DEFAULT 100');
   await addColumnIfMissing('rewards', 'fx_volume', 'REAL');
   await addColumnIfMissing('rewards', 'bass_db', 'REAL DEFAULT 0');
   await addColumnIfMissing('rewards', 'pitch_st', 'REAL DEFAULT 0');
@@ -562,7 +572,7 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     async updateStreamerSettings(streamerId, patch) {
       const allowed = [
         'master_volume', 'global_cooldown_sec', 'reward_viewer_cooldown_sec', 'reward_queue_limit', 'queue_mode', 'alert_style',
-        'default_overlay_position', 'sound_overlay_size', 'gif_overlay_size', 'auto_accept_redemptions', 'chat_commands_enabled',
+        'default_overlay_position', 'sound_overlay_size', 'gif_overlay_size', 'sound_overlay_opacity', 'gif_overlay_opacity', 'hijack_overlay_opacity', 'cinematic_overlay_opacity', 'fun_overlay_opacity', 'auto_accept_redemptions', 'chat_commands_enabled',
         'combo_enabled', 'combo_window_sec',
       ];
       const sets = [];
