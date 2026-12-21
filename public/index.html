@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=split-trim-1" />
 <link rel="stylesheet" href="/social.css?v=11">
-  <link rel="stylesheet" href="/glass-studio.css?v=4">
+  <link rel="stylesheet" href="/glass-studio.css?v=5">
 </head>
 <body>
   <div class="studio-horizon" aria-hidden="true"></div>
@@ -224,7 +224,13 @@
                 <label class="context-check"><input id="ctxShowStatus" type="checkbox" checked> Show LIVE badge</label>
               </section>
               <section class="ctx-section"><h4>Appearance</h4>
-            <div class="context-colors"><label>Icon<input id="ctxAccent" type="color"></label><label>Main text<input id="ctxTitleColor" type="color"></label><label>Secondary text<input id="ctxSubColor" type="color"></label><label>LIVE badge<input id="ctxStatusColor" type="color"></label><label>Background<input id="ctxBackground" type="color"></label></div>
+            <div class="context-colors">
+                  <div class="ctx-color-field"><label for="ctxAccentHex">Icon</label><div class="ctx-color-pair"><input id="ctxAccent" type="color" aria-label="Icon color picker"><input id="ctxAccentHex" type="text" aria-label="Icon HEX color" placeholder="#F5C542" autocomplete="off" spellcheck="false" maxlength="7"></div></div>
+                  <div class="ctx-color-field"><label for="ctxTitleColorHex">Main text</label><div class="ctx-color-pair"><input id="ctxTitleColor" type="color" aria-label="Main text color picker"><input id="ctxTitleColorHex" type="text" aria-label="Main text HEX color" placeholder="#F5C542" autocomplete="off" spellcheck="false" maxlength="7"></div></div>
+                  <div class="ctx-color-field"><label for="ctxSubColorHex">Secondary text</label><div class="ctx-color-pair"><input id="ctxSubColor" type="color" aria-label="Secondary text color picker"><input id="ctxSubColorHex" type="text" aria-label="Secondary text HEX color" placeholder="#F5C542" autocomplete="off" spellcheck="false" maxlength="7"></div></div>
+                  <div class="ctx-color-field"><label for="ctxStatusColorHex">LIVE badge</label><div class="ctx-color-pair"><input id="ctxStatusColor" type="color" aria-label="LIVE badge color picker"><input id="ctxStatusColorHex" type="text" aria-label="LIVE badge HEX color" placeholder="#F5C542" autocomplete="off" spellcheck="false" maxlength="7"></div></div>
+                  <div class="ctx-color-field"><label for="ctxBackgroundHex">Background</label><div class="ctx-color-pair"><input id="ctxBackground" type="color" aria-label="Background color picker"><input id="ctxBackgroundHex" type="text" aria-label="Background HEX color" placeholder="#F5C542" autocomplete="off" spellcheck="false" maxlength="7"></div></div>
+                </div>
 
                 <label>Background opacity <output id="ctxOpacityValue">100%</output><input id="ctxOpacity" type="range" min="0" max="100" value="100"></label>
                 <label>Overlay size <output id="ctxSizeValue">100%</output><input id="ctxSize" type="range" min="30" max="100" value="100"></label>
@@ -904,7 +910,7 @@
     <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
   </nav>
   <script src="/social.js?v=context-motion-1"></script>
-  <script src="/app.js?v=context-motion-1"></script>
+  <script src="/app.js?v=context-hex-1"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

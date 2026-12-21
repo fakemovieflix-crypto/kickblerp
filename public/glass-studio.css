@@ -204,3 +204,12 @@ dialog.modal::backdrop{backdrop-filter:none}
 #tab-context .ctx-section .context-preview{margin:0}
 @media(max-width:1100px){#tab-context .context-grid{grid-template-columns:minmax(0,1fr)}.ctx-right-column{grid-row:1}.ctx-preset-tools .btn-group{flex:1 1 100%}}
 @media(max-width:600px){.ctx-section{padding:12px}.ctx-offsets{grid-template-columns:1fr}.ctx-preset-tools label{min-width:0}.ctx-position-grid button{font-size:10px}}
+
+/* Editable HEX values stay next to the native color swatches. */
+#tab-context .context-colors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px 12px;margin-bottom:12px}
+#tab-context .ctx-color-field{min-width:0}
+#tab-context .ctx-color-field>label{display:block;margin:0 0 5px;font-size:12px}
+#tab-context .ctx-color-pair{display:flex;gap:6px;align-items:center}
+#tab-context .ctx-color-pair input[type=color]{flex:0 0 38px;width:38px;height:36px;min-width:0;margin:0;padding:3px;cursor:pointer}
+#tab-context .ctx-color-pair input[type=text]{flex:1;min-width:0;width:100%;height:36px;margin:0;padding:6px 8px;font:12px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.02em}
+#tab-context .ctx-color-pair input[aria-invalid=true]{border-color:#fb7185}

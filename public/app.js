@@ -2444,6 +2444,7 @@ $('communityFile').onchange=async e=>{
 
 (()=>{
  const fields={title:'ctxTitle',sub:'ctxSub',accent:'ctxAccent',titleColor:'ctxTitleColor',subColor:'ctxSubColor',statusColor:'ctxStatusColor',background:'ctxBackground',motion:'ctxMotion'};
+ const colorFields=['ctxAccent','ctxTitleColor','ctxSubColor','ctxStatusColor','ctxBackground'];
  let id='',generation=0,cfg=null,loadedPreset='',busy=false,player,uploads=0,previewOn=false,liveName='',previewTimer=null;
  const enabled=()=>!!cfg&&!busy&&!uploads;
  function status(msg){$('ctxStatus').textContent=msg;toggleControls()}
@@ -2510,6 +2511,7 @@ $('communityFile').onchange=async e=>{
   $('ctxPredictionHelp').hidden=p.kind!=='prediction';
   $('ctxTitle').placeholder=p.kind==='prediction'?'Enter the Kick prediction question':'Enter overlay text';
   for(const [key,el] of Object.entries(fields))$(el).value=cfg.profiles[cfg.preset][key];
+  for(const id of colorFields)syncContextHex(id);
   $('ctxSize').value=cfg.size;$('ctxX').value=cfg.x;$('ctxY').value=cfg.y;refreshLogos();positionLabel();preview();
  }
  window.contextChannel=async()=>{
@@ -2534,6 +2536,21 @@ $('communityFile').onchange=async e=>{
  $('ctxNew').onclick=()=>addPreset(false);$('ctxDuplicate').onclick=()=>addPreset(true);$('ctxRename').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-'))return;const p=cfg.profiles[cfg.preset],name=prompt('Rename preset',p.name);if(!name?.trim())return;readFields();p.name=name.trim().slice(0,32);fill();save('save')};
  $('ctxDelete').onclick=()=>{if(!enabled()||!cfg.preset.startsWith('saved-')||!confirm('Delete this preset?'))return;delete cfg.profiles[cfg.preset];cfg.preset='gang';fill();save('save')};$('ctxSave').onclick=()=>save('save');
  for(const el of Object.values(fields))$(el).oninput=()=>{readFields();preview()};
+ function syncContextHex(id){
+  const hex=$(id+'Hex');hex.value=$(id).value.toUpperCase();hex.removeAttribute('aria-invalid');
+ }
+ function bindContextHex(id){
+  const picker=$(id),hex=$(id+'Hex');
+  picker.oninput=()=>{syncContextHex(id);readFields();preview()};
+  hex.oninput=()=>{
+   const raw=hex.value.trim(),match=/^#?([0-9a-f]{6})$/i.exec(raw);
+   if(!match){hex.setAttribute('aria-invalid','true');return;}
+   picker.value='#'+match[1].toLowerCase();
+   syncContextHex(id);readFields();preview();
+  };
+  hex.onblur=()=>syncContextHex(id);
+ }
+ for(const id of colorFields)bindContextHex(id);
  for(const k of ['Opacity','Size','X','Y'])$('ctx'+k).oninput=()=>{readFields();positionLabel();preview()};
  for(const b of $('ctxPositionGrid').querySelectorAll('button'))b.onclick=()=>{if(!enabled())return;$('ctxX').value=b.dataset.x;$('ctxY').value=b.dataset.y;readFields();if(previewOn)replayPreview();else preview()};
  $('ctxMotion').oninput=null;

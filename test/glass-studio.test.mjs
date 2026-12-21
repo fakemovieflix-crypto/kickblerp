@@ -7,7 +7,7 @@ test('glass theme stays in dashboard and keeps authoritative feature controls',(
  const page=read('index.html'),overlay=read('overlay.html'),css=read('glass-studio.css');
  for(const id of ['quickClaim','hijackToggle','cinematicToggle','channelSwitcher','btnUserSignOut','rewardSearch','btnNewReward','ctxShow','ctxOpacity','engagementSave','socialSave','saveRewardSizes','studioMobileMore'])assert.equal((page.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
- assert.match(page,/glass-studio\.css\?v=4/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
+ assert.match(page,/glass-studio\.css\?v=5/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
  assert.match(css,/@media\(max-width:1000px\)/);assert.match(css,/@media\(max-width:600px\)/);assert.match(css,/studio-drawer-open .dashboard-layout .sidebar\{display:flex/);
 });
 test('real reward cards display actual counts and retain all actions without exposing unsafe reward labels',()=>{
@@ -78,4 +78,23 @@ test('organized context editor has one motion field, nine positions and a local-
  const replay=src.slice(src.indexOf(' function replayPreview(){'),src.indexOf(' function positionLabel(){'));
  assert.match(replay,/player\?\.show\(\{active:false\}\)/);assert.doesNotMatch(replay,/api\(|save\(/);
  assert.match(src,/motion:'ctxMotion'/);
+});
+
+test('stream context HEX entry synchronizes with native color picker and rejects partial or invalid input',()=>{
+ const page=read('index.html'),src=read('app.js');
+ for(const id of ['ctxAccent','ctxTitleColor','ctxSubColor','ctxStatusColor','ctxBackground']){
+  assert.match(page,new RegExp('id="'+id+'Hex" type="text"'));
+ }
+ const elements={};
+ const el=id=>elements[id]??={value:'#112233',attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]}};
+ let reads=0,previews=0;
+ const code=src.slice(src.indexOf(' function syncContextHex(id)'),src.indexOf(' for(const id of colorFields)bindContextHex(id)'));
+ vm.runInNewContext(code+"\nbindContextHex('ctxAccent');syncContextHex('ctxAccent')",{$:el,readFields:()=>reads++,preview:()=>previews++});
+ const picker=el('ctxAccent'),hex=el('ctxAccentHex');
+ assert.equal(hex.value,'#112233');
+ hex.value='#F5C542';hex.oninput();assert.equal(picker.value,'#f5c542');assert.equal(hex.value,'#F5C542');assert.equal(reads,1);assert.equal(previews,1);
+ hex.value='#F5';hex.oninput();assert.equal(picker.value,'#f5c542');assert.equal(hex.attrs['aria-invalid'],'true');assert.equal(reads,1);
+ hex.onblur();assert.equal(hex.value,'#F5C542');assert.equal(hex.attrs['aria-invalid'],undefined);
+ picker.value='#aa00ff';picker.oninput();assert.equal(hex.value,'#AA00FF');assert.equal(reads,2);
+ hex.value='abcdef';hex.oninput();assert.equal(picker.value,'#abcdef');assert.equal(hex.value,'#ABCDEF');
 });
