@@ -1347,3 +1347,23 @@ dialog.modal::backdrop {
 .obs-version-badge.pending,.sys-warn{color:#facc15}
 .obs-version-badge.disconnected{color:#fca5a5}
 .obs-version-count{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:3px}
+
+/* Full-screen reward sound editing: no external dependencies or server processing. */
+#rewardModal.trim-expanded{max-width:none;width:100vw;height:100dvh;max-height:none;margin:0}
+#rewardModal.trim-expanded .modal-card{min-height:100dvh;max-height:100dvh;border-radius:0;padding:clamp(16px,3vw,40px)}
+#rewardModal.trim-expanded .trim-box{padding:clamp(14px,2vw,28px);gap:15px}
+#rewardModal.trim-expanded #trimCanvas{height:clamp(155px,34vh,330px)}
+#trimCanvas{height:180px;touch-action:none;cursor:ew-resize}
+.trim-toolbar,.trim-view-controls{display:flex;gap:15px;align-items:center;justify-content:space-between}
+.trim-toolbar strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trim-view-controls label{flex:1;min-width:0}
+.trim-help{font-size:12px;margin:0}
+.trim-input-pair{grid-template-columns:1fr 110px}
+.context-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;margin-top:20px}
+.context-grid label{display:block;margin:0 0 14px;color:var(--muted)}
+.context-grid :is(input:not([type=color]),select){width:100%;margin-top:6px}
+.context-colors{display:flex;flex-wrap:wrap;gap:12px}
+.context-colors input{display:block;width:52px;height:36px;padding:3px}
+.context-preview{position:relative;aspect-ratio:16/9;border:1px solid var(--border-subtle);border-radius:10px;overflow:hidden;touch-action:none;cursor:crosshair;background:repeating-conic-gradient(#121d2d 0 25%,#172435 0 50%) 0 0/28px 28px}
+.context-grid output{color:#90fc70;float:right}
+@media(max-width:700px){.context-grid,.trim-sliders{grid-template-columns:1fr}.trim-input-pair{grid-template-columns:1fr 90px}.trim-view-controls{gap:8px}}

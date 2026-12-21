@@ -185,6 +185,7 @@ function previewReward(r){
 
 
 const TAB_META = {
+  context:{title:"Stream context",sub:"Persistent animated custom messages on your existing OBS browser source."},
   engagement:{title:'Kick alerts',sub:'Custom animations for new follows and subscriptions.'},
   bot:{title:'Bot',sub:'Manage recurring Kick chat messages for your channel.'},
   social:{title:'Social overlays',sub:'Show your Kick, YouTube, Discord and Instagram profiles on stream.'},
@@ -367,6 +368,7 @@ async function loadBootstrap() {
   window.funChannel?.();
   window.engagementChannel?.();
   window.hijackChannel?.();
+  window.contextChannel?.();
   const st = data.streamer;
 
   const isOwner = Boolean(data.isOwner);
@@ -978,10 +980,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
         const rawFile = trimState.file;
         trimState.uploading = true;
         const fd = new FormData();
-        const isTrimmed = Boolean(
-          trimState.audioBuffer &&
-          (trimState.start > 0.02 || trimState.end < trimState.duration - 0.05)
-        );
+        const isTrimmed = trimIsEdited();
         let uploadSize = rawFile.size || 0;
         let durationMs = trimState.duration ? Math.round(trimState.duration * 1000) : 3000;
         if (isTrimmed) {
@@ -1107,6 +1106,7 @@ const trimState = {
   playStartedAt: 0,
   decodingId: 0,
   uploading: false,
+  zoom: 1, pan: 0, peaks: null,
 };
 
 function stopTrimPreview() {
@@ -1135,6 +1135,9 @@ function resetTrimBox() {
   trimState.start = 0;
   trimState.end = 0;
   $('trimBox').classList.add('hidden');
+  $('rewardModal').classList.remove('trim-expanded');
+  trimState.zoom=1;trimState.pan=0;trimState.peaks=null;
+  $('trimZoom').value=1;$('trimPan').value=0;$('trimPan').disabled=true;
 }
 
 function getTrimOutputFormat(clipDuration, audioBuffer) {
@@ -1176,50 +1179,61 @@ function probeAudioDurationSec(file) {
   });
 }
 
+function trimViewport(){
+  const duration=trimState.duration;
+  const span=duration/Math.max(1,trimState.zoom);
+  const from=(duration-span)*trimState.pan;
+  return {from,span};
+}
 function drawTrimWaveform(playheadSec = null) {
-  const canvas = $('trimCanvas');
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#0b0e11';
-  ctx.fillRect(0, 0, w, h);
-
-  const buf = trimState.audioBuffer;
-  if (!buf || !trimState.duration) return;
-
-  const data = buf.getChannelData(0);
-  const step = Math.max(1, Math.floor(data.length / w));
-  const startX = (trimState.start / trimState.duration) * w;
-  const endX = (trimState.end / trimState.duration) * w;
-
-  // Highlight selected window
-  ctx.fillStyle = 'rgba(83, 252, 24, 0.12)';
-  ctx.fillRect(startX, 0, Math.max(2, endX - startX), h);
-
-  for (let x = 0; x < w; x++) {
-    let peak = 0;
-    const base = x * step;
-    for (let i = 0; i < step && base + i < data.length; i++) {
-      const v = Math.abs(data[base + i]);
-      if (v > peak) peak = v;
+  const canvas=$('trimCanvas'),ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+  ctx.clearRect(0,0,w,h);ctx.fillStyle='#080d15';ctx.fillRect(0,0,w,h);
+  const buf=trimState.audioBuffer;
+  if(!buf||!trimState.duration)return;
+  const {from,span}=trimViewport(),to=from+span;
+  const pos=t=>(t-from)/span*w, startX=pos(trimState.start),endX=pos(trimState.end);
+  const selLeft=Math.max(0,startX),selRight=Math.min(w,endX);
+  if(selRight>selLeft){ctx.fillStyle='#53fc181a';ctx.fillRect(selLeft,0,selRight-selLeft,h-25)}
+  // Cache peak amplitudes for this viewport. Playback/dragging redraws only the
+  // bounded pixel array, never rescans the decoded audio every animation frame.
+  const key=from+':'+span+':'+w;
+  if(trimState.peaks?.key!==key){
+    const arrays=Array.from({length:Math.min(buf.numberOfChannels,2)},(_,i)=>buf.getChannelData(i));
+    const peaks=new Float32Array(w);
+    for(let x=0;x<w;x++){
+      const l=Math.max(0,Math.floor((from+span*x/w)*buf.sampleRate));
+      const r=Math.min(buf.length,Math.max(l+1,Math.ceil((from+span*(x+1)/w)*buf.sampleRate)));
+      let peak=0;
+      for(const arr of arrays)for(let i=l;i<r;i++)peak=Math.max(peak,Math.abs(arr[i]));
+      peaks[x]=peak;
     }
-    const barH = Math.max(2, peak * (h - 10));
-    const inRange = x >= startX && x <= endX;
-    ctx.fillStyle = inRange ? '#53fc18' : '#334155';
-    ctx.fillRect(x, (h - barH) / 2, 1, barH);
+    trimState.peaks={key,peaks};
   }
-
-  // Start / End markers
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(startX, 0, 2, h);
-  ctx.fillRect(Math.max(0, endX - 2), 0, 2, h);
-
-  if (playheadSec !== null) {
-    const px = (playheadSec / trimState.duration) * w;
-    ctx.fillStyle = '#00d2ff';
-    ctx.fillRect(px, 0, 2, h);
+  const available=h-30;
+  ctx.strokeStyle='#ffffff12';ctx.beginPath();ctx.moveTo(0,available/2);ctx.lineTo(w,available/2);ctx.stroke();
+  for(let x=0;x<w;x++){
+    const v=Math.max(2,Math.min(available-12,trimState.peaks.peaks[x]*(available-12)));
+    ctx.fillStyle=x>=startX&&x<=endX?'#53fc18':'#42546a';ctx.fillRect(x,(available-v)/2,1,v);
   }
+  ctx.fillStyle='#111c2a';ctx.fillRect(0,h-25,w,25);ctx.font='12px sans-serif';ctx.textAlign='center';
+  for(let i=0;i<=8;i++){const x=i*w/8,t=from+span*i/8;ctx.fillStyle='#75869a';ctx.fillRect(x,0,1,h-25);ctx.fillStyle='#c0ccda';ctx.textAlign=i===0?'left':i===8?'right':'center';ctx.fillText(t.toFixed(span<10?3:2)+'s',Math.max(2,Math.min(w-2,x)),h-7)}
+  for(const [time,tag] of [[trimState.start,'IN'],[trimState.end,'OUT']]){
+    if(time<from-1e-6||time>to+1e-6)continue;
+    const x=Math.max(2,Math.min(w-3,pos(time)));ctx.fillStyle='#e6f7ed';ctx.fillRect(x-1,0,3,h-25);
+    const bx=Math.min(w-38,Math.max(0,x-19));ctx.fillStyle='#53fc18';ctx.fillRect(bx,0,38,22);ctx.fillStyle='#101b0b';ctx.textAlign='center';ctx.fillText(tag,bx+19,15);
+  }
+  if(playheadSec!==null&&playheadSec>=from&&playheadSec<=to){ctx.fillStyle='#00d2ff';ctx.fillRect(pos(playheadSec),0,2,h-25)}
+}
+function trimIsEdited(){
+  const b=trimState.audioBuffer;
+  return !!b&&(Math.round(trimState.start*b.sampleRate)>0||Math.round(trimState.end*b.sampleRate)<b.length);
+}
+function setTrimView(zoom,center){
+  trimState.zoom=Math.max(1,Math.min(32,zoom));
+  const span=trimState.duration/trimState.zoom,range=trimState.duration-span;
+  trimState.pan=range>0?Math.max(0,Math.min(1,(center-span/2)/range)):0;
+  $('trimZoom').value=trimState.zoom;$('trimZoomLabel').textContent=trimState.zoom+'×';$('trimPan').value=Math.round(trimState.pan*1000);$('trimPan').disabled=!range;
+  drawTrimWaveform();
 }
 
 function syncTrimControls(skipNumSync = false) {
@@ -1228,26 +1242,26 @@ function syncTrimControls(skipNumSync = false) {
   trimState.start = Math.max(0, Math.min(trimState.start, Math.max(0, dur - minGap)));
   trimState.end = Math.min(dur, Math.max(trimState.end, trimState.start + minGap));
 
-  const maxStr = (Math.ceil(dur * 100) / 100).toFixed(2);
+  const maxStr = (Math.ceil(dur * 1000) / 1000).toFixed(3);
   $('trimStartRange').max = maxStr;
   $('trimEndRange').max = maxStr;
   $('trimStartNum').max = maxStr;
   $('trimEndNum').max = maxStr;
 
-  $('trimStartRange').value = trimState.start.toFixed(2);
-  $('trimEndRange').value = trimState.end.toFixed(2);
+  $('trimStartRange').value = trimState.start.toFixed(3);
+  $('trimEndRange').value = trimState.end.toFixed(3);
   if (!skipNumSync) {
-    $('trimStartNum').value = trimState.start.toFixed(2);
-    $('trimEndNum').value = trimState.end.toFixed(2);
+    $('trimStartNum').value = trimState.start.toFixed(3);
+    $('trimEndNum').value = trimState.end.toFixed(3);
   }
 
   const selected = Math.max(0.1, trimState.end - trimState.start);
-  const isTrimmed = trimState.start > 0.02 || trimState.end < dur - 0.05;
+  const isTrimmed = trimIsEdited();
   const { sampleRate: estSampleRate, numChannels: estChannels } = getTrimOutputFormat(selected, trimState.audioBuffer);
   const estKb = Math.round((selected * estSampleRate * estChannels * 2) / 1024);
   $('trimSummary').textContent = isTrimmed
-    ? `Uploading ${selected.toFixed(2)}s of ${dur.toFixed(2)}s (~${formatBytes(estKb * 1024)} trimmed)`
-    : `Full clip: ${dur.toFixed(2)}s`;
+    ? `Uploading ${selected.toFixed(3)}s of ${dur.toFixed(3)}s (~${formatBytes(estKb * 1024)} trimmed)`
+    : `Full clip: ${dur.toFixed(3)}s`;
 
   drawTrimWaveform();
 }
@@ -1287,7 +1301,12 @@ async function loadFileIntoTrimmer(file) {
     trimState.start = 0;
     trimState.end = decoded.duration;
     $('trimBox').classList.remove('hidden');
+    $('rewardModal').classList.add('trim-expanded');
+    $('trimExpand').textContent='Compact editor';
+    $('trimFileLabel').textContent=file.name;
+    setTrimView(1,decoded.duration/2);
     syncTrimControls();
+    requestAnimationFrame(()=>{if($('rewardModal').open&&trimState.file===file)$('trimBox').scrollIntoView({block:'nearest'})});
   } catch {
     if (trimState.file !== file || trimState.decodingId !== reqId) return;
     // Fallback: hide trimmer and still allow instant direct file upload
@@ -1299,8 +1318,8 @@ async function loadFileIntoTrimmer(file) {
 function encodeTrimmedWav(audioBuffer, startSec, endSec) {
   const clipDuration = Math.max(0.1, endSec - startSec);
   const { sampleRate, numChannels } = getTrimOutputFormat(clipDuration, audioBuffer);
-  const srcStart = Math.max(0, Math.floor(startSec * audioBuffer.sampleRate));
-  const srcEnd = Math.min(audioBuffer.length, Math.floor(endSec * audioBuffer.sampleRate));
+  const srcStart = Math.max(0, Math.round(startSec * audioBuffer.sampleRate));
+  const srcEnd = Math.min(audioBuffer.length, Math.round(endSec * audioBuffer.sampleRate));
   const srcLen = Math.max(1, srcEnd - srcStart);
   const ratio = audioBuffer.sampleRate / sampleRate;
   const outLen = Math.max(1, Math.floor(srcLen / ratio));
@@ -1582,55 +1601,35 @@ $('btnRwDeleteSound')?.addEventListener('click', async () => {
   }
 });
 
-function applyTrimStart(val, skipNumSync = false) {
-  const raw = Number(val);
-  if (!Number.isFinite(raw)) return;
-  trimState.start = raw;
-  if (trimState.start >= trimState.end - 0.1) {
-    trimState.end = Math.min(trimState.duration, trimState.start + 0.1);
-  }
+function applyTrimStart(val, skipNumSync=false){
+  const raw=Number(val);if(!Number.isFinite(raw)||!trimState.duration)return;
+  if(trimState.sourceNode)stopTrimPreview();
+  trimState.start=Math.max(0,Math.min(raw,trimState.end-Math.min(.1,trimState.duration)));
   syncTrimControls(skipNumSync);
 }
-
-function applyTrimEnd(val, skipNumSync = false) {
-  const raw = Number(val);
-  if (!Number.isFinite(raw)) return;
-  trimState.end = raw;
-  if (trimState.end <= trimState.start + 0.1) {
-    trimState.start = Math.max(0, trimState.end - 0.1);
-  }
+function applyTrimEnd(val, skipNumSync=false){
+  const raw=Number(val);if(!Number.isFinite(raw)||!trimState.duration)return;
+  if(trimState.sourceNode)stopTrimPreview();
+  trimState.end=Math.min(trimState.duration,Math.max(raw,trimState.start+Math.min(.1,trimState.duration)));
   syncTrimControls(skipNumSync);
 }
-
-$('trimStartRange').addEventListener('input', () => applyTrimStart($('trimStartRange').value, false));
-$('trimEndRange').addEventListener('input', () => applyTrimEnd($('trimEndRange').value, false));
-$('trimStartNum').addEventListener('input', () => {
-  if ($('trimStartNum').value !== '') applyTrimStart($('trimStartNum').value, true);
-});
-$('trimEndNum').addEventListener('input', () => {
-  if ($('trimEndNum').value !== '') applyTrimEnd($('trimEndNum').value, true);
-});
-$('trimStartNum').addEventListener('change', () => applyTrimStart($('trimStartNum').value || 0, false));
-$('trimEndNum').addEventListener('change', () => applyTrimEnd($('trimEndNum').value || trimState.duration, false));
-
-$('trimCanvas').addEventListener('click', (e) => {
-  if (!trimState.duration) return;
-  const rect = $('trimCanvas').getBoundingClientRect();
-  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-  const clickedSec = ratio * trimState.duration;
-  const distStart = Math.abs(clickedSec - trimState.start);
-  const distEnd = Math.abs(clickedSec - trimState.end);
-  if (distStart <= distEnd) trimState.start = clickedSec;
-  else trimState.end = clickedSec;
-  syncTrimControls();
-});
-
-$('btnTrimReset').addEventListener('click', () => {
-  if (!trimState.duration) return;
-  trimState.start = 0;
-  trimState.end = trimState.duration;
-  syncTrimControls();
-});
+$('trimStartRange').oninput=()=>applyTrimStart($('trimStartRange').value);
+$('trimEndRange').oninput=()=>applyTrimEnd($('trimEndRange').value);
+for(const [id,fn] of [['trimStartNum',applyTrimStart],['trimEndNum',applyTrimEnd]]){
+ $(id).onchange=()=>fn($(id).value===''?(id==='trimStartNum'?0:trimState.duration):$(id).value);
+ $(id).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$(id).blur()}};
+}
+const trimCanvas=$('trimCanvas');let trimHandle=null;
+function trimPointerTime(e){const r=trimCanvas.getBoundingClientRect(),{from,span}=trimViewport();return from+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*span}
+function trimDrag(e){if(!trimHandle)return;const time=trimPointerTime(e);(trimHandle==='start'?applyTrimStart:applyTrimEnd)(Math.round(time*1000)/1000)}
+trimCanvas.onpointerdown=e=>{if(!trimState.audioBuffer)return;const t=trimPointerTime(e);trimHandle=Math.abs(t-trimState.start)<=Math.abs(t-trimState.end)?'start':'end';trimCanvas.setPointerCapture(e.pointerId);trimDrag(e)};
+trimCanvas.onpointermove=trimDrag;
+trimCanvas.onpointerup=trimCanvas.onpointercancel=()=>{trimHandle=null};
+$('trimZoom').oninput=()=>{const {from,span}=trimViewport();setTrimView(+$('trimZoom').value,from+span/2)};
+$('trimPan').oninput=()=>{trimState.pan=+$('trimPan').value/1000;drawTrimWaveform()};
+$('trimZoomSelection').onclick=()=>setTrimView(Math.max(1,Math.min(32,Math.floor(trimState.duration/Math.max(.1,(trimState.end-trimState.start)*1.3)))),(trimState.start+trimState.end)/2);
+$('trimExpand').onclick=()=>{const full=$('rewardModal').classList.toggle('trim-expanded');$('trimExpand').textContent=full?'Compact editor':'Full-screen editor'};
+$('btnTrimReset').onclick=()=>{if(!trimState.duration)return;stopTrimPreview();trimState.start=0;trimState.end=trimState.duration;setTrimView(1,trimState.duration/2);syncTrimControls()};
 
 $('btnTrimPreview').addEventListener('click', async () => {
   if (!trimState.audioBuffer) return;
@@ -1650,7 +1649,7 @@ $('btnTrimPreview').addEventListener('click', async () => {
   src.playbackRate.value=pitchRate($('rwPitch').value);
   trimGraph=connectEffects(trimState.audioCtx,src,+$('rwVolume').value,+$('rwBass').value);
   const offset = trimState.start;
-  const dur = Math.max(0.1, trimState.end - trimState.start);
+  const dur = Math.min(trimState.audioBuffer.duration-offset, Math.max(0.001, trimState.end - trimState.start));
   trimState.sourceNode = src;
   trimState.playStartedAt = trimState.audioCtx.currentTime;
   $('btnTrimPreview').textContent = '■ Stop Preview';
@@ -2281,3 +2280,53 @@ $('communityFile').onchange=async e=>{
     showNotice('Sound shared with the community.');
   }catch(err){showNotice(err.message,true)}finally{btn.disabled=false;btn.textContent='+ Share a sound'}
 };
+
+(()=>{
+ const fields={title:'ctxTitle',sub:'ctxSub',accent:'ctxAccent',titleColor:'ctxTitleColor',subColor:'ctxSubColor',statusColor:'ctxStatusColor',background:'ctxBackground'};
+ let id='',generation=0,cfg=null,loadedPreset='',busy=false,player;
+ const enabled=()=>!!cfg&&!busy;
+ function status(msg){$('ctxStatus').textContent=msg;$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}
+ function readFields(){
+  if(!cfg||!loadedPreset)return;
+  const p=cfg.profiles[loadedPreset];for(const [key,el] of Object.entries(fields))p[key]=$(el).value;
+  cfg.size=+$('ctxSize').value;cfg.x=+$('ctxX').value;cfg.y=+$('ctxY').value;
+ }
+ function preview(){
+  if(!cfg)return;
+  for(const key of ['Size','X','Y'])$('ctx'+key+'Value').textContent=$('ctx'+key).value+'%';
+  player ||= window.KBContext.player($('ctxPreview'));player.show({...cfg,active:true});
+ }
+ function positionLabel(){
+  const names=['Top','Center','Bottom'],xs=['left','center','right'];
+  const x=[0,50,100].indexOf(cfg.x),y=[0,50,100].indexOf(cfg.y);
+  $('ctxPosition').value=x<0||y<0?'Custom':x===1&&y===1?'Center':names[y]+' '+xs[x];
+ }
+ function fill(){
+  $('ctxPreset').value=cfg.preset;loadedPreset=cfg.preset;
+  for(const [key,el] of Object.entries(fields))$(el).value=cfg.profiles[cfg.preset][key];
+  $('ctxSize').value=cfg.size;$('ctxX').value=cfg.x;$('ctxY').value=cfg.y;positionLabel();preview();
+ }
+ window.contextChannel=async()=>{
+  const permitted=!!state.me?.clipSlot&&!!state.me?.streamer?.id;
+  $('contextNav').style.display=permitted?'':'none';
+  if(!permitted){generation++;id='';cfg=null;busy=false;status('Unavailable');if($('contextNav').classList.contains('active'))document.querySelector('.tab[data-tab="rewards"]').click();return}
+  const channel=String(state.me.streamer.id);if(id===channel&&(cfg||busy))return;
+  const token=++generation;id=channel;cfg=null;busy=true;status('Loading…');
+  try{const r=await api('/api/stream-context');if(token!==generation)return;if(String(r.streamerId)!==id)throw Error('Channel changed');cfg=r.config;fill();status(cfg.active?'ON · '+r.sources+' OBS source(s)':'OFF')}
+  catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}}
+ };
+ async function save(active){
+  if(!enabled())return;readFields();const token=generation;busy=true;status('Saving…');
+  try{const r=await api('/api/stream-context',{method:'POST',body:JSON.stringify({streamerId:id,config:{...cfg,active}})});if(token!==generation)return;cfg=r.config;fill();status((active?'ON':'OFF')+' · '+r.sources+' updated OBS source(s)')}
+  catch(e){if(token===generation)status(e.message)}finally{if(token===generation){busy=false;$('ctxShow').disabled=$('ctxHide').disabled=!enabled()}}
+ }
+ $('ctxPreset').onchange=()=>{if(!cfg)return;readFields();cfg.preset=$('ctxPreset').value;fill()};
+ for(const el of Object.values(fields))$(el).oninput=()=>{readFields();preview()};
+ for(const k of ['Size','X','Y'])$('ctx'+k).oninput=()=>{readFields();positionLabel();preview()};
+ $('ctxPosition').onchange=()=>{if(!cfg)return;const p=$('ctxPosition').value.toLowerCase();if(p==='custom')return;$('ctxX').value=p.includes('left')?0:p.includes('right')?100:50;$('ctxY').value=p.includes('top')?0:p.includes('bottom')?100:50;readFields();preview()};
+ const stage=$('ctxPreview');let drag=false;
+ function move(e){if(!drag||!cfg)return;const b=stage.getBoundingClientRect(),m=Math.min(b.width,b.height)*.055,card=stage.querySelector('.kb-context');if(!card)return;const w=card.offsetWidth,h=card.offsetHeight;$('ctxX').value=Math.round(Math.min(100,Math.max(0,(e.clientX-b.left-m-w/2)/Math.max(1,b.width-2*m-w)*100)));$('ctxY').value=Math.round(Math.min(100,Math.max(0,(e.clientY-b.top-m-h/2)/Math.max(1,b.height-2*m-h)*100)));readFields();positionLabel();preview()}
+ stage.onpointerdown=e=>{if(!cfg)return;drag=true;stage.setPointerCapture(e.pointerId);move(e)};stage.onpointermove=move;stage.onpointerup=stage.onpointercancel=()=>drag=false;
+ $('ctxShow').onclick=()=>save(true);$('ctxHide').onclick=()=>save(false);
+ if(state.me)window.contextChannel();
+})();

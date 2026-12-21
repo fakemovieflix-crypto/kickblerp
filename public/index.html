@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-  <link rel="stylesheet" href="/styles.css?v=url-eye-1" />
+  <link rel="stylesheet" href="/styles.css?v=context-trim-1" />
 <link rel="stylesheet" href="/social.css?v=11">
 </head>
 <body>
@@ -50,6 +50,7 @@
         <button class="tab" id="botNav" data-tab="bot" style="display:none"><span class="nav-ico">💬</span><span>Bot</span></button>
         <button class="tab" id="funNav" data-tab="fun" style="display:none"><span class="nav-ico">✧</span><span>Stream Fun</span></button>
         <button class="tab" id="engagementNav" data-tab="engagement" style="display:none"><span class="nav-ico">★</span><span>Kick alerts</span></button>
+        <button class="tab" id="contextNav" data-tab="context" style="display:none"><span class="nav-ico">◉</span><span>Stream context</span></button>
         <button class="tab" id="socialNav" data-tab="social" style="display:none"><span class="nav-ico">✦</span><span>Social overlays</span></button>
         <button class="tab hidden" data-tab="guide">
           <span class="nav-ico">📖</span><span>Kick &amp; Hosting Guide</span>
@@ -188,6 +189,24 @@
         <div class="socialGrid"><div class="panel-card"><h3>Alert types</h3><div id="engagementRows"></div><div class="socialControls"><button class="btn btn-kick" id="engagementConnect" disabled>Connect Kick events</button></div><p class="muted" id="engagementConnections"></p></div>
           <div><div class="panel-card"><div class="socialHero"><h3>Preview</h3><span>LOCAL ONLY</span></div><div class="kb-preview" id="engagementPreview"><div id="engagementHint">Choose Preview on an alert</div></div><div class="socialSizeRow"><label for="engagementSize">Overlay size</label><output id="engagementSizeValue">100%</output></div><input id="engagementSize" type="range" min="30" max="100" value="100"><label>OBS position<select id="engagementPosition"><option value="bottom-center">Bottom center</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option><option value="top-center">Top center</option><option value="top-left">Top left</option><option value="top-right">Top right</option></select></label><label class="socialCheck"><input type="checkbox" id="engagementPhoto" checked> Show viewer profile photo</label><p class="muted">Uses the same OBS browser source. Refresh the source once after updating, or download a new local HTML.</p></div></div>
         </div><p id="engagementMessage" role="status"></p>
+        </div>
+      </section>
+      <section id="tab-context" class="tab-panel">
+        <div class="panel-card"><div class="socialHero"><div><h3>Stream context</h3><p class="muted">Show a persistent animated message on your existing OBS source.</p></div><span id="ctxStatus" role="status">Loading…</span></div>
+          <div class="context-grid"><div>
+            <label>Preset<select id="ctxPreset"><option value="gang">Gang War</option><option value="rp">RP Situation</option><option value="custom">Custom Text</option></select></label>
+            <label>Main text<input id="ctxTitle" maxlength="70" type="text"></label>
+            <label>Secondary text<input id="ctxSub" maxlength="80" type="text"></label>
+            <div class="context-colors"><label>Icon<input id="ctxAccent" type="color"></label><label>Main text<input id="ctxTitleColor" type="color"></label><label>Secondary text<input id="ctxSubColor" type="color"></label><label>LIVE badge<input id="ctxStatusColor" type="color"></label><label>Background<input id="ctxBackground" type="color"></label></div>
+            <div class="btn-group"><button type="button" id="ctxShow" class="btn btn-kick" disabled>Show / update on OBS</button><button type="button" id="ctxHide" class="btn btn-ghost" disabled>Hide overlay</button></div>
+          </div><div>
+            <div id="ctxPreview" class="context-preview" aria-label="Local OBS preview"></div>
+            <label>Size <output id="ctxSizeValue">100%</output><input id="ctxSize" type="range" min="30" max="100" value="100"></label>
+            <label>Position<select id="ctxPosition"><option>Bottom center</option><option>Bottom left</option><option>Bottom right</option><option>Center</option><option>Center left</option><option>Center right</option><option>Top center</option><option>Top left</option><option>Top right</option><option>Custom</option></select></label>
+            <label>Horizontal <output id="ctxXValue">50%</output><input id="ctxX" type="range" min="0" max="100" value="50"></label>
+            <label>Vertical <output id="ctxYValue">100%</output><input id="ctxY" type="range" min="0" max="100" value="100"></label>
+            <p class="muted">Drag anywhere in the preview to adjust position. Changes apply live when you click Show / update. The card stays visible until hidden.</p>
+          </div></div>
         </div>
       </section>
       <section id="tab-social" class="tab-panel">
@@ -560,22 +579,25 @@
 
         <div id="trimBox" class="trim-box hidden">
           <div class="trim-head">
-            <span>Trim Audio Before Upload</span>
+            <span>Sound editor</span>
             <span id="trimSummary" class="cost-pill">0.0s</span>
           </div>
-          <canvas id="trimCanvas" width="480" height="72"></canvas>
+          <div class="trim-toolbar"><strong id="trimFileLabel"></strong><button type="button" class="btn btn-ghost btn-sm" id="trimExpand">Compact editor</button></div>
+          <canvas id="trimCanvas" width="960" height="240" aria-label="Audio waveform: drag start and end handles"></canvas>
+          <div class="trim-view-controls"><label>Zoom <output id="trimZoomLabel">1×</output><input id="trimZoom" type="range" min="1" max="32" step="1" value="1"></label><label>Timeline position<input id="trimPan" type="range" min="0" max="1000" step="1" value="0" disabled></label></div>
+          <p class="muted trim-help">Drag either waveform handle, zoom in for detail, or enter exact timestamps (milliseconds). Preview before saving.</p>
           <div class="trim-sliders">
             <label>
               <span>Start (sec)</span>
               <div class="trim-input-pair">
-                <input id="trimStartRange" type="range" min="0" max="1" step="0.05" value="0" />
+                <input id="trimStartRange" type="range" min="0" max="1" step="0.001" value="0" />
                 <input id="trimStartNum" type="number" min="0" step="any" value="0" />
               </div>
             </label>
             <label>
               <span>End (sec)</span>
               <div class="trim-input-pair">
-                <input id="trimEndRange" type="range" min="0" max="1" step="0.05" value="1" />
+                <input id="trimEndRange" type="range" min="0" max="1" step="0.001" value="1" />
                 <input id="trimEndNum" type="number" min="0" step="any" value="1" />
               </div>
             </label>
@@ -583,6 +605,7 @@
           <div class="btn-group">
             <button type="button" id="btnTrimPreview" class="btn btn-ghost btn-sm">▶ Preview Selection</button>
             <button type="button" id="btnTrimReset" class="btn btn-ghost btn-sm">Reset Full Clip</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="trimZoomSelection">Zoom to selection</button>
           </div>
         </div>
 
@@ -795,8 +818,8 @@
     </form>
   </dialog>
 
-  <script src="/social.js?v=9"></script>
-  <script src="/app.js?v=stream-fun-1"></script>
+  <script src="/social.js?v=context-trim-1"></script>
+  <script src="/app.js?v=context-trim-1"></script>
   <script src="/social-dashboard.js?v=7"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

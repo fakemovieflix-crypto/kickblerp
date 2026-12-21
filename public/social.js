@@ -175,3 +175,67 @@
  }
  window.KBSocial={platforms,ids,player,eventCopy,duration:10600};
 })();
+
+// Persistent context card: the same player is used by the local preview and OBS.
+(()=>{
+ const css=document.createElement('style');
+ css.textContent=`
+ .kb-context-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size;z-index:90}
+ .kb-context-layer[hidden]{display:none!important}
+ .kb-context{position:absolute;display:flex;align-items:center;gap:1.15em;overflow:hidden;width:46em;height:8.9em;padding:1.05em 1.5em;font:700 calc(1.045cqw * var(--size,1))/1.15 "Segoe UI",Arial,sans-serif;border-radius:5em;box-sizing:border-box;background:var(--bg);background:linear-gradient(115deg,color-mix(in srgb,var(--bg),white 6%),var(--bg) 70%);box-shadow:0 .5em 1em #0005,inset 0 0 0 .07em #ffffff32;isolation:isolate;color:white}
+ .kb-context *{box-sizing:border-box}
+ .kb-context-icon{width:6.5em;height:6.5em;border-radius:50%;background:#ffffff13;display:grid;place-items:center;flex:none;color:var(--accent);position:relative}
+ .kb-context-icon::before{content:"";position:absolute;inset:0;border:1px solid var(--accent);border-radius:50%;animation:kbCtxRing 2.5s ease-in-out infinite}
+ .kb-context-icon svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;animation:kbCtxPulse 2.5s ease-in-out infinite}
+ .kb-context-copy{flex:1;min-width:0;overflow:hidden;display:grid;gap:.45em;animation:kbCtxText 5s ease-in-out infinite}
+ .kb-context-title{color:var(--title);font-size:2.05em;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.035em}
+ .kb-context-sub{color:var(--sub);font-size:1.14em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .kb-context-status{background:var(--status);color:var(--ink);border-radius:4em;padding:.89em 1.05em;font-size:1.23em;font-weight:900;display:flex;align-items:center;gap:.5em;flex:none}
+ .kb-context-status i{background:currentColor;width:.6em;height:.6em;border-radius:50%;animation:kbCtxDot 2s ease-in-out infinite}
+ .kb-context-shine{position:absolute;inset:0;width:8em;transform:translateX(-10em);pointer-events:none;background:linear-gradient(112deg,transparent,#fff1,transparent);animation:kbCtxSheen 5s ease-in-out infinite}
+ .kb-context.kb-ctx-enter{animation:kbCtxEnter .75s cubic-bezier(.15,.75,.25,1) both}
+ .kb-context.kb-ctx-exit{animation:kbCtxExit .45s ease-in both}
+ .kb-context-copy.kb-ctx-change{animation:kbCtxChange .42s ease-out both,kbCtxText 5s .42s ease-in-out infinite}
+ @keyframes kbCtxEnter{0%{transform:translateY(90%);opacity:0;clip-path:inset(0 40% round 5em)}35%{transform:none;opacity:1;clip-path:inset(0 40% round 5em)}100%{transform:none;opacity:1;clip-path:inset(0 0 round 5em)}}
+ @keyframes kbCtxExit{0%{opacity:1}65%{clip-path:inset(0 40% round 5em);opacity:1}100%{clip-path:inset(0 40% round 5em);transform:translateY(80%);opacity:0}}
+ @keyframes kbCtxRing{0%,100%{opacity:.17;transform:scale(.97)}50%{opacity:.6;transform:scale(1.05)}}
+ @keyframes kbCtxPulse{0%,100%{transform:scale(.96)}50%{transform:scale(1.05)}}
+ @keyframes kbCtxDot{0%,100%{opacity:.45}50%{opacity:1}}
+ @keyframes kbCtxSheen{0%,65%{transform:translateX(-10em)}90%,100%{transform:translateX(55em)}}
+ @keyframes kbCtxText{0%,65%,100%{transform:none}77%{transform:translateY(-.12em);opacity:.87}90%{transform:none;opacity:1}}
+ @keyframes kbCtxChange{from{opacity:0;transform:translateY(1.3em)}to{opacity:1;transform:none}}
+ @media(prefers-reduced-motion:reduce){.kb-context,.kb-context *,.kb-context *::before{animation:none!important}}
+ `;
+ const icons={gang:'<path d="M5 4l2 8 18 17M5 4l8 2 6 6M18 22l7-7M27 4l-2 8-18 17M27 4l-8 2-6 6M14 22l-7-7"/>',rp:'<path d="M16 4l13 24H3zM16 13v7M16 24h.01"/>',custom:'<path d="M5 5h22v17H14l-7 5v-5H5zM10 11h12M10 16h9"/>'};
+ const color=(s,f)=>/^#[0-9a-f]{6}$/i.test(s||'')?s:f;
+ const number=(v,f,min,max)=>Number.isFinite(v)?Math.max(min,Math.min(max,v)):f;
+ function player(host){
+  if(!css.isConnected)document.head.append(css);
+  const layer=document.createElement('div');layer.className='kb-context-layer';layer.hidden=true;host.appendChild(layer);
+  layer.innerHTML='<div class="kb-context"><div class="kb-context-icon"><svg viewBox="0 0 32 32"></svg></div><div class="kb-context-copy"><div class="kb-context-title"></div><div class="kb-context-sub"></div></div><div class="kb-context-status"><i></i>LIVE</div><div class="kb-context-shine"></div></div>';
+  const card=layer.firstElementChild,icon=card.querySelector('svg'),copy=card.querySelector('.kb-context-copy'),title=card.querySelector('.kb-context-title'),sub=card.querySelector('.kb-context-sub');
+  let timer=0,prev='',cfg;
+  function layout(){
+   if(layer.hidden||!cfg)return;
+   const w=layer.clientWidth,h=layer.clientHeight,m=Math.min(w,h)*.055;
+   card.style.left=(m+Math.max(0,w-2*m-card.offsetWidth)*number(cfg.x,50,0,100)/100)+'px';
+   card.style.top=(m+Math.max(0,h-2*m-card.offsetHeight)*number(cfg.y,100,0,100)/100)+'px';
+   title.style.fontSize='2.05em';let size=2.05;while(title.scrollWidth>title.clientWidth+1&&size>1.15){size-=.07;title.style.fontSize=size+'em'}
+  }
+  const observer=new ResizeObserver(layout);observer.observe(layer);
+  function show(config){
+   cfg=config;clearTimeout(timer);
+   if(!cfg?.active){if(!layer.hidden){card.classList.remove('kb-ctx-enter');card.classList.add('kb-ctx-exit');timer=setTimeout(()=>{layer.hidden=true;prev=''},460)}return}
+   const p=cfg.profiles?.[cfg.preset];if(!p)return;
+   const first=layer.hidden||card.classList.contains('kb-ctx-exit');layer.hidden=false;card.classList.remove('kb-ctx-exit');
+   card.style.setProperty('--size',number(cfg.size,100,30,100)/100);
+   for(const [k,v,f] of [['accent',p.accent,'#53fc18'],['title',p.titleColor,'#f8f8fa'],['sub',p.subColor,'#53fc18'],['status',p.statusColor,'#53fc18'],['bg',p.background,'#17171b']])card.style.setProperty('--'+k,color(v,f));
+   const c=color(p.statusColor,'#53fc18');let rgb=c.slice(1).match(/../g).map(x=>parseInt(x,16));card.style.setProperty('--ink',.299*rgb[0]+.587*rgb[1]+.114*rgb[2]>145?'#111318':'#ffffff');
+   const signature=JSON.stringify([cfg.preset,p.title,p.sub]);if(signature!==prev){title.textContent=p.title;sub.textContent=p.sub;icon.innerHTML=icons[cfg.preset]||icons.custom;copy.classList.remove('kb-ctx-change');void copy.offsetWidth;copy.classList.add('kb-ctx-change');prev=signature;}
+   if(first){card.classList.remove('kb-ctx-enter');void card.offsetWidth;card.classList.add('kb-ctx-enter')}
+   layout();
+  }
+  return {show,layout};
+ }
+ window.KBContext={player};
+})();

@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import {socialService} from './src/social.mjs';
 import {engagementService,engagementTypes} from './src/engagement.mjs';
 import {createHijack} from './src/hijack.mjs';
+import {createStreamContext} from './src/stream-context.mjs';
 import {createStreamFun} from './src/stream-fun.mjs';
 import {createBotTimers} from './src/bot-timers.mjs';
 import {createBotChatGuard,timedChatText,prepareManualChat,chatPreference,viewerName} from './src/bot-chat.mjs';
@@ -290,7 +291,7 @@ export async function createApp({
   const hub = createAlertHub(db, () => getKickConfig(null), overlayBuild.version);
   const social = socialService(db,hub);
   const engagement=engagementService(db,hub);
-  const hijack=createHijack(db,hub),cinematic=createHijack(db,hub,'cinematic');
+  const hijack=createHijack(db,hub),cinematic=createHijack(db,hub,'cinematic'),streamContext=createStreamContext(db,hub);
   const streamFun=createStreamFun(hub);
   const botChatGuard=createBotChatGuard();
   const sendTrackedBot=async (s,message,reply,liveOnly=false)=>{
@@ -1844,6 +1845,16 @@ export async function createApp({
         if(body.action==='effect')return sendJson(res,200,{streamerId:s.id,...streamFun.activate(s.id,body.effect)});
         return sendError(res,400,'Choose a valid action.');
       }
+      if(pathname==='/api/stream-context'&&['GET','POST'].includes(method)){
+        if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
+        const s=await getCurrentStreamer(req,reqUser);
+        if(!s||String(s.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
+        res.setHeader('Cache-Control','no-store');
+        if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await streamContext.get(s.id)});
+        const body=await readJsonBody(req,8000);
+        if(String(body?.streamerId)!==String(s.id)||typeof body.config?.active!=='boolean')return sendError(res,400,'Invalid overlay settings.');
+        return sendJson(res,200,{streamerId:s.id,...await streamContext.set(s.id,body.config)});
+      }
       if(['/api/stream-hijack','/api/stream-cinematic'].includes(pathname)&&['GET','POST'].includes(method)){
         if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
         const s=await getCurrentStreamer(req,reqUser);
@@ -2002,6 +2013,7 @@ export async function createApp({
         const supportsCards=!isPreviewClient && url.searchParams.get('social')==='1';
         const supportsHijack=!isPreviewClient && url.searchParams.get('hijack')==='1';
         const supportsCinematic=!isPreviewClient && url.searchParams.get('cinematic')==='1';
+        const supportsContext=!isPreviewClient && url.searchParams.get('context')==='1';
         hub.addOverlayClient(streamer.id, res, isPreviewClient, false, url.searchParams.get('queueack')==='1', url.searchParams.get('build') || '');
         res._kbMeta.fun=!isPreviewClient&&url.searchParams.get('fun')==='1';
         if(!isPreviewClient){
@@ -2014,11 +2026,12 @@ export async function createApp({
           res.on('close',logVersion);
         }
         res.on('close',()=>social.disconnect(streamer.id));
-        if((supportsCards||supportsHijack||supportsCinematic) && streamer.user_id){
+        if((supportsCards||supportsHijack||supportsCinematic||supportsContext) && streamer.user_id){
           try {
             if((await Promise.all(['clipPC01','clipPC02'].map(k=>db.getSetting(k)))).includes(String(streamer.user_id))){
               if(supportsHijack)try{await hijack.connect(streamer.id,res)}catch{console.warn('Stream hijack state unavailable');}
               if(supportsCinematic)try{await cinematic.connect(streamer.id,res)}catch{console.warn('Cinematic state unavailable');}
+              if(supportsContext)try{await streamContext.connect(streamer.id,res)}catch{console.warn('Context state unavailable');}
               const config=supportsCards?await social.overlay(streamer.id):null;
               if(config&&!res.destroyed){
                 res._kbMeta.social=true;
