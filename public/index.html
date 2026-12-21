@@ -29,6 +29,7 @@
       <div class="claim-shortcut">
         <button id="quickClaim" type="button" class="btn" disabled aria-describedby="quickClaimInfo">Pause Rewards</button>
         <small id="quickClaimInfo" role="status" class="hidden"></small>
+        <button type="button" class="btn btn-ghost btn-sm" id="quickClaimMessages">Pause / resume messages</button>
         <button type="button" class="btn btn-ghost btn-sm" id="checkKickClaims">Check Kick status</button>
         <small id="chatPermission" role="status" class="hidden"></small>
         <button type="button" id="quickBotConnect" class="btn btn-ghost btn-sm hidden">Enable Kick chat bot</button>
@@ -388,6 +389,16 @@
               </div>
               <small id="claimNote"></small>
               <small id="claimChatNote"></small>
+              <div id="claimMessageEditor" class="settings-form" style="border-top:1px solid #81889855;padding-top:14px;margin-top:4px">
+                <h4 style="margin:0">Custom chat announcements</h4>
+                <p class="muted" style="margin:0">Your bot sends the saved message only after Kick confirms the change. Leave either message blank to stay silent. Use a single line (up to 500 characters, no viewer tags).</p>
+                <label for="claimPauseMessage">When rewards are paused</label>
+                <input id="claimPauseMessage" type="text" maxlength="500" placeholder="Enter your pause message…" autocomplete="off" disabled>
+                <label for="claimResumeMessage">When rewards are resumed</label>
+                <input id="claimResumeMessage" type="text" maxlength="500" placeholder="Enter your resume message…" autocomplete="off" disabled>
+                <div class="btn-group"><button type="button" class="btn btn-kick" id="claimMessagesSave" disabled>Save messages</button></div>
+                <small id="claimMessagesStatus" role="status" aria-live="polite"></small>
+              </div>
               <button id="testChatBot" type="button" class="btn btn-ghost">Send bot test to chat</button>
               <small role="status" id="botTestStatus"></small>
               <button type="button" id="claimChatAuth" class="btn btn-ghost hidden">Enable Kick chat bot</button>
@@ -847,7 +858,7 @@
     <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
   </nav>
   <script src="/social.js?v=overlay-opacity-2"></script>
-  <script src="/app.js?v=context-controls-3"></script>
+  <script src="/app.js?v=claim-messages-1"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

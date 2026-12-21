@@ -16,7 +16,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from './src/db.mjs';
 import { parseMultipart } from './src/multipart.mjs';
-import { createClaimPause, claimStatus, inspectClaims, kickClaimError } from './src/claim-pause.mjs';
+import { createClaimPause, claimStatus, inspectClaims, kickClaimError, claimMessages, validateClaimMessages } from './src/claim-pause.mjs';
 import { createHappyHour, hourStatus } from './src/happy-hour.mjs';
 import { createAlertHub } from './src/queue.mjs';
 import { buildOverlayVersion } from './src/overlay-version.mjs';
@@ -332,13 +332,13 @@ export async function createApp({
     return {
       list: () => getKickRewards(token),
       update: (id, patch) => updateKickReward(token, id, patch),
-      announce: async paused => {
+      announce: async message => {
         if (!hasChatWrite(s)) {
           const permission = await checkChatPermission(token).catch(() => null);
           if (permission === false) throw Object.assign(Error('Missing permission'),{code:'NO_CHAT_WRITE'});
         }
         // Kick enforces chat:write even if introspection is temporarily unavailable.
-        return announceClaims(token, paused);
+        return botChatGuard.send(s,message,()=>announceClaims(token,message));
       },
     };
   });
@@ -909,6 +909,7 @@ export async function createApp({
       webhook_url: `${cfg.publicBaseUrl}/api/webhooks/kick`,
       master_volume: streamer.master_volume,
       claim_status: claimStatus(streamer),
+      claim_messages: claimMessages(streamer),
       legacy_pause: Boolean(streamer.claim_pause && !JSON.parse(streamer.claim_pause).hidden),
       chat_write: hasChatWrite(streamer),
       happy_hour: hourStatus(streamer),
@@ -1408,16 +1409,28 @@ export async function createApp({
           return sendJson(res,200,{id:s.id,chatWrite,...inspectClaims(await db.listRewards(s.id),list)});
         } catch (error) { return sendError(res,502,kickClaimError(error.status)); }
       }
+      if (pathname === '/api/streamer/claim-messages' && method === 'POST') {
+        const streamer = await getCurrentStreamer(req, reqUser);
+        if (!streamer || (reqUser && String(streamer.user_id)!==String(reqUser.id))) return sendError(res,403,'Select your own channel.');
+        const body = await readJsonBody(req,8192);
+        if (body?.streamerId !== streamer.id) return sendError(res,409,'Refresh the selected channel.');
+        let messages;
+        try { messages = validateClaimMessages(body.messages); }
+        catch (error) { return sendError(res,400,error.message); }
+        await db.saveClaimMessages(streamer.id,messages);
+        res.setHeader('Cache-Control','no-store');
+        return sendJson(res,200,{id:streamer.id,messages});
+      }
       if (pathname === '/api/streamer/claim-pause' && method === 'POST') {
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
         if (body.streamerId !== streamer.id || typeof body.paused !== 'boolean')
           return sendError(res,400,'Refresh the selected channel and try again.');
-        let warning;
-        try { warning = await claims.change(streamer.id, body.paused); }
-        catch (error) { warning = kickClaimError(error.status); }
+        let outcome;
+        try { outcome = await claims.change(streamer.id, body.paused); }
+        catch (error) { outcome = {warning:kickClaimError(error.status),announcement:'none'}; }
         const fresh = await db.getStreamerById(streamer.id);
-        return sendJson(res,200,{id:fresh.id, status:claimStatus(fresh), legacy_pause:Boolean(fresh.claim_pause && !JSON.parse(fresh.claim_pause).hidden), warning});
+        return sendJson(res,200,{id:fresh.id, status:claimStatus(fresh), legacy_pause:Boolean(fresh.claim_pause && !JSON.parse(fresh.claim_pause).hidden), ...outcome});
       }
       if (pathname === '/api/streamer/happy-hour' && (method === 'POST' || method === 'GET')) {
         const streamer = await getCurrentStreamer(req, reqUser);

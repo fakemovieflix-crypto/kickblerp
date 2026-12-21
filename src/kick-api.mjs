@@ -236,11 +236,9 @@ export async function checkChatPermission(token) {
   return hasChatWrite({kick_scopes:data.scope});
 }
 
-export async function announceClaims(token, paused) {
+export async function announceClaims(token, content) {
   // Kick routes bot messages to the token's channel. Never retry as the streamer.
-  const content = paused
-    ? 'RUK JA LAUDE PAUSED HAI ABHI'
-    : 'AB KRLE GANDMASTI , ON HAI REWARDS';
+  if (typeof content !== 'string' || !content.trim()) throw Error('A custom announcement is required');
   return sendBotMessage(token,content);
 }
 

@@ -1,3 +1,22 @@
+import {prepareManualChat} from './bot-chat.mjs';
+
+// Blank means silent. Only explicit, saved, plain-text announcements are sent.
+export function validateClaimMessages(input) {
+  const messages = {};
+  for (const key of ['pause','resume']) {
+    if (typeof input?.[key] !== 'string') throw Error('Enter both message fields (leave blank for silence).');
+    const value = input[key].trim();
+    if (value) prepareManualChat({message:value});
+    messages[key] = value;
+  }
+  return messages;
+}
+export function claimMessages(streamer) {
+  try { return validateClaimMessages(JSON.parse(streamer?.claim_messages || 'null')); }
+  catch { return {pause:'',resume:''}; }
+}
+const outcome = (warning, announcement='none') => ({warning,announcement});
+
 export function claimStatus(s) {
   if (!s.claim_pause) return 'open';
   const { phase, lease } = JSON.parse(s.claim_pause);
@@ -35,14 +54,14 @@ export function createClaimPause(db, connect) {
   const busy = new Set();
   const locked = s => busy.has(s.id) || !!s.claim_pause;
   async function change(id, pause) {
-    if (busy.has(id)) return 'A reward update is already running.';
+    if (busy.has(id)) return outcome('A reward update is already running.');
     busy.add(id);
     try {
       const s = await db.getStreamerById(id);
       const old = s.claim_pause ? JSON.parse(s.claim_pause) : null;
-      if (old?.lease > Date.now()) return 'A reward update is already running.';
-      if (!pause && !old) return;
-      if (!s.access_token || s.is_demo || s.kick_reconnect) return 'Reconnect Kick to update rewards.';
+      if (old?.lease > Date.now()) return outcome('A reward update is already running.');
+      if (!pause && !old) return outcome('Rewards are already resumed.');
+      if (!s.access_token || s.is_demo || s.kick_reconnect) return outcome('Reconnect Kick to update rewards.');
       const api = await connect(s);
       const list = await api.list();
       const local = await db.listRewards(id);
@@ -52,11 +71,11 @@ export function createClaimPause(db, connect) {
       const hidden = new Set(old?.hidden || []);
       const keepPaused = new Set(old?.keepPaused || []);
       if (pause) {
-        if (missing.length && !old) return 'Reward links are out of date. Sync rewards and try again.';
-        if (!synced.length) return 'No synced Kick rewards found. Check your channel and sync rewards.';
+        if (missing.length && !old) return outcome('Reward links are out of date. Sync rewards and try again.');
+        if (!synced.length) return outcome('No synced Kick rewards found. Check your channel and sync rewards.');
         if (synced.some(r => typeof r.is_enabled !== 'boolean' || typeof r.is_paused !== 'boolean'))
-          return 'Kick did not return the current reward settings. Try again.';
-        if (old?.phase === 'paused' && !active.length) return 'Kick confirms the rewards are already off.';
+          return outcome('Kick did not return the current reward settings. Try again.');
+        if (old?.phase === 'paused' && !active.length) return outcome('Kick confirms the rewards are already off.');
         for (const r of active) {
           const key = String(r.id);
           if (!hidden.has(key) && r.is_paused && !legacy.includes(key)) keepPaused.add(key);
@@ -66,7 +85,7 @@ export function createClaimPause(db, connect) {
       const saved = {hidden:[...hidden], keepPaused:[...keepPaused], legacy};
       const phase = pause ? 'pausing' : 'resuming';
       const snapshot = JSON.stringify({ ...saved, phase, lease: Date.now() + 550000 });
-      if (!await db.swapClaimPause(id, s.claim_pause || '', snapshot)) return 'Reward status changed. Refresh and try again.';
+      if (!await db.swapClaimPause(id, s.claim_pause || '', snapshot)) return outcome('Reward status changed. Refresh and try again.');
       let verified = false;
       let failure;
       try {
@@ -96,20 +115,23 @@ export function createClaimPause(db, connect) {
       } catch (error) { failure = error.status; }
       const after = verified && !pause ? '' : JSON.stringify({...saved, phase:verified ? 'paused' : 'partial'});
       if (!await db.swapClaimPause(id, snapshot, after)) throw Error('Reward status changed');
-      if (!verified) return kickClaimError(failure);
-      if (pause && old?.phase === 'paused') return 'Synced rewards are now disabled on Kick.';
+      if (!verified) return outcome(kickClaimError(failure));
+      if (pause && old?.phase === 'paused') return outcome('Synced rewards are now disabled on Kick.');
       const status = pause ? 'Reward claiming is paused.' : 'Reward claiming resumed.';
-      if (!api.announce) return status + ' Enable Kick chat bot for future announcements.';
+      const message = claimMessages(s)[pause ? 'pause' : 'resume'];
+      if (!message) return outcome(undefined,'skipped');
+      if (!api.announce) return outcome(status + ' Enable Kick chat bot for future announcements.','failed');
       try {
-        await api.announce(pause);
+        await api.announce(prepareManualChat({message}).content);
+        return outcome(undefined,'sent');
       } catch (error) {
         console.warn('Kick bot delivery unconfirmed', error.status || (error.code === 'NO_CHAT_WRITE' ? 'missing_scope' : error.code === 'CHAT_NOT_SENT' ? 'not_sent' : 'unknown'));
-        if (error.code === 'NO_CHAT_WRITE') return status + ' No chat message sent. Enable Kick chat bot to grant chat:write.';
-        if (error.code === 'CHAT_NOT_SENT') return status + ' Kick returned is_sent=false. The bot message was not sent.';
-        if (error.status === 401) return status + ' Chat authorization expired. Reconnect Kick.';
-        if (error.status === 403) return status + ' Kick denied bot chat access (403). Check chat permissions.';
-        if (error.status === 429) return status + ' Kick rate-limited the bot message (429).';
-        return status + ' Kick did not confirm bot delivery' + (error.status ? ' (HTTP ' + error.status + ')' : '') + '.';
+        if (error.code === 'NO_CHAT_WRITE') return outcome(status + ' No chat message sent. Enable Kick chat bot to grant chat:write.','failed');
+        if (error.code === 'CHAT_NOT_SENT') return outcome(status + ' Kick returned is_sent=false. The bot message was not sent.','failed');
+        if (error.status === 401) return outcome(status + ' Chat authorization expired. Reconnect Kick.','failed');
+        if (error.status === 403) return outcome(status + ' Kick denied bot chat access (403). Check chat permissions.','failed');
+        if (error.status === 429) return outcome(status + ' Kick rate-limited the bot message (429).','failed');
+        return outcome(status + ' Kick did not confirm bot delivery' + (error.status ? ' (HTTP ' + error.status + ')' : '') + '.','failed');
       }
     } finally { busy.delete(id); }
   }

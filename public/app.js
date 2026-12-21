@@ -452,6 +452,7 @@ async function loadBootstrap() {
   }
 
   renderClaimStatus(st);
+  renderClaimMessageSettings(st);
   renderHour(st.happy_hour);
   // Settings form
   $('setMasterVolume').value = st.master_volume;
@@ -1780,6 +1781,53 @@ $('setMasterVolume').addEventListener('input', () => {
   $('masterVolLabel').textContent = `${Math.round($('setMasterVolume').value * 100)}%`;
 });
 
+// Keep the editor's unsaved text intact across the existing bootstrap refreshes.
+let claimEditor = null;
+function renderClaimMessageSettings(st) {
+  if (!st) return;
+  if (claimEditor?.id !== st.id) {
+    claimEditor = {id:st.id,saving:false,dirty:false};
+    $('claimPauseMessage').value = st.claim_messages?.pause || '';
+    $('claimResumeMessage').value = st.claim_messages?.resume || '';
+    $('claimMessagesStatus').textContent = '';
+  }
+  for (const id of ['claimPauseMessage','claimResumeMessage','claimMessagesSave'])
+    $(id).disabled = claimEditor.saving;
+}
+for (const id of ['claimPauseMessage','claimResumeMessage']) $(id).addEventListener('input',()=>{
+  if (!claimEditor) return;
+  claimEditor.dirty = true;
+  $('claimMessagesStatus').textContent = 'Unsaved changes · save before pausing or resuming.';
+});
+$('quickClaimMessages').onclick = () => {
+  document.querySelector('.tab[data-tab="overlay"]')?.click();
+  $('claimMessageEditor').scrollIntoView({block:'center',behavior:'smooth'});
+  $('claimPauseMessage').focus({preventScroll:true});
+};
+$('claimMessagesSave').onclick = async () => {
+  const editor = claimEditor, st = state.me?.streamer;
+  if (!editor || editor.saving || editor.id !== st?.id) return;
+  editor.saving = true;
+  renderClaimMessageSettings(st);
+  $('claimMessagesStatus').textContent = 'Saving…';
+  try {
+    const saved = await api('/api/streamer/claim-messages',{method:'POST',body:JSON.stringify({
+      streamerId:editor.id,messages:{pause:$('claimPauseMessage').value,resume:$('claimResumeMessage').value}
+    })});
+    if (claimEditor !== editor || state.me?.streamer?.id !== saved.id) return;
+    $('claimPauseMessage').value = saved.messages.pause;
+    $('claimResumeMessage').value = saved.messages.resume;
+    state.me.streamer.claim_messages = saved.messages;
+    editor.dirty = false;
+    $('claimMessagesStatus').textContent = 'Saved · no chat message sent.';
+  } catch (error) {
+    if (claimEditor === editor) $('claimMessagesStatus').textContent = error.message;
+  } finally {
+    editor.saving = false;
+    if (claimEditor === editor) renderClaimMessageSettings(state.me.streamer);
+  }
+};
+
 let claimReport = null, checkingClaims = false, claimReceipt = null;
 async function checkKickClaims() {
   if (checkingClaims || claimPending) return;
@@ -1856,8 +1904,8 @@ function renderClaimStatus(st) {
   $('chatReceipt').textContent = claimReceipt?.text || '';
   $('chatReceipt').classList.toggle('hidden', !claimReceipt);
   $('claimChatNote').textContent = permission && st.kick_connected
-    ? 'The bot announces pauses and resumes in your Kick chat.'
-    : 'Authorize the bot to announce pauses and resumes in Kick chat.';
+    ? 'The bot sends your saved custom messages in Kick chat.'
+    : 'Authorize the bot to send your custom announcements in Kick chat.';
   $('claimChatAuth').classList.toggle('hidden', !st.kick_user_id || (permission && st.kick_connected));
   $('claimChatAuth').disabled = working || state.kickBusy || !state.me.kickAppConfigured;
   $('claimNote').textContent = !st.kick_connected ? 'Connect Kick to manage claims.' :
@@ -1875,8 +1923,11 @@ async function updateClaims(paused) {
     if (result.id !== state.me.streamer.id) return;
     state.me.streamer.claim_status = result.status;
     state.me.streamer.legacy_pause = result.legacy_pause;
-    claimReceipt = {id:st.id, text:result.warning || 'Kick confirmed the bot message was sent.'};
-    showNotice(result.warning || (result.status === 'paused' ? 'Reward claiming paused. Bot announcement sent.' : 'Reward claiming resumed. Bot announcement sent.'), !!result.warning);
+    const action = result.status === 'paused' ? 'Reward claiming paused.' : 'Reward claiming resumed.';
+    const receipt = result.warning || (result.announcement === 'sent' ? 'Kick confirmed your custom message was sent.' :
+      result.announcement === 'skipped' ? 'No custom message configured. No chat message sent.' : 'No announcement sent.');
+    claimReceipt = {id:st.id, text:receipt};
+    showNotice(result.warning || (action+' '+receipt), !!result.warning);
   } catch (error) {
     showNotice(error.message, true);
     await loadBootstrap().catch(() => {});
