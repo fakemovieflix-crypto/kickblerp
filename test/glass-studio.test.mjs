@@ -7,7 +7,7 @@ test('glass theme stays in dashboard and keeps authoritative feature controls',(
  const page=read('index.html'),overlay=read('overlay.html'),css=read('glass-studio.css');
  for(const id of ['quickClaim','hijackToggle','cinematicToggle','channelSwitcher','btnUserSignOut','rewardSearch','btnNewReward','ctxShow','ctxOpacity','engagementSave','socialSave','saveRewardSizes','studioMobileMore'])assert.equal((page.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
- assert.match(page,/glass-studio\.css\?v=6/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
+ assert.match(page,/glass-studio\.css\?v=7/);assert.match(page,/glass-studio\.js\?v=1/);assert.doesNotMatch(overlay,/glass-studio/);
  assert.match(css,/@media\(max-width:1000px\)/);assert.match(css,/@media\(max-width:600px\)/);assert.match(css,/studio-drawer-open .dashboard-layout .sidebar\{display:flex/);
 });
 test('real reward cards display actual counts and retain all actions without exposing unsafe reward labels',()=>{

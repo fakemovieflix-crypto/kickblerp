@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=split-trim-1" />
 <link rel="stylesheet" href="/social.css?v=11">
-  <link rel="stylesheet" href="/glass-studio.css?v=6">
+  <link rel="stylesheet" href="/glass-studio.css?v=7">
 </head>
 <body>
   <div class="studio-horizon" aria-hidden="true"></div>
@@ -55,6 +55,7 @@
         <button class="tab" id="botNav" data-tab="bot" style="display:none"><span class="nav-ico" aria-hidden="true">▤</span><span>Bot</span></button>
         <button class="tab" id="funNav" data-tab="fun" style="display:none"><span class="nav-ico" aria-hidden="true">ϟ</span><span>Stream Fun</span></button>
         <button class="tab" id="engagementNav" data-tab="engagement" style="display:none"><span class="nav-ico" aria-hidden="true">♧</span><span>Kick alerts</span></button>
+        <button class="tab" id="markersNav" data-tab="markers" style="display:none"><span class="nav-ico" aria-hidden="true">◇</span><span>Stream markers</span></button>
         <button class="tab" id="contextNav" data-tab="context" style="display:none"><span class="nav-ico" aria-hidden="true">◎</span><span>Stream context</span></button>
         <button class="tab" id="socialNav" data-tab="social" style="display:none"><span class="nav-ico">✦</span><span>Social overlays</span></button>
         <button class="tab hidden" data-tab="guide">
@@ -276,6 +277,20 @@
               </section>
             </div>
           </div>
+        </div>
+      </section>
+      <section id="tab-markers" class="tab-panel">
+        <div class="panel-card marker-studio">
+          <div class="marker-head"><div><h3>Stream markers</h3><p class="muted">Bookmark moments for your VOD and edits. No recording required.</p></div><button class="btn btn-ghost" id="markerRefresh" type="button">Refresh status</button></div>
+          <div class="marker-clock"><span id="markerLive" role="status">Check stream status</span><strong id="markerClock">--:--:--</strong><small class="muted" id="markerStreamTitle"></small></div>
+          <label for="markerNote">Optional note</label><input id="markerNote" maxlength="250" placeholder="Funny moment, highlight, clip idea…">
+          <button class="btn btn-kick" id="markerAdd" type="button" disabled>+ Add stream marker</button>
+          <p id="markerStatus" class="muted" role="status">Open this tab to check Kick.</p>
+        </div>
+        <div class="panel-card marker-history">
+          <div class="marker-head"><h3>Saved markers <small id="markerCount" class="muted"></small></h3><button class="btn btn-ghost" id="markerExport" disabled type="button">Export TXT</button></div>
+          <div id="markerList"><p class="muted">No markers yet.</p></div>
+          <p class="muted">Up to 500 markers per channel. Export or delete old markers when needed.</p>
         </div>
       </section>
       <section id="tab-social" class="tab-panel">
@@ -917,7 +932,8 @@
     <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
   </nav>
   <script src="/social.js?v=context-motion-1"></script>
-  <script src="/app.js?v=context-palettes-1"></script>
+  <script src="/app.js?v=stream-markers-1"></script>
+  <script src="/stream-markers.js?v=1"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

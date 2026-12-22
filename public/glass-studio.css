@@ -225,3 +225,17 @@ dialog.modal::backdrop{backdrop-filter:none}
 [data-palette=neon] .ctx-palette-dot{background:#53fc18}
 [data-palette=gold] .ctx-palette-dot{background:#ffd700}
 [data-palette=crimson] .ctx-palette-dot{background:#ff4757}
+
+/* Stream marker dashboard. */
+.marker-studio,.marker-history{display:grid;gap:14px;margin-bottom:14px}
+.marker-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.marker-head h3,.marker-head p{margin:0}.marker-head h3 small{font-size:12px;font-weight:400}
+.marker-clock{display:grid;gap:4px;padding:16px;border-radius:10px;border:1px solid #59667f66;background:#0d1726}
+#markerLive{font-size:12px;font-weight:700;color:#b7c1ce}#markerLive[data-live=true]{color:#8cef9c}
+#markerClock{font-size:36px;font-variant-numeric:tabular-nums;letter-spacing:.04em;color:#eee5ff}
+.marker-studio>label{margin:0}.marker-studio #markerNote{margin:0}.marker-studio #markerAdd{justify-self:start}.marker-studio p{margin:0}
+.marker-group{margin-top:14px}.marker-group h4{font-size:13px;color:#c9b4ff;margin:12px 0 8px}
+.marker-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #59667f44;flex-wrap:wrap}
+.marker-row time{font:600 14px ui-monospace,monospace;color:#c9b4ff}
+.marker-row .marker-note{flex:1;min-width:120px;overflow-wrap:anywhere}
+.marker-row .btn-group{gap:5px;flex-wrap:wrap}

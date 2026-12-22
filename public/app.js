@@ -185,6 +185,7 @@ function previewReward(r){
 
 
 const TAB_META = {
+  markers:{title:'Stream markers',sub:'Save accurate Kick stream timestamps and notes for video editing.'},
   fun:{title:'Stream Fun',sub:'Control timed stream effects and cinematic moments.'},
   context:{title:"Stream context",sub:"Persistent animated custom messages on your existing OBS browser source."},
   engagement:{title:'Kick alerts',sub:'Custom animations for new follows and subscriptions.'},
@@ -370,6 +371,7 @@ async function loadBootstrap() {
   window.engagementChannel?.();
   window.hijackChannel?.();
   window.contextChannel?.();
+  window.markersChannel?.();
   const st = data.streamer;
 
   const isOwner = Boolean(data.isOwner);

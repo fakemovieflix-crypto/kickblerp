@@ -7,6 +7,7 @@ import {socialService} from './src/social.mjs';
 import {engagementService,engagementTypes} from './src/engagement.mjs';
 import {createHijack} from './src/hijack.mjs';
 import {createStreamContext} from './src/stream-context.mjs';
+import {createStreamMarkers,lookupKickLive} from './src/stream-markers.mjs';
 import {createStreamFun} from './src/stream-fun.mjs';
 import {createBotTimers} from './src/bot-timers.mjs';
 import {createBotChatGuard,timedChatText,prepareManualChat,chatPreference,viewerName} from './src/bot-chat.mjs';
@@ -294,6 +295,10 @@ export async function createApp({
   const engagement=engagementService(db,hub);
   const hijack=createHijack(db,hub),cinematic=createHijack(db,hub,'cinematic'),streamContext=createStreamContext(db,hub);
   const streamFun=createStreamFun(hub);
+  const streamMarkers=createStreamMarkers(db,async s=>{
+    const token=await getValidStreamerToken(db,s,await getKickConfig(null));
+    return lookupKickLive(s.kick_user_id,token);
+  });
   const botChatGuard=createBotChatGuard();
   const sendTrackedBot=async (s,message,reply,liveOnly=false)=>{
     const token=await getValidStreamerToken(db,s,await getKickConfig(null));
@@ -947,6 +952,7 @@ export async function createApp({
     try {
       const url = new URL(req.url, 'http://localhost');
       const pathname = url.pathname;
+      const markerReceipt=pathname==='/api/stream-markers'?Date.now():0;
       const method = req.method.toUpperCase();
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -1866,6 +1872,19 @@ export async function createApp({
         if(String(body?.streamerId)!==String(s.id))return sendError(res,400,'Channel changed. Reload the page.');
         if(body.action==='effect')return sendJson(res,200,{streamerId:s.id,...streamFun.activate(s.id,body.effect)});
         return sendError(res,400,'Choose a valid action.');
+      }
+      if(pathname==='/api/stream-markers'&&['GET','POST'].includes(method)){
+        if(!reqUser)return sendError(res,401,'Sign in first.');
+        const s=await getCurrentStreamer(req,reqUser);
+        if(!s||String(s.user_id)!==String(reqUser.id)||!s.kick_user_id||s.is_demo)return sendError(res,403,'Select your own connected Kick channel.');
+        res.setHeader('Cache-Control','no-store');
+        const limited=await accounts.rate(req,'stream-markers:'+s.id,30,60000);
+        if(limited)return accounts.tooMany(res,limited);
+        if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await streamMarkers.get(s)});
+        const body=await readJsonBody(req,4096);
+        if(String(body?.streamerId)!==String(s.id))return sendError(res,400,'Channel changed. Reload the dashboard.');
+        try{return sendJson(res,200,{streamerId:s.id,...await streamMarkers.change(s,body,markerReceipt)})}
+        catch(e){if([400,404,409,502].includes(e.status))return sendError(res,e.status,e.message);throw e}
       }
       if(pathname==='/api/stream-context'&&['GET','POST'].includes(method)){
         if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
