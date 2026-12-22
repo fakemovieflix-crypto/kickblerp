@@ -54,5 +54,41 @@ test('dashboard only loads markers on demand, server binds to authenticated owne
  assert.match(route,/String\(s.user_id\)!==String\(reqUser.id\)/);assert.match(route,/String\(body\?\.streamerId\)!==String\(s.id\)/);
  assert.match(route,/accounts.rate/);
  const js=fs.readFileSync(new URL('../public/stream-markers.js',import.meta.url),'utf8');
- assert.match(js,/setInterval\(tick,1000\)/);assert.doesNotMatch(js,/setInterval\(request/);assert.match(js,/note.textContent=m.note/);
+ assert.match(js,/setInterval\(tick,1000\)/);assert.doesNotMatch(js,/setInterval\(request/);assert.match(js,/title.textContent=m.note/);
+});
+test('Content Studio keeps existing markers and persists categorized highlights, stars and scene ranges',async()=>{
+ const db=store();let live=parseKickLive(payload,123,at);const svc=createStreamMarkers(db,async()=>live,()=>at+60000);
+ const old={id:'old',streamId:live.id,startedAt:started,streamTitle:'RP',markedAt:at-1000,seconds:5022,note:'Old note'};
+ db.map.set('stream-markers:v1:studio-a:123',JSON.stringify([old]));
+ const short=await svc.change(s,{action:'add',category:'Shorts',note:'Funny'},at);
+ assert.equal(short.marker.category,'Shorts');assert.equal(short.marker.star,true);
+ const scene=await svc.change(s,{action:'start',note:'Gang scene'},at+1000);
+ assert.equal(scene.marker.endSeconds,null);assert.equal(scene.marker.category,'Scene');
+ await assert.rejects(svc.change(s,{action:'start'},at+1500),/End the current scene/);
+ const end=await svc.change(s,{action:'end',id:scene.marker.id,expectedStreamId:live.id},at+61000);
+ assert.equal(end.marker.endSeconds-scene.marker.seconds,60);
+ assert.equal((await svc.change(s,{action:'star',id:short.marker.id,star:false})).markers.find(m=>m.id===short.marker.id).star,false);
+ assert.deepEqual((await svc.get(s)).markers.find(m=>m.id==='old'),old);
+ const open=await svc.change(s,{action:'start'},at+62000);
+ live={id:'new-stream',startedAt:at+63000,title:'New'};
+ await assert.rejects(svc.change(s,{action:'end',id:open.marker.id,expectedStreamId:'session-a'},at+64000),/stream changed/);
+ const next=await svc.change(s,{action:'start'},at+64000);assert.equal(next.marker.streamId,'new-stream');
+});
+test('automatic context history records verified stream only, never writes on offline or lookup failure',async()=>{
+ const db=store();let live=parseKickLive(payload,123,at);const svc=createStreamMarkers(db,async()=>live,()=>at);
+ assert.equal(await svc.recordContext(s,'Context: Gang war',at),true);
+ assert.equal((await svc.get(s)).markers[0].category,'Context');live=null;
+ assert.equal(await svc.recordContext(s,'Context: offline',at),false);assert.equal((await svc.get(s)).markers.length,1);
+});
+test('activity scan is read-only, scoped to owner and known stream range, and limited',async()=>{
+ const db=store();let live=parseKickLive(payload,123,at),query;
+ db.raw={execute:async q=>{query=q;return {rows:[{minute:5,total:7},{minute:1,total:5}]}}};
+ const svc=createStreamMarkers(db,async()=>live,()=>at);
+ const result=await svc.activity(s,live.id);
+ assert.deepEqual(result.activity,[{seconds:60,count:5},{seconds:300,count:7}]);
+ assert.deepEqual(query.args,[started,s.id,started,at]);assert.match(query.sql,/LIMIT 50/);
+ await svc.change(s,{action:'add',note:'last verified'},at);
+ live=null;
+ const past=await svc.activity(s,'session-a');assert.equal(past.partial,true);assert.equal(query.args[3],at);
+ await assert.rejects(svc.activity(other,'session-a'),/Stream not found/);
 });

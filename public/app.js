@@ -185,7 +185,7 @@ function previewReward(r){
 
 
 const TAB_META = {
-  markers:{title:'Stream markers',sub:'Save accurate Kick stream timestamps and notes for video editing.'},
+  markers:{title:'Content Studio',sub:'Capture GTA RP highlights, track scenes and prepare your next video.'},
   fun:{title:'Stream Fun',sub:'Control timed stream effects and cinematic moments.'},
   context:{title:"Stream context",sub:"Persistent animated custom messages on your existing OBS browser source."},
   engagement:{title:'Kick alerts',sub:'Custom animations for new follows and subscriptions.'},

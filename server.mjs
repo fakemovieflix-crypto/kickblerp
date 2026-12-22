@@ -1883,7 +1883,7 @@ export async function createApp({
         if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await streamMarkers.get(s)});
         const body=await readJsonBody(req,4096);
         if(String(body?.streamerId)!==String(s.id))return sendError(res,400,'Channel changed. Reload the dashboard.');
-        try{return sendJson(res,200,{streamerId:s.id,...await streamMarkers.change(s,body,markerReceipt)})}
+        try{return sendJson(res,200,{streamerId:s.id,...(body.action==='activity'?await streamMarkers.activity(s,String(body.streamId||'')):await streamMarkers.change(s,body,markerReceipt))})}
         catch(e){if([400,404,409,502].includes(e.status))return sendError(res,e.status,e.message);throw e}
       }
       if(pathname==='/api/stream-context'&&['GET','POST'].includes(method)){
@@ -1895,7 +1895,13 @@ export async function createApp({
         const body=await readJsonBody(req,410000);
         if(String(body?.streamerId)!==String(s.id))return sendError(res,400,'Channel changed. Reload the dashboard.');
         if(!['save','on','off','test'].includes(body.action))return sendError(res,409,'Refresh the dashboard and choose an explicit action.');
-        return sendJson(res,200,{streamerId:s.id,...await streamContext.set(s.id,body.action,body.config)});
+        const publishedAt=Date.now(),result=await streamContext.set(s.id,body.action,body.config);
+        // Apply live context first; timeline recording is bounded best-effort and never delays OBS.
+        if(body.action==='on'||body.action==='off'){
+          const profile=result.config.profiles[result.config.preset];
+          void streamMarkers.recordContext(s,body.action==='off'?'Stream context hidden':'Context: '+profile.title+(profile.sub?' · '+profile.sub:''),publishedAt);
+        }
+        return sendJson(res,200,{streamerId:s.id,...result});
       }
       if(['/api/stream-hijack','/api/stream-cinematic'].includes(pathname)&&['GET','POST'].includes(method)){
         if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="/styles.css?v=split-trim-1" />
 <link rel="stylesheet" href="/social.css?v=11">
-  <link rel="stylesheet" href="/glass-studio.css?v=7">
+  <link rel="stylesheet" href="/glass-studio.css?v=8">
 </head>
 <body>
   <div class="studio-horizon" aria-hidden="true"></div>
@@ -55,7 +55,7 @@
         <button class="tab" id="botNav" data-tab="bot" style="display:none"><span class="nav-ico" aria-hidden="true">▤</span><span>Bot</span></button>
         <button class="tab" id="funNav" data-tab="fun" style="display:none"><span class="nav-ico" aria-hidden="true">ϟ</span><span>Stream Fun</span></button>
         <button class="tab" id="engagementNav" data-tab="engagement" style="display:none"><span class="nav-ico" aria-hidden="true">♧</span><span>Kick alerts</span></button>
-        <button class="tab" id="markersNav" data-tab="markers" style="display:none"><span class="nav-ico" aria-hidden="true">◇</span><span>Stream markers</span></button>
+        <button class="tab" id="markersNav" data-tab="markers" style="display:none"><span class="nav-ico" aria-hidden="true">◇</span><span>Content Studio</span></button>
         <button class="tab" id="contextNav" data-tab="context" style="display:none"><span class="nav-ico" aria-hidden="true">◎</span><span>Stream context</span></button>
         <button class="tab" id="socialNav" data-tab="social" style="display:none"><span class="nav-ico">✦</span><span>Social overlays</span></button>
         <button class="tab hidden" data-tab="guide">
@@ -280,17 +280,33 @@
         </div>
       </section>
       <section id="tab-markers" class="tab-panel">
-        <div class="panel-card marker-studio">
-          <div class="marker-head"><div><h3>Stream markers</h3><p class="muted">Bookmark moments for your VOD and edits. No recording required.</p></div><button class="btn btn-ghost" id="markerRefresh" type="button">Refresh status</button></div>
-          <div class="marker-clock"><span id="markerLive" role="status">Check stream status</span><strong id="markerClock">--:--:--</strong><small class="muted" id="markerStreamTitle"></small></div>
-          <label for="markerNote">Optional note</label><input id="markerNote" maxlength="250" placeholder="Funny moment, highlight, clip idea…">
-          <button class="btn btn-kick" id="markerAdd" type="button" disabled>+ Add stream marker</button>
-          <p id="markerStatus" class="muted" role="status">Open this tab to check Kick.</p>
-        </div>
-        <div class="panel-card marker-history">
-          <div class="marker-head"><h3>Saved markers <small id="markerCount" class="muted"></small></h3><button class="btn btn-ghost" id="markerExport" disabled type="button">Export TXT</button></div>
-          <div id="markerList"><p class="muted">No markers yet.</p></div>
-          <p class="muted">Up to 500 markers per channel. Export or delete old markers when needed.</p>
+        <div class="content-studio-layout">
+          <div class="panel-card marker-studio">
+            <div class="marker-head"><div><h3>Capture highlights</h3><p class="muted">GTA V RP · one-click timestamps</p></div><button class="btn btn-ghost btn-sm" id="markerRefresh" type="button">Refresh status</button></div>
+            <div class="marker-clock"><span id="markerLive" role="status">Check stream status</span><strong id="markerClock">--:--:--</strong><small class="muted" id="markerStreamTitle"></small></div>
+            <div class="content-quick" id="markerQuick">
+              <button data-label="Funny moment" data-category="Shorts" type="button"><span>😂</span>Funny</button><button data-label="Shootout" data-category="Action" type="button"><span>🔫</span>Shootout</button><button data-label="Police chase" data-category="Action" type="button"><span>🚔</span>Police chase</button>
+              <button data-label="RP story" data-category="RP Story" type="button"><span>🎭</span>RP story</button><button data-label="Epic moment" data-category="Action" type="button"><span>🔥</span>Epic moment</button><button data-label="Shorts material" data-category="Shorts" type="button"><span>🎬</span>Shorts</button>
+            </div>
+            <details class="content-more"><summary>More RP markers</summary><div class="content-more-grid" id="markerMore">
+              <button data-label="Gang war" data-category="Action">Gang war</button><button data-label="Robbery" data-category="Action">Robbery</button><button data-label="Arrest" data-category="RP Story">Arrest</button><button data-label="Gang meeting" data-category="RP Story">Gang meeting</button><button data-label="Betrayal" data-category="RP Story">Betrayal</button><button data-label="Negotiation" data-category="RP Story">Negotiation</button><button data-label="Emotional RP" data-category="RP Story">Emotional RP</button><button data-label="Court RP" data-category="RP Story">Court RP</button><button data-label="Character entry" data-category="RP Story">Character entry</button><button data-label="Epic fail" data-category="Shorts">Epic fail</button>
+            </div></details>
+            <label for="markerNote">Custom note or scene name</label><input id="markerNote" maxlength="250" placeholder="e.g. BCB gang meeting">
+            <div class="btn-group"><button class="btn btn-kick" id="markerAdd" type="button" disabled>+ Add marker</button><button class="btn btn-ghost" id="markerScene" type="button" disabled>▶ Start scene</button></div>
+            <p id="markerStatus" class="muted" role="status">Open this tab to check Kick.</p>
+          </div>
+          <div class="panel-card marker-history">
+            <div class="marker-head"><h3>Stream timeline <small id="markerCount" class="muted"></small></h3></div>
+            <div class="content-metrics"><div><small>Moments</small><strong id="markerTotal">0</strong></div><div><small>Shortlisted</small><strong id="markerStarCount">0</strong></div><div><small>RP scenes</small><strong id="markerSceneCount">0</strong></div></div>
+            <label for="markerSession">Stream session</label><select id="markerSession"><option value="">All streams</option></select>
+            <div class="content-filters" id="markerFilters" role="group" aria-label="Timeline filters"><button data-filter="All" aria-pressed="true">All</button><button data-filter="Action" aria-pressed="false">Action</button><button data-filter="RP Story" aria-pressed="false">Story</button><button data-filter="Shortlist" aria-pressed="false">★ Shortlist</button><button data-filter="Scene" aria-pressed="false">Scenes</button><button data-filter="Context" aria-pressed="false">Context</button></div>
+            <input id="markerSearch" type="search" placeholder="Search notes…" aria-label="Search timeline">
+            <div class="btn-group content-exports"><button class="btn btn-ghost btn-sm" id="markerExport" disabled type="button">TXT</button><button class="btn btn-ghost btn-sm" id="markerCsv" disabled type="button">CSV</button><button class="btn btn-ghost btn-sm" id="markerChapters" disabled type="button">Chapters</button><button class="btn btn-ghost btn-sm" id="markerActivity" disabled type="button">Find busy moments</button></div>
+            <div id="markerSuggestions" hidden></div>
+            <div id="markerList"><p class="muted">No markers yet.</p></div>
+            <button class="btn btn-ghost btn-sm" id="markerMoreRows" type="button" hidden>Show more</button>
+            <p class="muted">500 saved moments per channel. Export or delete old entries when needed.</p>
+          </div>
         </div>
       </section>
       <section id="tab-social" class="tab-panel">
@@ -932,8 +948,8 @@
     <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
   </nav>
   <script src="/social.js?v=context-motion-1"></script>
-  <script src="/app.js?v=stream-markers-1"></script>
-  <script src="/stream-markers.js?v=1"></script>
+  <script src="/app.js?v=content-studio-1"></script>
+  <script src="/stream-markers.js?v=2"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>
