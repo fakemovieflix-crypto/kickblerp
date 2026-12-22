@@ -5,6 +5,18 @@ const fail=(status,message)=>Object.assign(new Error(message),{status});
 const noteText=note=>typeof note==='string'?note.trim().slice(0,250):'';
 const categories=new Set(['Action','RP Story','Shorts','Custom','Scene','Context']);
 const category=v=>categories.has(v)?v:'Custom';
+const VOD_UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export function parseVodLink(value,username){
+ if(typeof value!=='string'||value.length>1000)throw fail(400,'Paste the full Kick VOD link.');
+ if(!value.trim())return '';
+ let u;try{u=new URL(value.trim())}catch{throw fail(400,'Paste the full Kick VOD link.')}
+ const match=/^\/([a-z0-9_-]+)\/videos\/([0-9a-f-]{36})\/?$/i.exec(u.pathname);
+ if(!['https://kick.com','https://www.kick.com'].includes(u.origin)||u.username||u.password||!match||!VOD_UUID.test(match[2]))
+  throw fail(400,'Use a Kick VOD URL: https://kick.com/your-channel/videos/video-id.');
+ if(match[1].toLowerCase()!==String(username||'').toLowerCase())
+  throw fail(400,'Choose a VOD from this channel.');
+ return match[2].toLowerCase();
+}
 export function parseKickLive(payload,broadcasterId,now=Date.now()){
  if(!Array.isArray(payload?.data))throw fail(502,'Kick live status unavailable.');
  if(!payload.data.length)return null;
@@ -45,6 +57,14 @@ export function createStreamMarkers(db,lookup,clock=Date.now){
   pending.add(k);
   try{
    const markers=await read(s);
+   if(body.action==='vod'){
+    if(typeof body.streamId!=='string'||!markers.some(m=>m.streamId===body.streamId))throw fail(404,'Stream session not found.');
+    const vodId=parseVodLink(body.url,s.username);
+    // A bounded field on the existing session markers; no extra database reads or polling.
+    for(const m of markers)if(m.streamId===body.streamId){if(vodId)m.vodId=vodId;else delete m.vodId}
+    await save(s,markers);
+    return {markers};
+   }
    if(['add','start','end'].includes(body.action)){
     if(body.action!=='end'&&markers.length>=MAX_MARKERS)throw fail(409,'Marker limit reached. Export or delete old markers first.');
     if(typeof body.note!=='string'&&body.note!==undefined)throw fail(400,'Invalid note.');
@@ -63,6 +83,8 @@ export function createStreamMarkers(db,lookup,clock=Date.now){
      if(body.action==='start'&&open)throw fail(409,'End the current scene first.');
      const cat=body.action==='start'?'Scene':body.category==='Scene'?'Custom':category(body.category);
      marker={id:randomUUID(),streamId:live.id,startedAt:live.startedAt,streamTitle:live.title,markedAt,seconds,note:noteText(body.note)||(cat==='Scene'?'RP Scene':''),category:cat,star:cat==='Shorts'||body.star===true,...(cat==='Scene'?{endSeconds:null}:{})};
+     const linked=markers.find(m=>m.streamId===live.id&&VOD_UUID.test(m.vodId||''));
+     if(linked)marker.vodId=linked.vodId;
      markers.unshift(marker);
     }
     await save(s,markers);return {markers,live,serverNow:clock(),liveStatus:'live',marker};

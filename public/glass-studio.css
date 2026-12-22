@@ -260,3 +260,11 @@ dialog.modal::backdrop{backdrop-filter:none}
 #teamForm{display:grid;gap:12px}
 #teamDialog #teamList{display:grid;gap:6px}
 #teamDialog #teamCodeBox{display:grid;gap:8px}
+
+/* Open the original Kick replay at a saved timestamp. */
+.marker-session-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:12px 0 8px}
+.marker-session-header h4{margin:0;flex:1;min-width:150px}
+.marker-row .marker-vod-link{color:#c9b4ff;text-decoration:underline;text-underline-offset:3px;font:inherit;white-space:nowrap}
+.marker-row .marker-vod-link:hover{color:#f1e7ff}
+.marker-row .marker-vod-link:focus-visible{outline:2px solid #a78bfa;outline-offset:4px;border-radius:2px}
+.marker-row .marker-vod-unlinked{background:none;border:0;padding:0}

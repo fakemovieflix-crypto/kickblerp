@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createStreamMarkers,parseKickLive,lookupKickLive,MAX_MARKERS} from '../src/stream-markers.mjs';
+import {createStreamMarkers,parseKickLive,lookupKickLive,parseVodLink,MAX_MARKERS} from '../src/stream-markers.mjs';
 import fs from 'node:fs';
+import vm from 'node:vm';
 const started=Date.parse('2026-12-22T10:00:00Z'),at=started+5023999;
 const payload={data:[{id:'session-a',broadcaster_user:{id:123},started_at:new Date(started).toISOString(),title:'RP'}]};
 const s={id:'studio-a',kick_user_id:'123'},other={id:'studio-b',kick_user_id:'456'};
@@ -91,4 +92,48 @@ test('activity scan is read-only, scoped to owner and known stream range, and li
  live=null;
  const past=await svc.activity(s,'session-a');assert.equal(past.partial,true);assert.equal(query.args[3],at);
  await assert.rejects(svc.activity(other,'session-a'),/Stream not found/);
+});
+
+test('manual VOD attachment validates Kick origin, video UUID and channel; discards supplied offset',()=>{
+ const vod='01a0251f-ef48-702d-9289-d66922da0e84';
+ assert.equal(parseVodLink('https://kick.com/DemoStreamerTwo/videos/'+vod+'?t=42#fragment','demostreamertwo'),vod);
+ assert.equal(parseVodLink('https://www.kick.com/demostreamertwo/videos/'+vod,'DemoStreamerTwo'),vod);
+ assert.equal(parseVodLink('','DemoStreamerTwo'),'');
+ for(const url of ['https://kick.com.evil.test/demostreamertwo/videos/'+vod,'https://evil.test/?q=kick.com','javascript:alert(1)','http://kick.com/demostreamertwo/videos/'+vod,'https://user@kick.com/demostreamertwo/videos/'+vod,'https://kick.com/demostreamertwo/videos/not-a-uuid','https://kick.com/other/videos/'+vod]){
+  assert.throws(()=>parseVodLink(url,'DemoStreamerTwo'),/Kick VOD|this channel/);
+ }
+});
+test('one VOD attachment covers all saved markers and new markers in that stream, without a Kick request',async()=>{
+ const db=store();const channel={...s,username:'DemoStreamerTwo'};let live=parseKickLive(payload,123,at),lookups=0;
+ const svc=createStreamMarkers(db,async()=>{lookups++;return live},()=>at);
+ const a=await svc.change(channel,{action:'add'},at);
+ const b=await svc.change(channel,{action:'start'},at);
+ const vod='01a0251f-ef48-702d-9289-d66922da0e84';
+ const link='https://kick.com/demostreamertwo/videos/'+vod;
+ const attached=await svc.change(channel,{action:'vod',streamId:live.id,url:link});
+ assert.equal(lookups,2);assert.equal(attached.markers.length,2);assert.ok(attached.markers.every(m=>m.vodId===vod));
+ assert.equal(attached.markers.find(m=>m.id===a.marker.id).seconds,5023);
+ const c=await svc.change(channel,{action:'add'},at+1000);assert.equal(c.marker.vodId,vod);
+ await svc.change(channel,{action:'end',id:b.marker.id},at+2000);
+ const remaining=await svc.change(channel,{action:'delete',id:a.marker.id});assert.ok(remaining.markers.every(m=>m.vodId===vod));
+ const otherChannel={...other,username:'Other'};
+ await assert.rejects(svc.change(otherChannel,{action:'vod',streamId:live.id,url:link}),/Stream session not found/);
+ live={...live,id:'other-stream'};
+ const next=await svc.change(channel,{action:'add'},at+10000);assert.equal(next.marker.vodId,undefined);
+ const removed=await svc.change(channel,{action:'vod',streamId:'session-a',url:''});
+ assert.ok(removed.markers.every(m=>m.vodId===undefined));
+});
+test('timestamp anchors use the exact saved seconds, new tab and safe Kick origin, preferring manually attached VOD',()=>{
+ const js=fs.readFileSync(new URL('../public/stream-markers.js',import.meta.url),'utf8');
+ const snippet=js.slice(js.indexOf(' const uuid='),js.indexOf(' function render(){'));
+ const auto='01a0251f-ef48-702d-9289-d66922da0e84',manual='01a02882-5428-7ea1-9237-97f070aab4cc';
+ const markers=[],ctx={markers,state:{me:{streamer:{username:'DemoStreamerTwo'}}},format:n=>String(n),document:{createElement:tag=>({tag,setAttribute(){}})},button:label=>({tag:'button',textContent:label})};
+ const run=expr=>vm.runInNewContext(snippet+'\n'+expr,{...ctx});
+ let link=run('timestamp("'+auto+'",6606)');
+ assert.equal(link.href,'https://kick.com/demostreamertwo/videos/'+auto+'?t=6606');assert.equal(link.target,'_blank');assert.equal(link.rel,'noopener noreferrer');
+ markers.push({streamId:auto,vodId:manual});
+ link=run('timestamp("'+auto+'",4125)');assert.equal(link.href,'https://kick.com/demostreamertwo/videos/'+manual+'?t=4125');
+ assert.equal(run('timestamp("not-a-uuid",2)').tag,'button');
+ assert.equal(run('timestamp("'+auto+'",-1)').tag,'button');
+ assert.match(js,/timestamp\(m.streamId,m.endSeconds\)/);
 });

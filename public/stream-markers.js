@@ -29,6 +29,29 @@
  function groupTitle(m){return new Date(m.startedAt).toLocaleString()+(m.streamTitle?' · '+m.streamTitle:'')}
  function button(label,fn){const b=document.createElement('button');b.type='button';b.className='btn btn-ghost btn-sm';b.textContent=label;b.onclick=fn;return b}
  async function copy(text){try{await navigator.clipboard.writeText(text);status('Copied.')}catch{status('Clipboard unavailable.')}}
+ // Only construct links to Kick's own VOD route; no external URLs from notes.
+ const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+ const channelSlug=()=>{const name=String(state.me?.streamer?.username||'').toLowerCase();return /^[a-z0-9_-]+$/.test(name)?name:''};
+ function vodFor(streamId){
+  const linked=markers.find(m=>m.streamId===streamId&&uuid.test(m.vodId||''));
+  const id=linked?.vodId||(uuid.test(streamId)?streamId:'');
+  return {id,manual:!!linked,base:id&&channelSlug()?'https://kick.com/'+channelSlug()+'/videos/'+id:''};
+ }
+ function attachVod(streamId){
+  const vod=vodFor(streamId);
+  const url=prompt('Paste the matching Kick VOD link for this stream. Leave blank to remove the attached link (automatic link will be used if available).',vod.base);
+  if(url!==null)request('vod',{streamId,url});
+ }
+ function timestamp(streamId,seconds){
+  const vod=vodFor(streamId),label=format(seconds);
+  if(vod.base&&Number.isSafeInteger(seconds)&&seconds>=0){
+   const a=document.createElement('a');a.className='marker-vod-link';a.textContent=label;
+   a.href=vod.base+'?t='+seconds;a.target='_blank';a.rel='noopener noreferrer';
+   a.title='Open Kick VOD at '+label+(vod.manual?'':' (automatic link; attach matching VOD if unavailable)');
+   a.setAttribute('aria-label','Open Kick VOD at '+label+' in a new tab');return a;
+  }
+  const b=button(label,()=>attachVod(streamId));b.className='marker-vod-link marker-vod-unlinked';b.title='Attach Kick VOD to open this timestamp';return b;
+ }
  function render(){
   const list=$('markerList');list.replaceChildren();$('markerCount').textContent=String(markers.length)+' / 500';
   const sessions=[...groups().entries()];const picker=$('markerSession');
@@ -38,10 +61,15 @@
   const scope=selected(),matches=visible();$('markerTotal').textContent=scope.length;$('markerStarCount').textContent=scope.filter(m=>m.star).length;$('markerSceneCount').textContent=scope.filter(m=>category(m)==='Scene').length;
   if(!matches.length){const p=document.createElement('p');p.className='muted';p.textContent='No matching moments yet.';list.append(p)}
   for(const group of groups(matches.slice(0,limit)).values()){
-   const section=document.createElement('section');section.className='marker-group';const heading=document.createElement('h4');heading.textContent=groupTitle(group[0]);section.append(heading);
+   const section=document.createElement('section');section.className='marker-group';const header=document.createElement('div');header.className='marker-session-header';
+   const heading=document.createElement('h4');heading.textContent=groupTitle(group[0]);
+   const vod=vodFor(group[0].streamId);const attach=button(vod.manual?'Change VOD':vod.base?'Attach/correct VOD':'Attach VOD',()=>attachVod(group[0].streamId));
+   attach.title=vod.manual?'A VOD is attached to this session':vod.base?'Automatic link is best effort; attach the matching VOD if it fails':'Paste the matching stream replay URL once';
+   header.append(heading,attach);section.append(header);
    for(const m of group){
     const row=document.createElement('div');row.className='marker-row';
-    const time=document.createElement('time');time.textContent=format(m.seconds)+(m.endSeconds!=null?' – '+format(m.endSeconds):'');
+    const time=document.createElement('time');time.append(timestamp(m.streamId,m.seconds));
+    if(m.endSeconds!=null)time.append(document.createTextNode(' – '),timestamp(m.streamId,m.endSeconds));
     const note=document.createElement('span');note.className='marker-note';const title=document.createElement('strong');title.textContent=m.note||'Stream highlight';
     const meta=document.createElement('small');meta.textContent=category(m)+(category(m)==='Scene'&&m.endSeconds==null?' · Not ended':'')+(m.star?' · Shortlisted':'');note.append(title,meta);
     const actions=document.createElement('div');actions.className='btn-group';
@@ -61,7 +89,7 @@
    if(action==='activity'){const box=$('markerSuggestions');box.replaceChildren();box.hidden=false;const h=document.createElement('strong');h.textContent='Potential highlights · reward spikes';box.append(h);const p=document.createElement('p');p.className='muted';p.textContent=(data.partial?'Past session: activity checked only until last saved moment. ':'')+(data.limited?'First 24 hours only. ':'')+'Activity signals, not video analysis.';box.append(p);for(const m of data.activity||[]){const row=document.createElement('p');row.textContent=format(m.seconds)+' · '+m.count+' reward alerts in this minute';row.append(' ',button('Copy range',()=>copy(format(Math.max(0,m.seconds-30))+' – '+format(m.seconds+90))));box.append(row)}if(!data.activity?.length)box.append(document.createTextNode(' No minutes with 5+ accepted redemptions.'));status('Activity scan complete.');return}
    markers=data.markers||[];if(data.liveStatus)setLive(data);render();
    if(['add','start','end'].includes(action)){$('markerNote').value='';status(action==='start'?'Scene started · '+format(data.marker.seconds):action==='end'?'Scene ended · '+format(data.marker.endSeconds):'Saved · '+format(data.marker.seconds))}
-   else status(action==='star'?'Shortlist updated.':action==='edit'?'Note updated.':action==='delete'?'Marker deleted.':data.liveStatus==='live'?'Kick verified. Ready to capture.':data.liveStatus==='offline'?'Channel offline. History is available.':'Could not verify Kick. Refresh to try again.');
+   else status(action==='vod'?'VOD link updated for this stream.':action==='star'?'Shortlist updated.':action==='edit'?'Note updated.':action==='delete'?'Marker deleted.':data.liveStatus==='live'?'Kick verified. Ready to capture.':data.liveStatus==='offline'?'Channel offline. History is available.':'Could not verify Kick. Refresh to try again.');
   }catch(e){if(token===generation){status(e.message);if(['add','start','end'].includes(action))setLive({liveStatus:'unknown'})}}
   finally{if(token===generation){busy=false;controls()}}
  }
