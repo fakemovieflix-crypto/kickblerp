@@ -137,3 +137,31 @@ test('timestamp anchors use the exact saved seconds, new tab and safe Kick origi
  assert.equal(run('timestamp("'+auto+'",-1)').tag,'button');
  assert.match(js,/timestamp\(m.streamId,m.endSeconds\)/);
 });
+
+test('manual playback compensation corrects marker and scene timestamps, clamps at zero, and preserves existing data',async()=>{
+ const db=store(),live=parseKickLive(payload,123,at),svc=createStreamMarkers(db,async()=>live,()=>at);
+ const raw=await svc.change(s,{action:'add'},at);
+ const adjusted=await svc.change(s,{action:'add',delaySeconds:23},at);
+ assert.equal(raw.marker.seconds,5023);assert.equal(adjusted.marker.seconds,5000);assert.equal(adjusted.marker.markedAt,at);
+ const scene=await svc.change(s,{action:'start',delaySeconds:23},at+1000);
+ assert.equal(scene.marker.seconds,5001);
+ const end=await svc.change(s,{action:'end',id:scene.marker.id,delaySeconds:25},at+61000);
+ assert.equal(end.marker.endSeconds,5059);
+ assert.equal((await svc.change(s,{action:'add',delaySeconds:120},started+1000)).marker.seconds,0);
+ assert.equal((await svc.get(s)).markers.find(m=>m.id===raw.marker.id).seconds,5023);
+ assert.equal(await svc.recordContext(s,'Automatic context',at),true);
+ assert.equal((await svc.get(s)).markers[0].seconds,5023);
+});
+test('invalid playback compensation is rejected before a Kick request or write',async()=>{
+ const db=store();let calls=0;const svc=createStreamMarkers(db,async()=>{calls++;return parseKickLive(payload,123,at)},()=>at);
+ for(const value of [-1,121,1.5,'23',null,{},true])await assert.rejects(svc.change(s,{action:'add',delaySeconds:value},at),/Playback delay/);
+ assert.equal(calls,0);assert.equal(db.map.size,0);
+});
+test('dashboard compensation is local, scoped to account/channel and passed for both markers and scene end',()=>{
+ const js=fs.readFileSync(new URL('../public/stream-markers.js',import.meta.url),'utf8');
+ assert.match(js,/Math\.max\(0,elapsed-delaySeconds\)/);
+ assert.match(js,/localStorage\.setItem\(delayKey,String\(delaySeconds\)\)/);
+ assert.match(js,/JSON\.stringify\(\[viewer,next\]\)/);assert.match(js,/state\.me\?\.delegated\?'mod:'\+String\(state\.me\.user\.displayName\)/);
+ assert.match(js,/expectedStreamId:live\?\.id\|\|'',delaySeconds/);
+ assert.match(js,/expectedStreamId:s\.streamId,delaySeconds/);
+});

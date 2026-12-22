@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 
 export const MAX_MARKERS=500;
+export const MAX_PLAYBACK_DELAY=120;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const noteText=note=>typeof note==='string'?note.trim().slice(0,250):'';
 const categories=new Set(['Action','RP Story','Shorts','Custom','Scene','Context']);
@@ -68,11 +69,13 @@ export function createStreamMarkers(db,lookup,clock=Date.now){
    if(['add','start','end'].includes(body.action)){
     if(body.action!=='end'&&markers.length>=MAX_MARKERS)throw fail(409,'Marker limit reached. Export or delete old markers first.');
     if(typeof body.note!=='string'&&body.note!==undefined)throw fail(400,'Invalid note.');
+    const delay=body.delaySeconds===undefined?0:body.delaySeconds;
+    if(!Number.isSafeInteger(delay)||delay<0||delay>MAX_PLAYBACK_DELAY)throw fail(400,'Playback delay must be a whole number from 0 to 120 seconds.');
     let live;try{live=await lookup(s)}catch{throw fail(502,'Could not verify the live stream with Kick. No marker was saved.')}
     if(!live)throw fail(409,'Your channel is offline. No marker was saved.');
     if(live.startedAt>markedAt)throw fail(409,'A new stream just started. Please add the marker again.');
     if(body.expectedStreamId&&body.expectedStreamId!==live.id)throw fail(409,'The stream changed. Refresh status and add the marker again.');
-    const seconds=Math.floor((markedAt-live.startedAt)/1000);
+    const seconds=Math.max(0,Math.floor((markedAt-live.startedAt)/1000)-delay);
     const open=markers.find(m=>m.streamId===live.id&&m.category==='Scene'&&m.endSeconds==null);
     let marker;
     if(body.action==='end'){

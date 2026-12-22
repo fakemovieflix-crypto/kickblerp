@@ -289,7 +289,8 @@
         <div class="content-studio-layout">
           <div class="panel-card marker-studio">
             <div class="marker-head"><div><h3>Capture highlights</h3><p class="muted">GTA V RP · one-click timestamps</p></div><button class="btn btn-ghost btn-sm" id="markerRefresh" type="button">Refresh status</button></div>
-            <div class="marker-clock"><span id="markerLive" role="status">Check stream status</span><strong id="markerClock">--:--:--</strong><small class="muted" id="markerStreamTitle"></small></div>
+            <div class="marker-clock"><span id="markerLive" role="status">Check stream status</span><strong id="markerClock">--:--:--</strong><small class="muted" id="markerStreamTitle"></small><small class="muted" id="markerRawTime" hidden></small></div>
+            <div class="marker-clock"><label for="markerDelay">Playback delay compensation (seconds)</label><input id="markerDelay" type="number" min="0" max="120" step="1" value="0" inputmode="numeric"><small class="muted">Set to 0 for live gameplay, or enter the delay of your Kick player (e.g. 23). Saved on this browser for this account and channel. Applies only to new manual markers and scene endpoints.</small></div>
             <div class="content-quick" id="markerQuick">
               <button data-label="Funny moment" data-category="Shorts" type="button"><span>😂</span>Funny</button><button data-label="Shootout" data-category="Action" type="button"><span>🔫</span>Shootout</button><button data-label="Police chase" data-category="Action" type="button"><span>🚔</span>Police chase</button>
               <button data-label="RP story" data-category="RP Story" type="button"><span>🎭</span>RP story</button><button data-label="Epic moment" data-category="Action" type="button"><span>🔥</span>Epic moment</button><button data-label="Shorts material" data-category="Shorts" type="button"><span>🎬</span>Shorts</button>
@@ -965,7 +966,7 @@
   </nav>
   <script src="/social.js?v=context-motion-1"></script>
   <script src="/app.js?v=moderator-1"></script>
-  <script src="/stream-markers.js?v=3"></script>
+  <script src="/stream-markers.js?v=4"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
   <script src="/fun-dashboard.js?v=2"></script>

@@ -1,5 +1,5 @@
 (()=>{
- let channel='',generation=0,busy=false,markers=[],live=null,clockAt=0,clockMono=0,timer=null,filter='All',session='',limit=30;
+ let channel='',generation=0,busy=false,markers=[],live=null,clockAt=0,clockMono=0,timer=null,filter='All',session='',limit=30,delaySeconds=0,delayKey='';
  const active=()=>$('tab-markers').classList.contains('active');
  const format=seconds=>[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
  const status=message=>{$('markerStatus').textContent=message};
@@ -9,6 +9,7 @@
  const visible=()=>selected().filter(m=>(filter==='All'||(filter==='Shortlist'?m.star:category(m)===filter))&&(m.note||'').toLowerCase().includes($('markerSearch').value.trim().toLowerCase()));
  const quickButtons=()=>[...$('markerQuick').querySelectorAll('button'),...$('markerMore').querySelectorAll('button')];
  function controls(){
+  $('markerDelay').disabled=busy||!channel;
   $('markerAdd').disabled=busy||!channel;$('markerRefresh').disabled=busy||!channel;
   for(const b of quickButtons())b.disabled=busy||!channel;
   $('markerScene').disabled=busy||!channel;$('markerScene').textContent=openScene()?'■ End scene · '+format(openScene().seconds):'▶ Start scene';
@@ -18,12 +19,32 @@
   for(const b of $('markerList').querySelectorAll('button'))b.disabled=busy;
  }
  function stopClock(){clearInterval(timer);timer=null}
- function tick(){if(live)$('markerClock').textContent=format(Math.max(0,Math.floor((clockAt+performance.now()-clockMono-live.startedAt)/1000)))}
+ const normalizeDelay=value=>{const n=Number(value);return Number.isFinite(n)?Math.min(120,Math.max(0,Math.trunc(n))):0};
+ function tick(){
+  const raw=$('markerRawTime');raw.hidden=!live||!delaySeconds;
+  if(!live)return;
+  const elapsed=Math.max(0,Math.floor((clockAt+performance.now()-clockMono-live.startedAt)/1000));
+  $('markerClock').textContent=format(Math.max(0,elapsed-delaySeconds));
+  raw.textContent='Raw stream time '+format(elapsed)+' · −'+delaySeconds+'s compensation';
+ }
+ function loadDelay(nextKey){
+  if(nextKey===delayKey)return;
+  delayKey=nextKey;delaySeconds=0;
+  try{if(delayKey)delaySeconds=normalizeDelay(localStorage.getItem(delayKey))}catch{}
+  $('markerDelay').value=String(delaySeconds);tick();
+ }
+ function updateDelay(){
+  delaySeconds=normalizeDelay($('markerDelay').value);
+  try{if(delayKey)localStorage.setItem(delayKey,String(delaySeconds))}catch{}
+  tick();
+ }
+ $('markerDelay').oninput=updateDelay;
+ $('markerDelay').onchange=()=>{updateDelay();$('markerDelay').value=String(delaySeconds)};
  function setLive(data){
   stopClock();live=data.live||null;clockAt=data.serverNow||0;clockMono=performance.now();
   $('markerLive').textContent=live?'● LIVE · last verified by Kick':data.liveStatus==='offline'?'OFFLINE':'Live status unavailable';
   $('markerLive').dataset.live=String(!!live);$('markerStreamTitle').textContent=live?.title||'';
-  $('markerClock').textContent='--:--:--';if(live&&active()){tick();timer=setInterval(tick,1000)}
+  $('markerClock').textContent='--:--:--';tick();if(live&&active())timer=setInterval(tick,1000)
  }
  function groups(list=markers){const result=new Map();for(const m of list){if(!result.has(m.streamId))result.set(m.streamId,[]);result.get(m.streamId).push(m)}return result}
  function groupTitle(m){return new Date(m.startedAt).toLocaleString()+(m.streamTitle?' · '+m.streamTitle:'')}
@@ -96,17 +117,19 @@
  window.markersChannel=()=>{
   const s=state.me?.streamer,permitted=!!state.me?.user&&!!s?.kick_user_id&&!s?.is_demo;
   $('markersNav').style.display=permitted?'':'none';
-  const next=permitted?String(s.id):'';if(next===channel)return;
+  const next=permitted?String(s.id):'';
+  const viewer=state.me?.delegated?'mod:'+String(state.me.user.displayName):'owner:'+String(state.me?.user?.id);
+  loadDelay(next?'kb.markerDelay:'+JSON.stringify([viewer,next]):'');if(next===channel)return;
   generation++;channel=next;busy=false;markers=[];session='';filter='All';limit=30;$('markerNote').value='';$('markerSearch').value='';$('markerSuggestions').hidden=true;
   for(const b of $('markerFilters').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.filter==='All'));
   setLive({liveStatus:'unknown'});render();
   if(active()){if(channel)request();else document.querySelector('.tab[data-tab="rewards"]').click()}
  };
- const stamp=(action,note,cat)=>request(action,{note,category:cat,expectedStreamId:live?.id||''});
+ const stamp=(action,note,cat)=>request(action,{note,category:cat,expectedStreamId:live?.id||'',delaySeconds});
  $('markerRefresh').onclick=()=>request();
  $('markerAdd').onclick=()=>stamp('add',$('markerNote').value,'Custom');
  for(const b of quickButtons())b.onclick=()=>stamp('add',b.dataset.label,b.dataset.category);
- $('markerScene').onclick=()=>{const s=openScene();if(s)request('end',{id:s.id,expectedStreamId:s.streamId});else stamp('start',$('markerNote').value,'Scene')};
+ $('markerScene').onclick=()=>{const s=openScene();if(s)request('end',{id:s.id,expectedStreamId:s.streamId,delaySeconds});else stamp('start',$('markerNote').value,'Scene')};
  $('markerSession').onchange=()=>{session=$('markerSession').value;limit=30;$('markerSuggestions').hidden=true;render()};
  $('markerSearch').oninput=()=>{limit=30;render()};$('markerMoreRows').onclick=()=>{limit+=30;render()};
  for(const b of $('markerFilters').querySelectorAll('button'))b.onclick=()=>{filter=b.dataset.filter;limit=30;for(const x of $('markerFilters').querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));render()};
