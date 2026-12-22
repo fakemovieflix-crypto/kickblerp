@@ -1,0 +1,23 @@
+.delegated-studio .sidebar-nav .tab:not([data-tab="rewards"]):not([data-tab="markers"]):not([data-tab="context"]),
+.delegated-studio .nav-link-showcase,
+.delegated-studio .tab-panel:not(#tab-rewards):not(#tab-markers):not(#tab-context),
+.delegated-studio #quickClaimMessages,.delegated-studio #quickBotConnect,
+.delegated-studio #chatPermission,.delegated-studio #hijackControl,.delegated-studio #cinematicControl,
+.delegated-studio .sidebar-bottom > :not(#delegateIdentity),
+.delegated-studio .topbar-actions,.delegated-studio #kickIntegration,
+.delegated-studio #rwGifSetupRow,.delegated-studio #btnRwGifChangeKey,.delegated-studio #btnRwDeleteSound,
+.delegated-studio label:has(#rwSoundPublic),
+.delegated-studio #studioMobileNav [data-mobile-tab]:not([data-mobile-tab="rewards"]):not([data-mobile-tab="context"]):not([data-mobile-tab="markers"]),
+.delegated-studio #studioNavSearch,.delegated-studio .studio-nav-search,
+.delegated-studio #teamDialog {display:none!important}
+.delegated-studio #delegateIdentity {display:flex!important;flex-direction:column;gap:8px;}
+.delegated-studio .studio-brand-sub {font-size:0;}
+.delegated-studio .studio-brand-sub::after {content:"Moderator Studio";font-size:11px}
+.delegate-login {min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 20% 10%,#30204d,#101320 60%);color:#f4f4ff;font-family:system-ui,sans-serif}
+.delegate-login main {width:min(100%,420px);padding:32px;background:#171c2c;border:1px solid #66528e;border-radius:18px;box-shadow:0 20px 70px #0006}
+.delegate-login img {width:40px;vertical-align:middle;margin-right:12px}
+.delegate-login h1 {font-size:25px;margin:20px 0 8px}
+.delegate-login label,.delegate-login input,.delegate-login button {display:block;width:100%;box-sizing:border-box;margin-top:12px}
+.delegate-login input {background:#0c1020;color:#fff;padding:12px;border:1px solid #6e6883;border-radius:8px}
+.delegate-login button {padding:12px;background:#a78bfa;color:#151024;border:0;border-radius:8px;font-weight:700;cursor:pointer}
+.delegate-login a {color:#c4b5fd}

@@ -10,15 +10,18 @@ const state = {
 };
 
 const $ = (id) => document.getElementById(id);
+const delegatedStudio = !!document.body?.classList?.contains('delegated-studio');
+const delegateTabs = new Set(['rewards','markers','context']);
+const studioApiUrl = url => delegatedStudio && url.startsWith('/api/') && !url.startsWith('/api/delegate/') ? '/api/delegate'+url.slice(4) : url;
 
 async function api(url, options = {}) {
-  const res = await fetch(url, {
+  const res = await fetch(studioApiUrl(url), {
     headers: options.body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
     ...options,
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && data.authRequired) {
-    window.location.href = '/login';
+    window.location.href = delegatedStudio ? '/mod' : '/login';
     throw new Error(data.error || 'Login required');
   }
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
@@ -159,7 +162,7 @@ function confirmSavedEffects(saved,expected){
   if(index===-1) state.rewards.push(saved);
   else state.rewards[index]=saved;
   renderRewards();
-  renderCommunity();
+  if(!delegatedStudio)renderCommunity();
 }
 async function saveOnlyEffects(){
   const id=$('rwId').value;
@@ -260,6 +263,7 @@ window.addEventListener('blur', hideStudioUrls);
 // Tabs
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
+    if(delegatedStudio&&!delegateTabs.has(btn.dataset.tab))return;
     hideStudioUrls();
     document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
     document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
@@ -355,6 +359,18 @@ async function loadBootstrap() {
     updateConnectionLogo(false);
     throw err;
   }
+  if(delegatedStudio){
+    if(!data.delegated)throw Error('Moderator login required.');
+    state.me=data;
+    const st=data.streamer;
+    $('delegateIdentity').hidden=false;
+    $('delegateChannelName').textContent=st.username;
+    $('delegateDisplayName').textContent=data.user.displayName;
+    renderClaimStatus(st);
+    window.contextChannel?.();
+    window.markersChannel?.();
+    return;
+  }
   if (state.me?.user?.id !== data.user?.id || state.me?.streamer?.id !== data.streamer?.id) $('clipResult').textContent='';
   const slot = data.clipSlot;
   $('clipPanel').style.display = slot ? '' : 'none';
@@ -365,6 +381,7 @@ async function loadBootstrap() {
     $('clipPair').textContent = 'Pair PC '+slot;
   }
   state.me = data;
+  window.teamChannel?.();
   window.socialChannel?.();
   window.botChannel?.();
   window.funChannel?.();
@@ -480,7 +497,7 @@ async function loadBootstrap() {
 }
 
 function isOwnedCustomSound(sound) {
-  if (!sound || sound.is_builtin) return false;
+  if (delegatedStudio || !sound || sound.is_builtin) return false;
   const myId = state.me?.streamer?.id;
   const myChannelIds = new Set((state.me?.channels || []).map((c) => c.id));
   return sound.streamer_id === myId || myChannelIds.has(sound.streamer_id) || !state.me?.user;
@@ -511,7 +528,7 @@ async function loadSounds() {
   pending.hidden=!data.pendingCleanup;
   pending.textContent=data.pendingCleanup+' cloud file(s) awaiting deletion verification. KickBlerp retries automatically. Reopen this tab to refresh.';
   populateSoundSelect();
-  renderCommunity();
+  if(!delegatedStudio)renderCommunity();
   if (!$('rewardModal').open) syncSelectedRewardSoundUi();
 }
 
@@ -532,7 +549,7 @@ async function loadRewards() {
   const data = await api('/api/rewards',{cache:'no-store'});
   state.rewards = data.rewards || [];
   renderRewards();
-  renderCommunity();
+  if(!delegatedStudio)renderCommunity();
 }
 
 function renderRewards() {
@@ -654,6 +671,7 @@ function renderRewards() {
 
   grid.querySelectorAll('[data-del-reward]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      if(delegatedStudio&&!confirm('Delete this reward from the channel?'))return;
       await api(`/api/rewards/${encodeURIComponent(btn.dataset.delReward)}`, { method: 'DELETE' });
       showNotice('Reward deleted.');
       loadRewards();
@@ -763,6 +781,7 @@ function renderGifGrid(items) {
 }
 
 async function runGifSearch() {
+  if(delegatedStudio){renderGifGrid(getChannelSavedGifs().filter(g=>g.title.toLowerCase().includes(($('rwGifQuery').value||'').trim().toLowerCase())));$('rwGifStatus').textContent='Choose a saved GIF, paste a URL or upload a file.';return;}
   const status = $('rwGifStatus');
   const setupRow = $('rwGifSetupRow');
   const changeBtn = $('btnRwGifChangeKey');
@@ -1003,11 +1022,11 @@ $('rewardForm').addEventListener('submit', async (e) => {
           fd.append('audio', rawFile);
         }
         if (uploadSize > MAX_SOUND_UPLOAD_BYTES) {
-          throw new Error('File is too large (over 50 MB). Please trim a shorter clip before uploading.');
+          throw new Error(delegatedStudio?'Moderator uploads are limited to 8 MB. Trim a shorter clip.':'File is too large (over 50 MB). Please trim a shorter clip before uploading.');
         }
         const imageFile = state.pendingVisualFile || $('rwImageFile')?.files?.[0];
         if (imageFile && uploadSize + imageFile.size > MAX_SOUND_UPLOAD_BYTES) {
-          throw new Error('The audio and media file exceed 50 MB combined. Choose a smaller clip or trim the audio.');
+          throw new Error(delegatedStudio?'Audio and media must fit within 8 MB combined.':'The audio and media file exceed 50 MB combined. Choose a smaller clip or trim the audio.');
         }
         if (imageFile) fd.append('image', imageFile);
         fd.append('title', title || rawFile.name.replace(/\.[^/.]+$/, '') || 'Custom Sound');
@@ -1048,8 +1067,8 @@ $('rewardForm').addEventListener('submit', async (e) => {
 
     const standaloneImageFile = !trimState.file ? (state.pendingVisualFile || $('rwImageFile')?.files?.[0]) : null;
     if (standaloneImageFile) {
-      if (standaloneImageFile.size > 25 * 1024 * 1024) {
-        throw new Error('Media file exceeds 25 MB. Please choose a smaller GIF, image, or MP4.');
+      if (standaloneImageFile.size > (delegatedStudio?8:25) * 1024 * 1024) {
+        throw new Error(delegatedStudio?'Moderator media uploads are limited to 8 MB.':'Media file exceeds 25 MB. Please choose a smaller GIF, image, or MP4.');
       }
       const imgFd = new FormData();
       imgFd.append('image', standaloneImageFile);
@@ -1101,7 +1120,7 @@ $('rewardForm').addEventListener('submit', async (e) => {
 });
 
 // Sound Upload, Audio Trimmer & Drag-Drop
-const MAX_SOUND_UPLOAD_BYTES = 50 * 1024 * 1024;
+const MAX_SOUND_UPLOAD_BYTES = (delegatedStudio ? 8 : 50) * 1024 * 1024;
 const MAX_TRIM_DECODE_BYTES = 25 * 1024 * 1024;
 const UPLOAD_STALL_MS = 90000;
 
@@ -1426,7 +1445,7 @@ function encodeTrimmedWav(audioBuffer, startSec, endSec, ranges=[{start:startSec
   const bytesPerSample = 2;
   const dataSize = outLen * numChannels * bytesPerSample;
   if (44 + dataSize > MAX_SOUND_UPLOAD_BYTES) {
-    throw new Error('The trimmed audio exceeds 50 MB. Select a shorter clip.');
+    throw new Error(delegatedStudio?'The trimmed audio exceeds 8 MB. Select a shorter clip.':'The trimmed audio exceeds 50 MB. Select a shorter clip.');
   }
   const buffer = new ArrayBuffer(44 + dataSize);
   const view = new DataView(buffer);
@@ -1492,7 +1511,7 @@ function formatBytes(bytes) {
 function uploadWithProgress(url, formData, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', url, true);
+    xhr.open('POST', studioApiUrl(url), true);
     let idleTimer;
     let sending = true;
     function watchForStall() {
@@ -1522,7 +1541,7 @@ function uploadWithProgress(url, formData, onProgress) {
         data = {};
       }
       if (xhr.status === 401 && data.authRequired) {
-        window.location.href = '/login';
+        window.location.href = delegatedStudio ? '/mod' : '/login';
         return reject(new Error(data.error || 'Login required'));
       }
       if (xhr.status < 200 || xhr.status >= 300) {
@@ -1805,7 +1824,7 @@ async function handleRewardDropFiles(files) {
       const file = files[idx];
       const baseTitle = (file.name.replace(/\.[^/.]+$/, '') || `Alert ${idx + 1}`).slice(0, 45);
       if (isVisualMediaFile(file)) {
-        if (file.size > 25 * 1024 * 1024) throw new Error(`${file.name} exceeds 25 MB.`);
+        if (file.size > (delegatedStudio?8:25) * 1024 * 1024) throw new Error(`${file.name} exceeds ${delegatedStudio?8:25} MB.`);
         const imgFd = new FormData();
         imgFd.append('image', file);
         const imgRes = await api('/api/media/upload-image', { method: 'POST', body: imgFd });
@@ -1822,7 +1841,7 @@ async function handleRewardDropFiles(files) {
         created += 1;
         continue;
       }
-      if (file.size > MAX_SOUND_UPLOAD_BYTES) throw new Error(`${file.name} exceeds 50 MB. Drop it alone to trim it first.`);
+      if (file.size > MAX_SOUND_UPLOAD_BYTES) throw new Error(`${file.name} exceeds ${delegatedStudio?8:50} MB. Drop it alone to trim it first.`);
       const probedDur = await probeAudioDurationSec(file);
       const fd = new FormData();
       fd.append('audio', file);
@@ -2290,7 +2309,7 @@ $('btnDisconnectKick').addEventListener('click', async () => {
 if ($('btnUserSignOut')) {
   $('btnUserSignOut').addEventListener('click', async () => {
     await api('/api/auth/user/logout', { method: 'POST' });
-    window.location.href = '/login';
+    window.location.href = delegatedStudio ? '/mod' : '/login';
   });
 }
 
@@ -2328,9 +2347,13 @@ $('channelSwitcher').addEventListener('change', async () => {
   await loadBootstrap();
   await Promise.all([loadSounds(), loadRewards()]);
 
-  setInterval(() => {
+  if(!delegatedStudio)setInterval(() => {
     if (!document.hidden) loadBootstrap();
   }, 30000);
+  else{
+    $('delegateRefresh').onclick=async()=>{try{await loadBootstrap();await Promise.all([loadSounds(),loadRewards()]);showNotice('Channel refreshed.')}catch(e){showNotice(e.message,true)}};
+    $('delegateLogout').onclick=async()=>{try{await api('/api/delegate/logout',{method:'POST'});location.href='/mod'}catch(e){showNotice(e.message,true)}};
+  }
 })();
 
 let clipHideTimer;
@@ -2524,7 +2547,7 @@ $('communityFile').onchange=async e=>{
   $('ctxSize').value=cfg.size;$('ctxX').value=cfg.x;$('ctxY').value=cfg.y;refreshLogos();positionLabel();preview();
  }
  window.contextChannel=async()=>{
-  const permitted=!!state.me?.clipSlot&&!!state.me?.streamer?.id;
+  const permitted=(delegatedStudio||!!state.me?.clipSlot)&&!!state.me?.streamer?.id;
   $('contextNav').style.display=permitted?'':'none';
   if(!permitted){setPreview(false);generation++;id='';cfg=null;liveName='';loadedPreset='';busy=false;status('Unavailable');if($('contextNav').classList.contains('active'))document.querySelector('.tab[data-tab="rewards"]').click();return}
   const channel=String(state.me.streamer.id);if(id===channel&&(cfg||busy))return;

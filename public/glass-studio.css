@@ -253,3 +253,10 @@ dialog.modal::backdrop{backdrop-filter:none}
 .marker-row .marker-note small{display:block;color:#a4adbf;font-size:11px;margin-top:3px}.marker-row .marker-note strong{display:block;font-size:13px}
 #markerSuggestions{border:1px solid #a78bfa55;border-radius:8px;padding:10px;background:#17172c;font-size:12px}#markerSuggestions[hidden]{display:none}
 @media(max-width:1050px){.content-studio-layout{grid-template-columns:minmax(0,1fr)}}
+
+/* Team access is visible only after owner bootstrap; private codes are transient. */
+#teamManage[hidden],#delegateIdentity[hidden],#teamForm[hidden],#teamCodeBox[hidden]{display:none!important}
+#teamDialog .modal-card{gap:14px}
+#teamForm{display:grid;gap:12px}
+#teamDialog #teamList{display:grid;gap:6px}
+#teamDialog #teamCodeBox{display:grid;gap:8px}

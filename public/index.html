@@ -67,6 +67,12 @@
       </nav>
 
       <div class="sidebar-bottom">
+        <section id="delegateIdentity" class="sys-card" hidden>
+          <strong>Moderator · <span id="delegateDisplayName"></span></strong>
+          <small>Channel: <span id="delegateChannelName"></span></small>
+          <div class="btn-group"><button id="delegateRefresh" type="button" class="btn btn-ghost btn-sm">Refresh</button><button id="delegateLogout" type="button" class="btn btn-ghost btn-sm">Sign out</button></div>
+        </section>
+        <button id="teamManage" type="button" class="btn btn-ghost" hidden>Manage moderators</button>
         <div class="sys-card">
           <div class="sys-head"><span class="sys-dot" id="sysMainDot"></span> System Status</div>
           <div class="sys-row"><span>OBS Overlay</span><strong id="sysObsVal" class="sys-bad">0 Connected</strong></div>
@@ -939,6 +945,16 @@
     </form>
   </dialog>
 
+  <dialog id="teamDialog" class="modal">
+    <div class="modal-card">
+      <div class="modal-head"><h3>Manage moderators</h3><button type="button" class="modal-close" data-close="teamDialog">×</button></div>
+      <p class="muted">Up to 2 moderators for this channel. They can manage rewards, Content Studio, Stream Context and pause/resume rewards. No account or OBS credentials are shared.</p>
+      <strong id="teamChannel"></strong><div id="teamList"></div>
+      <form id="teamForm"><label>Moderator name<input id="teamName" maxlength="40" required autocomplete="off" placeholder="Moderator name"></label><button type="submit" class="btn btn-kick">Create access code</button></form>
+      <div id="teamCodeBox" hidden><p>Copy this private code now. It is shown only once. Share it directly with your moderator.</p><input id="teamCode" readonly autocomplete="off" aria-label="Private moderator access code"><button id="teamCopy" type="button" class="btn btn-kick">Copy login details</button></div>
+      <small id="teamStatus" role="status"></small><p class="muted">Moderator login: <a href="/mod" target="_blank" rel="noopener noreferrer">/mod</a>. Revoke a slot to immediately block further access.</p>
+    </div>
+  </dialog>
   <nav id="studioMobileNav" class="studio-mobile-nav" aria-label="Mobile studio navigation">
     <button type="button" data-mobile-tab="rewards"><span aria-hidden="true">◇</span>Rewards</button>
     <button type="button" data-mobile-tab="overlay"><span aria-hidden="true">▣</span>OBS</button>
@@ -948,7 +964,7 @@
     <button type="button" id="studioMobileMore" aria-controls="studioSidebar" aria-expanded="false"><span aria-hidden="true">⋯</span>More</button>
   </nav>
   <script src="/social.js?v=context-motion-1"></script>
-  <script src="/app.js?v=content-studio-1"></script>
+  <script src="/app.js?v=moderator-1"></script>
   <script src="/stream-markers.js?v=2"></script>
   <script src="/social-dashboard.js?v=8"></script>
   <script src="/bot-dashboard.js?v=4"></script>
@@ -957,5 +973,6 @@
   <script src="/hijack-dashboard.js?v=2"></script>
   <script src="/reward-sizes.js?v=2"></script>
   <script src="/glass-studio.js?v=1"></script>
+  <script src="/team-dashboard.js?v=1"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ensureBuiltinSounds } from './synth.mjs';
+import { createDelegateStore } from './delegates.mjs';
 import { createAuthStore } from './auth-store.mjs';
 import { digestToken, hashPassword, normalizeEmail, passwordError, randomToken, verifyPassword } from './auth-crypto.mjs';
 
@@ -331,7 +332,9 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
     }
   }
 
+  const delegates = await createDelegateStore({client,run,get,all});
   return {
+    delegates,
     async getKickClientSecret() {
       const row = await get("SELECT value FROM settings WHERE key = 'kickClientSecret'");
       return vault.open(row?.value, 'kick-app', 'client-secret');
@@ -564,10 +567,12 @@ export async function createDatabase({ dataDir, audioDir, uploadsDir, tursoUrl, 
       await run("UPDATE streamers SET kick_synced_at = ? WHERE id = ? AND access_token != ''", [Date.now(), streamerId]);
     },
     async disconnectKick(streamer, userId) {
-      const result = await run(`
-        UPDATE streamers SET access_token = '', refresh_token = '', token_expires_at = 0, kick_scopes = '',
+      const [result] = await client.batch([
+        {sql: `UPDATE streamers SET access_token = '', refresh_token = '', token_expires_at = 0, kick_scopes = '',
           kick_reconnect = 0, kick_token_version = kick_token_version + 1
-        WHERE id = ? AND user_id = ? AND kick_token_version = ?`, [streamer.id, userId, streamer.kick_token_version]);
+        WHERE id = ? AND user_id = ? AND kick_token_version = ?`,args:[streamer.id,userId,streamer.kick_token_version]},
+        {sql:"DELETE FROM channel_delegates WHERE streamer_id=? AND owner_id=? AND EXISTS(SELECT 1 FROM streamers WHERE id=? AND user_id=? AND access_token='')",args:[streamer.id,userId,streamer.id,userId]},
+      ],'write');
       return result.rowsAffected === 1;
     },
     async setBotChatPreference(viewerId, username, optout) {

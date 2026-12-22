@@ -1,3 +1,4 @@
+import { delegateRoute, moderatorBootstrap, DELEGATE_SESSION_SECONDS, DELEGATE_UPLOAD_BYTES } from './src/delegates.mjs';
 import { createMediaCleanup } from './src/media-cleanup.mjs';
 import { createClips } from './src/clips.mjs';
 import http from 'node:http';
@@ -487,6 +488,7 @@ export async function createApp({
   }
 
   async function getCurrentStreamer(req, reqUser = null) {
+    if (req.delegateStreamer) return req.delegateStreamer;
     if (reqUser) {
       if (reqUser.active_streamer_id) {
         const active = await db.getStreamerByIdForUser(reqUser.active_streamer_id, reqUser.id);
@@ -519,12 +521,12 @@ export async function createApp({
   const cleanOverlayPos = (val) => (VALID_OVERLAY_POSITIONS.has(String(val || '').trim()) ? String(val).trim() : 'inherit');
   const cleanDefaultOverlayPos = (val) => (DEFAULT_OVERLAY_POSITIONS.has(String(val || '').trim()) ? String(val).trim() : 'top-center');
 
-  async function persistUploadedImage(imageFile) {
+  async function persistUploadedImage(imageFile, delegated = false) {
     if (!imageFile || !imageFile.data?.length) return '';
     const imgExt = path.extname(imageFile.filename || '').toLowerCase();
-    if (!ALLOWED_IMAGE_EXT.has(imgExt)) return '';
+    if (!ALLOWED_IMAGE_EXT.has(imgExt) || (delegated && imgExt === '.svg')) return '';
     const imgFilename = `${crypto.randomUUID()}${imgExt}`;
-    const imgMime = VIDEO_MEDIA_MIME[imgExt] || imageFile.contentType || MIME_TYPES[imgExt] || 'application/octet-stream';
+    const imgMime = VIDEO_MEDIA_MIME[imgExt] || (delegated ? MIME_TYPES[imgExt] : imageFile.contentType || MIME_TYPES[imgExt]) || 'application/octet-stream';
     if (r2.enabled) {
       const r2ImgKey = `uploads/${imgFilename}`;
       const imgUp = await r2.putObject(r2ImgKey, imageFile.data, imgMime);
@@ -580,6 +582,7 @@ export async function createApp({
   }
 
   async function readJsonBody(req, limit = 2 * 1024 * 1024) {
+    if (req.delegateStreamer && limit === 2 * 1024 * 1024) limit = 16384;
     const buf = await readBodyBuffer(req, limit);
     if (!buf.length) return {};
     try {
@@ -948,11 +951,25 @@ export async function createApp({
     const token=await getValidStreamerToken(db,s,await getKickConfig(null));
     await confirmKickClip(token,viewer,reply);
   });
+  const delegateAssets = new Set(['app.js','stream-markers.js','social.js','social.css','glass-studio.js','glass-studio.css','styles.css','delegate.css','delegate-login.js']);
+  function validDelegateMedia(req,value){
+    if(value==null||value==='')return true;
+    if(typeof value!=='string'||value.length>2048)return false;
+    const base=configuredBase?.origin||`${requestIsHttps(req)?'https':'http'}://${req.headers.host}`;
+    try{
+      const u=new URL(value,base);
+      if(u.origin===base)return /^\/media\/(?:uploads|r2|builtin)\/[A-Za-z0-9_.%/-]+$/.test(u.pathname)&&!u.search&&!u.hash;
+      return u.protocol==='https:'&&!u.username&&!u.password;
+    }catch{return false}
+  }
+  let delegateUploadBusy = false;
+  const delegateWrites = new Set();
+  const dashboardCsp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: http: blob:; frame-src 'none'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
-      const pathname = url.pathname;
-      const markerReceipt=pathname==='/api/stream-markers'?Date.now():0;
+      let pathname = url.pathname;
+      const markerReceipt=Date.now();
       const method = req.method.toUpperCase();
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -1034,9 +1051,99 @@ export async function createApp({
         return serveFile(req, res, fp, 'public, max-age=3600', OVERLAY_CORS_HEADERS);
       }
 
+      // Scoped moderator sessions are separate from owner and legacy passcode sessions.
+      if (method === 'GET' && pathname === '/mod') {
+        res.setHeader('Content-Security-Policy', dashboardCsp);
+        return serveFile(req,res,path.join(publicDir,'delegate-login.html'),'no-store');
+      }
+      if (method === 'GET' && pathname.startsWith('/mod/assets/')) {
+        const asset=pathname.slice('/mod/assets/'.length);
+        if(!delegateAssets.has(asset))return sendError(res,404,'Not found');
+        return serveFile(req,res,path.join(publicDir,asset),'no-cache');
+      }
+      if (method === 'POST' && pathname === '/api/delegate/login') {
+        const limited=await accounts.rate(req,'delegate-login:'+requestIp(req),10,600000);
+        if(limited)return accounts.tooMany(res,limited);
+        const body=await readJsonBody(req,1024);
+        const token=await db.delegates.login(body.code);
+        if(!token)return sendError(res,401,'Invalid or revoked moderator code.');
+        return sendJson(res,200,{ok:true},{'Set-Cookie':authCookie(req,'kb_delegate',token,DELEGATE_SESSION_SECONDS)});
+      }
+      if(method==='POST'&&pathname==='/api/delegate/logout'){
+        await db.delegates.logout(parseCookies(req).kb_delegate);
+        return sendJson(res,200,{ok:true},{'Set-Cookie':authCookie(req,'kb_delegate','',0)});
+      }
+      if(method==='GET'&&pathname==='/mod/studio'){
+        const grant=await db.delegates.session(parseCookies(req).kb_delegate);
+        if(!grant)return redirect(res,'/mod');
+        const html=fs.readFileSync(path.join(publicDir,'index.html'),'utf8')
+          .replace('<body>','<body class="delegated-studio">')
+          .replace('<title>KickBlerp — Unlimited Free Kick Sound Alerts & Channel Points</title>','<title>KickBlerp Moderator Studio</title>')
+          .replace('<button type="button" data-mobile-tab="overlay"><span aria-hidden="true">▣</span>OBS</button>','<button type="button" data-mobile-tab="markers"><span aria-hidden="true">◇</span>Content</button>')
+          .replace('</head>','<link rel="stylesheet" href="/mod/assets/delegate.css"></head>')
+          .replace(/<script src="\/([^"?]+)(?:\?[^"]*)?"><\/script>/g,(tag,asset)=>delegateAssets.has(asset)?'<script src="/mod/assets/'+asset+'?v=delegate-1"></script>':'')
+          .replace(/href="\/(social.css|glass-studio.css|styles.css)(?:\?[^"]*)?"/g,'href="/mod/assets/$1?v=delegate-1"');
+        res.setHeader('Content-Security-Policy',dashboardCsp);
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+        return res.end(html);
+      }
+      if(pathname.startsWith('/api/delegate/')){
+        const target=delegateRoute(pathname,method);
+        if(!target)return sendError(res,403,'Moderator action is not permitted.');
+        const grant=await db.delegates.session(parseCookies(req).kb_delegate);
+        if(!grant)return sendJson(res,401,{error:'Moderator access expired or revoked.',authRequired:true});
+        const streamer=await db.getStreamerByIdForUser(grant.streamer_id,grant.owner_id);
+        if(!streamer||streamer.is_demo||String(streamer.kick_user_id)!==grant.kick_id)
+          return sendError(res,403,'Channel is no longer available.');
+        req.delegateStreamer=streamer;
+        req.delegateGrant=grant;
+        if(method!=='GET'){
+          const writeKey=grant.streamer_id+':'+grant.slot;
+          const limited=await accounts.rate(req,'delegate-write:'+writeKey,30,60000);
+          if(limited)return accounts.tooMany(res,limited);
+          const sensitiveRate=target==='/api/streamer/claim-pause'?[4,60000]:target==='/api/kick/sync-rewards'?[2,60000]:target==='/api/alerts/test'?[8,60000]:null;
+          if(sensitiveRate){
+            const limited=await accounts.rate(req,'delegate-action:'+streamer.id+':'+target,...sensitiveRate);
+            if(limited)return accounts.tooMany(res,limited);
+          }
+          const upload=target==='/api/sounds/upload'||target==='/api/media/upload-image';
+          if(delegateWrites.has(writeKey)||(upload&&delegateUploadBusy))
+            return sendError(res,429,'Another moderator action is running. Try again shortly.');
+          delegateWrites.add(writeKey);
+          if(upload)delegateUploadBusy=true;
+          // Release when the handler finishes, not on client disconnect while a write is ongoing.
+          req.releaseDelegate=()=>{req.setTimeout(0);delegateWrites.delete(writeKey);if(upload)delegateUploadBusy=false;};
+          req.setTimeout(30000,()=>req.destroy());
+        }
+        pathname=target;
+      }
+
       const clipEndpoint = /^\/api\/clips\/(pair|listen|saved|update)\/(01|02)$/.exec(pathname);
       if (method === 'POST' && clipEndpoint) return await clips.agent(req,res,clipEndpoint[1],clipEndpoint[2],serveDesktopUpdate);
-      const reqUser = await getAuthenticatedUser(req);
+      const reqUser = req.delegateGrant ? null : await getAuthenticatedUser(req);
+      if(pathname==='/api/team'){
+        if(!reqUser)return sendError(res,401,'Sign in as the streamer.');
+        const streamer=await getCurrentStreamer(req,reqUser);
+        if(!streamer||streamer.is_demo||!streamer.kick_user_id||streamer.user_id!==reqUser.id)
+          return sendError(res,403,'Select your own connected Kick channel.');
+        if(method==='GET')return sendJson(res,200,{streamerId:streamer.id,moderators:await db.delegates.list(streamer.id,reqUser.id)});
+        if(method!=='POST')return sendError(res,405,'Method not allowed.');
+        const limited=await accounts.rate(req,'delegate-admin:'+reqUser.id,20,60000);
+        if(limited)return accounts.tooMany(res,limited);
+        const body=await readJsonBody(req,2048);
+        if(body.streamerId!==streamer.id)return sendError(res,409,'Channel changed. Reopen moderator settings.');
+        if(body.action==='add'){
+          if(typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>40)return sendError(res,400,'Enter a moderator name (1–40 characters).');
+          const moderator=await db.delegates.add(streamer.id,reqUser.id,body.name);
+          if(!moderator)return sendError(res,409,'Two moderators maximum. Revoke a slot first.');
+          return sendJson(res,201,{moderator});
+        }
+        if(body.action==='revoke'&&[1,2].includes(body.slot)){
+          await db.delegates.revoke(streamer.id,reqUser.id,body.slot);
+          return sendJson(res,200,{ok:true});
+        }
+        return sendError(res,400,'Invalid moderator action.');
+      }
       if (/^\/downloads\/KickBlerp-(?:PC-0[12]\.zip|Agent-0[12]\.exe)$/i.test(pathname)) {
         return sendError(res,410,'Legacy downloads retired. Download KickBlerp Desktop from OBS Settings → Auto Clips.');
       }
@@ -1055,8 +1162,8 @@ export async function createApp({
         return fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
       }
 
-      if ((await accounts.handle(req, res, url, reqUser)) !== false) return;
-      const hasAnyUsers = !production && !reqUser && await getHasAnyUsers();
+      if (!req.delegateGrant && (await accounts.handle(req, res, url, reqUser)) !== false) return;
+      const hasAnyUsers = !req.delegateGrant && !production && !reqUser && await getHasAnyUsers();
       // Moderator passcode login / logout (when MOD_PASSCODE is configured)
       if (method === 'POST' && pathname === '/api/auth/moderator') {
         if (!resolvedPasscode || (production && allowAccounts)) return sendError(res, 403, 'Moderator passcode sign-in is unavailable.');
@@ -1103,7 +1210,7 @@ export async function createApp({
         pathname === '/landing.js' ||
         pathname === '/showcase';
 
-      if (!isPublicRemoteRoute && !(await isAuthorizedDashboard(req, reqUser, hasAnyUsers))) {
+      if (!req.delegateGrant && !isPublicRemoteRoute && !(await isAuthorizedDashboard(req, reqUser, hasAnyUsers))) {
         if (!isLocalRequest(req) && !allowRemoteDashboard) {
           res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
           return res.end('KickBlerp Moderator Dashboard is local-only on the moderator PC.');
@@ -1175,6 +1282,8 @@ export async function createApp({
       // Current session / bootstrap state
       if (method === 'GET' && pathname === '/api/me') {
         const streamer = await getCurrentStreamer(req, reqUser);
+        if(req.delegateGrant)return sendJson(res,200,moderatorBootstrap(streamer,req.delegateGrant.name,
+          claimStatus(streamer),Boolean(streamer.claim_pause&&!JSON.parse(streamer.claim_pause).hidden),hasChatWrite(streamer),hourStatus(streamer)));
         const cfg = await getKickConfig(req);
         let channels = [];
         if (reqUser) {
@@ -1409,6 +1518,7 @@ export async function createApp({
         }
       }
       if (pathname === '/api/streamer/claim-status' && method === 'GET') {
+        if(req.delegateGrant){const limited=await accounts.rate(req,'delegate-claim-status:'+req.delegateStreamer.id,12,60000);if(limited)return accounts.tooMany(res,limited);}
         const s = await getCurrentStreamer(req, reqUser);
         if (!s.access_token || s.kick_reconnect || s.is_demo) return sendError(res,409,'Reconnect Kick to verify rewards.');
         try {
@@ -1514,7 +1624,7 @@ export async function createApp({
           userId: reqUser?.id || '',
         });
         const pending=(await db.raw.execute({sql:'SELECT count(*) AS total FROM media_cleanup WHERE streamer_id=?',args:[streamer.id]})).rows[0].total;
-        return sendJson(res, 200, { sounds, pendingCleanup:Number(pending) });
+        return sendJson(res, 200, { sounds:req.delegateGrant?sounds.map(({owner_user_id,...sound})=>sound):sounds, pendingCleanup:Number(pending) });
       }
 
       if (method === 'POST' && pathname === '/api/sounds/upload') {
@@ -1528,16 +1638,17 @@ export async function createApp({
         }
         let rawBuf;
         try {
-          rawBuf = await readBodyBuffer(req, 50 * 1024 * 1024);
+          rawBuf = await readBodyBuffer(req, req.delegateGrant ? DELEGATE_UPLOAD_BYTES : 50 * 1024 * 1024);
         } catch (err) {
           if (err?.status === 413) {
             return sendJson(res, 413, {
-              error: 'The full upload exceeds 50 MB. Trim the audio or choose a smaller image.',
+              error: req.delegateGrant ? 'Moderator uploads are limited to 8 MB combined.' : 'The full upload exceeds 50 MB. Trim the audio or choose a smaller image.',
             }, { Connection: 'close' });
           }
           throw err;
         }
         const { fields, files } = parseMultipart(rawBuf, contentType);
+        if(req.delegateGrant&&!validDelegateMedia(req,fields.imageUrl))return sendError(res,400,'Use a valid HTTPS or uploaded media URL.');
         const audioFile = files.find((f) => f.fieldName === 'audio') || files[0];
         if (!audioFile || !audioFile.data.length) {
           return sendError(res, 400, 'No audio file provided');
@@ -1546,7 +1657,7 @@ export async function createApp({
         if (!ALLOWED_AUDIO_EXT.has(ext)) {
           return sendError(res, 400, `Unsupported audio format (${ext}). Supported: MP3, WAV, OGG, OPUS, WebM, M4A, MP4, AAC, FLAC.`);
         }
-        const audioMime = audioFile.contentType || MIME_TYPES[ext] || 'audio/mpeg';
+        const audioMime = (req.delegateGrant ? MIME_TYPES[ext] : audioFile.contentType || MIME_TYPES[ext]) || 'audio/mpeg';
         const audioFilename = `${crypto.randomUUID()}${ext}`;
         let audioUrl = `/media/uploads/${audioFilename}`;
         if (r2.enabled) {
@@ -1561,7 +1672,7 @@ export async function createApp({
         }
 
         const imageFile = files.find((f) => f.fieldName === 'image');
-        const uploadedImgUrl = await persistUploadedImage(imageFile);
+        const uploadedImgUrl = await persistUploadedImage(imageFile, Boolean(req.delegateGrant));
         const imageUrl = uploadedImgUrl || (fields.imageUrl || '').trim();
         rawBuf = null;
 
@@ -1576,7 +1687,7 @@ export async function createApp({
           mime_type: audioMime,
           duration_ms: Number(fields.durationMs || 3000),
           volume: Number(fields.volume ?? 1.0),
-          is_public: fields.isPublic === 'true' || fields.isPublic === '1',
+          is_public: !req.delegateGrant && (fields.isPublic === 'true' || fields.isPublic === '1'),
         });
 
         return sendJson(res, 201, { sound });
@@ -1593,10 +1704,10 @@ export async function createApp({
         }
         let rawBuf;
         try {
-          rawBuf = await readBodyBuffer(req, 25 * 1024 * 1024);
+          rawBuf = await readBodyBuffer(req, req.delegateGrant ? DELEGATE_UPLOAD_BYTES : 25 * 1024 * 1024);
         } catch (err) {
           if (err?.status === 413) {
-            return sendJson(res, 413, { error: 'Media file exceeds 25 MB.' }, { Connection: 'close' });
+            return sendJson(res, 413, { error: req.delegateGrant ? 'Moderator uploads are limited to 8 MB.' : 'Media file exceeds 25 MB.' }, { Connection: 'close' });
           }
           throw err;
         }
@@ -1606,10 +1717,10 @@ export async function createApp({
           return sendError(res, 400, 'No GIF, image, or MP4 file provided');
         }
         const ext = path.extname(imageFile.filename).toLowerCase();
-        if (!ALLOWED_IMAGE_EXT.has(ext)) {
+        if (!ALLOWED_IMAGE_EXT.has(ext) || (req.delegateGrant && ext === '.svg')) {
           return sendError(res, 400, `Unsupported media format (${ext || 'unknown'}). Use GIF, MP4, WebM, PNG, JPG, WebP, or SVG.`);
         }
-        const imageUrl = await persistUploadedImage(imageFile);
+        const imageUrl = await persistUploadedImage(imageFile, Boolean(req.delegateGrant));
         rawBuf = null;
         return sendJson(res, 201, { imageUrl });
       }
@@ -1635,6 +1746,7 @@ export async function createApp({
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
         const audioUrl = String(body.audioUrl || '').trim();
+        if(req.delegateGrant&&(!validDelegateMedia(req,audioUrl)||!validDelegateMedia(req,body.imageUrl)))return sendError(res,400,'Use a valid HTTPS or uploaded media URL.');
         if (!/^https?:\/\//i.test(audioUrl)) {
           return sendError(res, 400, 'Please provide a valid http(s) audio URL');
         }
@@ -1649,7 +1761,7 @@ export async function createApp({
           mime_type: 'audio/mpeg',
           duration_ms: Number(body.durationMs || 4000),
           volume: Number(body.volume ?? 1.0),
-          is_public: body.isPublic === true,
+          is_public: !req.delegateGrant && body.isPublic === true,
         });
         return sendJson(res, 201, { sound });
       }
@@ -1693,6 +1805,7 @@ export async function createApp({
         if (claims.locked(streamer)) return sendError(res,409,'Resume reward claiming before changing synced rewards.');
         const body = await readJsonBody(req);
         if (!validEffects(body)) return sendError(res,400,'Invalid sound effect settings');
+        if(req.delegateGrant&&!validDelegateMedia(req,body.image_url))return sendError(res,400,'Use a valid HTTPS or uploaded media URL.');
         if (!body.title || !String(body.title).trim()) {
           return sendError(res, 400, 'Reward title is required');
         }
@@ -1741,10 +1854,12 @@ export async function createApp({
         const rewardId = pathname.slice('/api/rewards/'.length);
         const body = await readJsonBody(req);
         if (!validEffects(body)) return sendError(res,400,'Invalid sound effect settings');
+        if(req.delegateGrant&&!validDelegateMedia(req,body.image_url))return sendError(res,400,'Use a valid HTTPS or uploaded media URL.');
         if (body.sound_id && !(await db.canUseSound(body.sound_id, streamer.id, reqUser?.id))) {
           return sendError(res, 403, 'Sound does not belong to your account.');
         }
         delete body.kick_reward_id;
+        if(req.delegateGrant)for(const key of Object.keys(body))if(!['title','cost','description','background_color','sound_id','chat_command','is_user_input_required','is_enabled','max_duration_sec','fx_volume','bass_db','pitch_st','overlay_position','image_url','is_mystery','mystery_category','syncToKick'].includes(key))delete body[key];
         if (body.overlay_position !== undefined) body.overlay_position = cleanOverlayPos(body.overlay_position);
         const updated = await db.updateReward(rewardId, streamer.id, body);
         if (!updated) return sendError(res, 404, 'Reward not found');
@@ -1874,9 +1989,9 @@ export async function createApp({
         return sendError(res,400,'Choose a valid action.');
       }
       if(pathname==='/api/stream-markers'&&['GET','POST'].includes(method)){
-        if(!reqUser)return sendError(res,401,'Sign in first.');
+        if(!reqUser&&!req.delegateGrant)return sendError(res,401,'Sign in first.');
         const s=await getCurrentStreamer(req,reqUser);
-        if(!s||String(s.user_id)!==String(reqUser.id)||!s.kick_user_id||s.is_demo)return sendError(res,403,'Select your own connected Kick channel.');
+        if(!s||(!req.delegateGrant&&String(s.user_id)!==String(reqUser.id))||!s.kick_user_id||s.is_demo)return sendError(res,403,'Select your own connected Kick channel.');
         res.setHeader('Cache-Control','no-store');
         const limited=await accounts.rate(req,'stream-markers:'+s.id,30,60000);
         if(limited)return accounts.tooMany(res,limited);
@@ -1887,9 +2002,9 @@ export async function createApp({
         catch(e){if([400,404,409,502].includes(e.status))return sendError(res,e.status,e.message);throw e}
       }
       if(pathname==='/api/stream-context'&&['GET','POST'].includes(method)){
-        if(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id)))return sendError(res,403,'An assigned PC is required.');
+        if(!req.delegateGrant&&(!reqUser||!['01','02'].includes(await db.clipSlot(reqUser.id))))return sendError(res,403,'An assigned PC is required.');
         const s=await getCurrentStreamer(req,reqUser);
-        if(!s||String(s.user_id)!==String(reqUser.id))return sendError(res,403,'Select your own channel.');
+        if(!s||(!req.delegateGrant&&String(s.user_id)!==String(reqUser.id)))return sendError(res,403,'Select your own channel.');
         res.setHeader('Cache-Control','no-store');
         if(method==='GET')return sendJson(res,200,{streamerId:s.id,...await streamContext.get(s.id)});
         const body=await readJsonBody(req,410000);
@@ -1982,7 +2097,10 @@ export async function createApp({
       if (method === 'POST' && pathname === '/api/alerts/test') {
         const streamer = await getCurrentStreamer(req, reqUser);
         const body = await readJsonBody(req);
+        if(req.delegateGrant&&(typeof body.rewardId!=='string'||Object.keys(body).some(k=>k!=='rewardId')))
+          return sendError(res,400,'Select an existing reward to test.');
         const reward = body.rewardId ? await db.getRewardById(body.rewardId) : null;
+        if(req.delegateGrant&&!reward)return sendError(res,404,'Reward not found');
         const sound = body.soundId ? await db.getSoundById(body.soundId) : null;
         if (reward && reward.streamer_id !== streamer.id) {
           return sendError(res, 403, 'Reward does not belong to current channel');
@@ -2172,6 +2290,7 @@ export async function createApp({
         return sendJson(res, 200, { ok: true, eventType });
       }
 
+      if(req.delegateGrant)return sendError(res,403,'Moderator action is not permitted.');
       // Static files in /public
       let staticRel = pathname === '/' ? 'index.html' : pathname.slice(1);
       const staticPath = safeResolve(publicDir, staticRel);
@@ -2191,7 +2310,7 @@ export async function createApp({
       if ([400, 415].includes(err?.status)) return sendError(res, err.status, err.message);
       console.error('[server] request failed');
       return sendError(res, 500, 'The request could not be completed.');
-    }
+    } finally { req.releaseDelegate?.(); }
   });
 
   server.requestTimeout = 0;
