@@ -165,3 +165,28 @@ test('dashboard compensation is local, scoped to account/channel and passed for 
  assert.match(js,/expectedStreamId:live\?\.id\|\|'',delaySeconds/);
  assert.match(js,/expectedStreamId:s\.streamId,delaySeconds/);
 });
+
+test('delay calculator accepts elapsed timestamps, crosses minute/hour boundaries, and rejects malformed values',()=>{
+ const js=fs.readFileSync(new URL('../public/stream-markers.js',import.meta.url),'utf8');
+ const snippet=js.slice(js.indexOf(' function parseElapsed('),js.indexOf(' function renderDelayCalculator('));
+ const calc=(a,b)=>vm.runInNewContext(snippet+'\ncalculateDelay(a,b)',{a,b});
+ assert.equal(calc('03:05:15','03:04:52'),23);
+ assert.equal(calc('01:00:05','59:55'),10);
+ assert.equal(calc(' 05:15 ','05:15'),0);
+ assert.equal(calc('01:00:10','01:00:20'),-10);
+ assert.equal(calc('01:03:00','01:00:00'),180);
+ for(const bad of ['','1:61','01:60:00','-01:03','1:2:3','abc','12.3','00:00:60'])assert.equal(calc(bad,'00:00'),null);
+});
+test('delay calculator apply uses existing local setting; invalid and out-of-range results cannot apply',()=>{
+ const js=fs.readFileSync(new URL('../public/stream-markers.js',import.meta.url),'utf8');
+ const snippet=js.slice(js.indexOf(' function parseElapsed('),js.indexOf(' function tick('));
+ const elements=Object.fromEntries(['markerCalcRaw','markerCalcKick','markerCalcResult','markerCalcApply','markerDelay'].map(k=>[k,{value:''}]));
+ let applied=0;
+ const ctx={$:id=>elements[id],busy:false,channel:'studio-a',updateDelay:()=>applied++,status:()=>{}};
+ vm.runInNewContext(snippet,ctx);
+ function set(raw,kick){elements.markerCalcRaw.value=raw;elements.markerCalcKick.value=kick;elements.markerCalcRaw.oninput()}
+ set('03:05:15','03:04:52');assert.equal(elements.markerCalcResult.textContent,'Calculated delay: 23 seconds');assert.equal(elements.markerCalcApply.disabled,false);
+ elements.markerCalcApply.onclick();assert.equal(elements.markerDelay.value,'23');assert.equal(applied,1);
+ for(const [a,b] of [['01:00','03:00'],['05:00','02:00'],['01:99','00:00']]){set(a,b);assert.equal(elements.markerCalcApply.disabled,true);elements.markerCalcApply.onclick()}
+ assert.equal(applied,1);
+});

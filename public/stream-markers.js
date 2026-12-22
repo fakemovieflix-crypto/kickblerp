@@ -10,6 +10,8 @@
  const quickButtons=()=>[...$('markerQuick').querySelectorAll('button'),...$('markerMore').querySelectorAll('button')];
  function controls(){
   $('markerDelay').disabled=busy||!channel;
+  $('markerCalcRaw').disabled=$('markerCalcKick').disabled=busy||!channel;
+  renderDelayCalculator();
   $('markerAdd').disabled=busy||!channel;$('markerRefresh').disabled=busy||!channel;
   for(const b of quickButtons())b.disabled=busy||!channel;
   $('markerScene').disabled=busy||!channel;$('markerScene').textContent=openScene()?'■ End scene · '+format(openScene().seconds):'▶ Start scene';
@@ -20,6 +22,36 @@
  }
  function stopClock(){clearInterval(timer);timer=null}
  const normalizeDelay=value=>{const n=Number(value);return Number.isFinite(n)?Math.min(120,Math.max(0,Math.trunc(n))):0};
+ function parseElapsed(value){
+  const text=String(value).trim();
+  if(!/^\d{1,4}:\d{2}(?::\d{2})?$/.test(text))return null;
+  const parts=text.split(':').map(Number);
+  if(parts.at(-1)>=60||(parts.length===3&&parts[1]>=60))return null;
+  return parts.reduce((total,part)=>total*60+part,0);
+ }
+ function calculateDelay(raw,kick){
+  const a=parseElapsed(raw),b=parseElapsed(kick);
+  return a===null||b===null?null:a-b;
+ }
+ function renderDelayCalculator(){
+  const raw=$('markerCalcRaw').value,kick=$('markerCalcKick').value;
+  const result=$('markerCalcResult'),apply=$('markerCalcApply');
+  const difference=calculateDelay(raw,kick);
+  apply.disabled=busy||!channel||difference===null||difference<0||difference>120;
+  apply.textContent=apply.disabled?'Apply delay':'Apply '+difference+'s delay';
+  if(!raw.trim()||!kick.trim())result.textContent='Enter both timestamps (HH:MM:SS or MM:SS).';
+  else if(difference===null)result.textContent='Invalid timestamp. Use HH:MM:SS or MM:SS.';
+  else if(difference<0)result.textContent='Kick player is '+Math.abs(difference)+'s ahead. Check that both timestamps were captured together.';
+  else if(difference>120)result.textContent='Calculated delay: '+difference+'s (exceeds the 120s compensation limit).';
+  else result.textContent='Calculated delay: '+difference+' seconds';
+ }
+ $('markerCalcRaw').oninput=$('markerCalcKick').oninput=renderDelayCalculator;
+ $('markerCalcApply').onclick=()=>{
+  const difference=calculateDelay($('markerCalcRaw').value,$('markerCalcKick').value);
+  if(busy||!channel||difference===null||difference<0||difference>120)return;
+  $('markerDelay').value=String(difference);updateDelay();
+  status('Applied '+difference+'s playback delay to new manual markers.');
+ };
  function tick(){
   const raw=$('markerRawTime');raw.hidden=!live||!delaySeconds;
   if(!live)return;
@@ -30,6 +62,7 @@
  function loadDelay(nextKey){
   if(nextKey===delayKey)return;
   delayKey=nextKey;delaySeconds=0;
+  $('markerCalcRaw').value=$('markerCalcKick').value='';renderDelayCalculator();
   try{if(delayKey)delaySeconds=normalizeDelay(localStorage.getItem(delayKey))}catch{}
   $('markerDelay').value=String(delaySeconds);tick();
  }
